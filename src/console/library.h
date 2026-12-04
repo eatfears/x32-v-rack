@@ -14,6 +14,7 @@ using PresetLibrary = std::array<std::array<std::shared_ptr<const Preset>,100>,3
 Preset capturePreset(PresetBank, int target, const Mixer&, const x32::ConsoleSetup&, int scope = 63);
 void recallPreset(const Preset&, PresetBank, int target, int scope, Mixer&, x32::ConsoleSetup&);
 std::string exportPreset(const Preset&,int row);
+std::string presetSlotFields(const Preset*,int row);
 Preset importPreset(const std::string&,PresetBank);
 std::string encodeLibrary(const PresetLibrary&);
 PresetLibrary decodeLibrary(const std::string&);

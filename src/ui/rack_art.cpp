@@ -54,10 +54,16 @@ void print(Graphics &g, const std::wstring &s, int x, int y, int size, DWORD col
     format.SetLineAlignment(StringAlignmentCenter);
     g.DrawString(s.c_str(), -1, &font, PointF(float(x), float(y)), &format, &b);
 }
+float fastenerAngle(int x, int y) {
+    // Panel coordinates give each fastener a repeatable orientation.
+    unsigned hash = unsigned(x) * 73856093u ^ unsigned(y) * 19349663u;
+    return float((hash ^ (hash >> 16)) % 360u);
+}
 void screw(Graphics &g, int x, int y, float r = 4) {
     disc(g, x, y, r + 1, 0x080909, 0x666a68);
     disc(g, x, y, r, 0x828580, 0x212324);
-    for (float angle : {32.f, 122.f}) {
+    const float slot = fastenerAngle(x, y);
+    for (float angle : {slot, slot + 90.f}) {
         radial(g, x, y + 1, angle, -r * .63f, r * .63f, 0x676863, 1.8f);
         radial(g, x, y, angle, -r * .63f, r * .63f, 0x131516, 2.f);
     }
@@ -119,8 +125,11 @@ void chassis(Graphics &g, bool back, TextureBrush &texture) {
 void quarterJack(Graphics &g, int x, int y, int r) {
     disc(g, x, y, r + 2, 0x101112, 0x777d76);
     PointF nut[6];
-    for (int i = 0; i < 6; i++)
-        nut[i] = {x + r * std::cos(i * 60 * rad), y + r * std::sin(i * 60 * rad)};
+    const float rotation = fastenerAngle(x, y);
+    for (int i = 0; i < 6; i++) {
+        const float angle = (rotation + i * 60.f) * rad;
+        nut[i] = {x + r * std::cos(angle), y + r * std::sin(angle)};
+    }
     LinearGradientBrush metal(Gdiplus::Rect(x - r, y - r, 2 * r, 2 * r), rgb(0xefeee1), rgb(0x858780), 65.f);
     Color facets[] = {rgb(0x747573), rgb(0xf4f3e8), rgb(0xa6a7a4), rgb(0x595b5c), rgb(0xe0e0d5)};
     REAL at[] = {0, .25f, .42f, .66f, 1};

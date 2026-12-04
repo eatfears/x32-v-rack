@@ -674,13 +674,18 @@ void recallPreset(const Preset& preset,PresetBank bank,int target,int scope,Mixe
     applyPresetNodes(preset,bank,target,scope,m,setup);
 }
 
-std::string exportPreset(const Preset& preset,int row) {
+std::string presetSlotFields(const Preset* slot,int row) {
     std::ostringstream out;
-    out<<"#4.0# "<<row+1<<' '<<std::quoted(preset.name)<<' '<<preset.type<<' ';
+    if (!slot) return std::to_string(row+1)+" \"\" 0 %0000000000000000 0";
+    const auto& preset=*slot;
+    out<<row+1<<' '<<std::quoted(preset.name)<<' '<<preset.type<<' ';
     if (preset.type==1) out<<preset.flags;
     else out<<'%'<<std::bitset<16>(preset.flags);
-    out<<" 1\n"<<preset.nodes;
+    out<<" 1";
     return out.str();
+}
+std::string exportPreset(const Preset& preset,int row) {
+    return "#4.0# "+presetSlotFields(&preset,row)+"\n"+preset.nodes;
 }
 Preset importPreset(const std::string& data,PresetBank bank) {
     if (data.size()>32768 || data.find('\0')!=string::npos) throw std::runtime_error("Invalid preset size.");
@@ -953,7 +958,7 @@ Show importShw(const std::filesystem::path& path,bool useIndexNotes) {
     return show;
 }
 
-static std::string renderShowIndex(const Show& show,bool editor) {
+std::string showIndex(const Show& show,bool editor) {
     std::ostringstream index;
     const char* prefix=editor ? "showfile/" : "";
     index<<prefix<<"show "<<std::quoted(show.name);
@@ -982,7 +987,6 @@ static std::string renderShowIndex(const Show& show,bool editor) {
     }
     return index.str();
 }
-std::string showIndex(const Show& show) { return renderShowIndex(show,false); }
 
 void exportShw(const std::filesystem::path& manifest,const Show& show) {
     namespace fs=std::filesystem;
@@ -1005,7 +1009,7 @@ void exportShw(const std::filesystem::path& manifest,const Show& show) {
             writeSceneFile(stage/files.back().name.filename(),storedScn(s));
         }
         files.push_back({manifest});
-        writeSceneFile(stage/manifest.filename(),(editor ? "" : "#4.0#\n")+renderShowIndex(show,editor));
+        writeSceneFile(stage/manifest.filename(),(editor ? "" : "#4.0#\n")+showIndex(show,editor));
         for (auto& f:files) {
             auto staged=stage/f.name.filename();
             if (fs::exists(f.name)) {

@@ -108,6 +108,19 @@ bool panValue(int& pan, Argument& arg, bool query) {
     }
     return normalized(v, arg, true);
 }
+int threeDigitIndex(std::string_view digits) {
+    if (digits.size()!=3 || digits.find_first_not_of("0123456789")!=digits.npos) return -1;
+    return 100*(digits[0]-'0')+10*(digits[1]-'0')+(digits[2]-'0');
+}
+int indexedField(std::string_view path, std::string_view prefix, size_t width, std::string_view suffix) {
+    if (path.size()!=prefix.size()+width+suffix.size() || path.substr(0,prefix.size())!=prefix ||
+        path.substr(prefix.size()+width)!=suffix) return -1;
+    auto digits=path.substr(prefix.size(),width);
+    if (digits.find_first_not_of("0123456789")!=digits.npos) return -1;
+    int index=0;
+    std::from_chars(digits.data(),digits.data()+width,index);
+    return index;
+}
 int numbered(std::string_view& path, std::string_view prefix, int limit) {
     auto offset = prefix.size();
     if (path.substr(0, offset) != prefix || path.size() < offset + 3 || path[offset + 2] != '/') return -1;
@@ -330,11 +343,26 @@ std::string effectBlock(std::string_view address,std::string_view tags,std::stri
     }
     return reply;
 }
-bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool query, x32::ConsoleSetup* setup) {
+bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool query, x32::ConsoleSetup* setup,
+                  bool includeUnusedFx=false) {
     using namespace x32;
+    if (query && path.substr(0,5)=="/-ha/") {
+        int strip=indexedField(path,"/-ha/",2,"/index");
+        if (strip<0 || strip>=fxStrip) return false;
+        int source=m.input(strip);
+        bool hasPreamp=source<localCount || (source>=firstInput(Bank::aesA1) && source<cardSource);
+        arg={",i",static_cast<uint32_t>(hasPreamp ? source : -1)};
+        return true;
+    }
     if (path.substr(0,8)=="/-prefs/") {
         auto key=path.substr(8);
         if (key=="card/USBmode") return whole(m.cardMode,5,arg,query);
+        if (query && (key=="card/URECtracks" || key=="card/URECsdsel" ||
+                      key=="card/URECplayb" || key=="card/URECrout")) {
+            // Inactive X-LIVE configuration on an X-USB Rack: 32 tracks, SD1, SD, REC.
+            arg={",i",0};
+            return true;
+        }
         if (key=="lampon") return flag(m.lampOn,arg,query);
         if (key=="lamp") return stepped(m.lampBrightness,0,100,arg,query);
         if (setup) {
@@ -426,7 +454,12 @@ bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool quer
             path[5]<'0' || path[5]>'9') return false;
         int index=10*(path[4]-'0')+path[5]-'0'-1;
         const auto& params=effectControls(fx.type);
-        if (index<0 || index>=int(params.size())) return false;
+        if (index<0 || index>=int(fx.values.size())) return false;
+        if (index>=int(params.size())) {
+            if (!query || !includeUnusedFx) return false;
+            arg={",f",0};
+            return true;
+        }
         const auto& p=params[index];
         float v=fx.values[index];
         if (!p.options.empty()) {
@@ -447,11 +480,17 @@ bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool quer
         }
         return true;
     }
-    if (path.size()>13 && path.substr(0,10)=="/headamp/0" && path[12]=='/' &&
-        path[10]>='0' && path[10]<='9' && path[11]>='0' && path[11]<='9') {
-        int input=10*(path[10]-'0')+path[11]-'0';
-        if (input>=localCount) return false;
+    if (path.size()>13 && path.substr(0,9)=="/headamp/" && path[12]=='/') {
+        int input=threeDigitIndex(path.substr(9,3));
+        if (input<0 || input>=128) return false;
         path.remove_prefix(13);
+        if (input>=localCount) {
+            if (!query) return false;
+            int gain=0;
+            bool phantom=false;
+            if (path=="gain") return halfDb(gain,-120,600,arg,true);
+            return path=="phantom" && flag(phantom,arg,true);
+        }
         if (path=="gain") return halfDb(m.headAmp[input],-120,600,arg,query);
         return path=="phantom" && flag(m.phantom[input],arg,query);
     }
@@ -634,13 +673,11 @@ bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool quer
         if (path=="insert/on") return flag(p.insertOn,arg,query);
         if (path=="insert/pos") return flag(p.insertPost,arg,query);
     }
-    if (id<matrixStrip) {
-        if (path=="grp/mute") {
-            int mask=int(p.muteMask);
-            if (!whole(mask,63,arg,query)) return false;
-            p.muteMask=unsigned(mask);
-            return true;
-        }
+    if (path=="grp/mute" && id<dcaStrip) {
+        int mask=int(p.muteMask);
+        if (!whole(mask,63,arg,query)) return false;
+        p.muteMask=unsigned(mask);
+        return true;
     }
     if (id < dcaStrip) {
         if (path.size()==9 && path.substr(0,3)=="eq/" && path.substr(4)=="/type" &&
@@ -658,7 +695,7 @@ bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool quer
         }
     }
     if (path == "config/source" && id < fxStrip) return whole(m.sourceSlot[id], matrixStrip, arg, query);
-    if (path == "grp/dca" && id < stereoStrip) {
+    if (path == "grp/dca" && id < dcaStrip) {
         int mask = int(ch.dcaMask);
         if (!whole(mask, 255, arg, query)) return false;
         ch.dcaMask = unsigned(mask);
@@ -935,6 +972,7 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
         for (int bank=0;bank<3;++bank) for (int i=0;i<100;++i) {
             const auto& preset=rack->library()[bank][i];
             auto base=std::string("/-libs/")+bankNames[bank]+"/"+number(i+1,3);
+            library[base+"/pos"]=scalar(base+"/pos",",i",i+1);
             library[base+"/name"]=stringPacket(base+"/name",preset ? preset->name : "");
             for (auto item : {std::pair<const char*,int>{"hasdata",bool(preset)},
                        {"type",preset ? preset->type : 0},{"flags",preset ? preset->flags : 0}}) {
@@ -981,6 +1019,8 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
     integer("/-stat/aes50/state", aes50Disconnected | (setup.clockSource == 0 ? clockLocked : 0));
     integer("/-prefs/show_control",1);
     integer("/-prefs/rta/det",1);
+    real("/-prefs/rta/decay",6.f/18.f); // One second on the 19-position logarithmic OSC scale.
+    integer("/-prefs/rta/peakhold",0);
     integer("/-show/prepos/current",row);
     integer("/-stat/talk/A",m.talkActive);
     integer("/-stat/talk/B",m.talkActiveB);
@@ -1151,6 +1191,61 @@ std::string oscReply(std::string_view packet, x32::Mixer& mixer, bool& changed, 
         return reply;
     }
     bool query = (tags.empty() || tags == ",") && packet.empty();
+    if (query && (address=="/config/amixenable/X" || address=="/config/amixenable/Y"))
+        return scalar(address,",i",0);
+    if (query && address.substr(0,4)=="/ch/") {
+        auto key=address;
+        if (numbered(key,"/ch/",32)>=0) {
+            if (key=="automix/group") return scalar(address,",i",0);
+            if (key=="automix/weight") return scalar(address,",f",0x3f000000); // 0 dB.
+        }
+    }
+    if (query && address.substr(0,13)=="/config/dp48/") {
+        auto key=address.substr(13);
+        if (key=="scope" || key=="broadcast" || key=="aesAB") return scalar(address,",i",0);
+        int assignment=indexedField(key,"assign/",2,"");
+        if (assignment>=1 && assignment<=48) return scalar(address,",i",0);
+        int link=indexedField(key,"link/",2,"");
+        if (link>=1 && link<=24) return scalar(address,",i",0);
+        int group=indexedField(key,"grpname/",2,"");
+        if (group>=1 && group<=12) return stringValue(address,"");
+    }
+    if (query && address.substr(0,13)=="/outputs/p16/") {
+        auto key=address;
+        if (numbered(key,"/outputs/p16/",16)>=0 &&
+            (key=="iQ/group" || key=="iQ/speaker" || key=="iQ/eq" || key=="iQ/model"))
+            return scalar(address,",i",0);
+    }
+    constexpr std::string_view userControl="/config/userctrl/";
+    if (query && address.substr(0,userControl.size())==userControl && address.size()>userControl.size()) {
+        char bank=address[userControl.size()];
+        auto key=address.substr(userControl.size()+1);
+        if (bank>='A' && bank<='C') {
+            if (key=="/color") return scalar(address,",i",0);
+            for (auto assignment:{"/enc/1","/enc/2","/enc/3","/enc/4","/btn/5","/btn/6",
+                                  "/btn/7","/btn/8","/btn/9","/btn/10","/btn/11","/btn/12"})
+                if (key==assignment) return stringValue(address,"-");
+        }
+    }
+    if (query && address.substr(0,7)=="/-urec/") {
+        // The modeled X-USB card has no X-LIVE recorder, sessions or markers.
+        auto entry=address.substr(7);
+        int marker=indexedField(entry,"marker/",3,"/time");
+        if (marker>=1 && marker<=100) return scalar(address,",i",0);
+        int session=indexedField(entry,"session/",3,"/name");
+        if (session>=1 && session<=100) return stringValue(address,"");
+        for (auto key:{"markermax","markerpos","sessionmax","sessionpos","sessionlen","sessionoffs",
+                       "sessionspan","tracks","batterystate","sd1state","sd2state","errorcode","srate"})
+            if (entry==key) return scalar(address,",i",0);
+        if (entry=="sd1info" || entry=="sd2info" || entry=="errormessage") return stringValue(address,"");
+    }
+    constexpr std::string_view usbDir="/-usb/dir/";
+    if (query && address.substr(0,usbDir.size())==usbDir) {
+        auto entry=address.substr(usbDir.size());
+        if (entry.size()==8 && threeDigitIndex(entry.substr(0,3))>0 &&
+            (entry.substr(3)=="/name" || entry.substr(3)=="/type"))
+            return stringValue(address,"");
+    }
     if (setup && (query || tags==",s") && address.size()>12 && address.substr(address.size()-12)=="/config/name") {
         auto suffix=address;
         int id=stripAddress(suffix);
@@ -1172,6 +1267,7 @@ std::string oscReply(std::string_view packet, x32::Mixer& mixer, bool& changed, 
     // Report the console protocol version separately from the application version.
     constexpr const char* firmware = "4.06";
     constexpr const char* networkName = "X32 V-Rack";
+    if (address=="/-prefs/name" && query) return stringValue(address,networkName);
     if (address == "/xinfo" && query) {
         for (auto field : {",ssss", networkAddress, networkName, "X32RACK", firmware})
             append(reply, field);
@@ -1188,7 +1284,7 @@ std::string oscReply(std::string_view packet, x32::Mixer& mixer, bool& changed, 
             std::memcpy(&arg.bits, packet.data(), 4);
             arg.bits = ntohl(arg.bits);
         }
-        if (!mixParameter(mixer, address, arg, query, setup)) return {};
+        if (!mixParameter(mixer, address, arg, query, setup, true)) return {};
         changed |= !query;
         append(reply, arg.type);
         auto net = htonl(arg.bits);
@@ -1277,10 +1373,26 @@ std::string Osc::request(std::string_view packet,x32::Mixer& mixer,x32::ConsoleS
         if (!command.empty() && command.front()=='/') command.remove_prefix(1);
         if (command.empty() || command.size()>96 || command.find_first_of(" \t\r\n")!=command.npos) return {};
         std::string path="/"+std::string(command);
+        if (rack && command.substr(0,6)=="-libs/") {
+            constexpr std::string_view banks[]={"-libs/ch/","-libs/fx/","-libs/r/"};
+            for (int bank=0;bank<3;++bank) {
+                int slot=indexedField(command,banks[bank],3,"");
+                if (slot>=1 && slot<=100)
+                    return nodePacket(path+" "+x32::presetSlotFields(rack->library()[bank][slot-1].get(),slot-1));
+            }
+        }
         if (command.substr(0,6)=="-show/") {
             state->updateExtra(mixer,setup,rack,rtaSource);
             auto it=state->show.find(path);
-            return it==state->show.end() ? std::string{} : it->second;
+            if (it!=state->show.end()) return it->second;
+            // Direct reads include empty slots; /showdump only transmits occupied ones.
+            static const auto emptySlots=[] {
+                Packets slots;
+                indexLines(slots,x32::showIndex(x32::Show{},true),"/-show/");
+                return slots;
+            }();
+            auto empty=emptySlots.find(path);
+            return empty==emptySlots.end() ? std::string{} : empty->second;
         }
         auto args=extraNodeArgs(command,mixer);
         if (!args.empty()) return nodePacket(path+" "+args);
@@ -1409,6 +1521,7 @@ std::vector<std::string> remotePaths() {
     for (auto group : {std::pair<const char*,int>{"ch",32}, {"auxin",8}, {"fxrtn",8}, {"bus",16}, {"mtx",6}})
         for (int i=1;i<=group.second;++i) addStrip("/" + std::string(group.first) + "/" + number(i) + "/");
     addStrip("/main/st/"); addStrip("/main/m/");
+    for (int i=0;i<x32::fxStrip;++i) paths.push_back("/-ha/"+number(i)+"/index");
     for (int i=1;i<=8;++i) for (auto s : {"on", "fader", "config/icon"})
         paths.push_back("/dca/" + std::to_string(i) + "/" + s);
     for (int i=0;i<16;++i) for (auto s : {"gain", "phantom"})

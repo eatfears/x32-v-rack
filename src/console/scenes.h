@@ -39,7 +39,7 @@ struct Show {
     void recall(int slot, Mixer&, x32::ConsoleSetup&) const;
 };
 
-std::string showIndex(const Show&);
+std::string showIndex(const Show&,bool editor=false);
 std::string mixNodeLines(const Mixer&, const x32::ConsoleSetup&);
 std::string exportScn(const Scene&);
 std::string storedScn(const Scene&);

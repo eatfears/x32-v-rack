@@ -1121,6 +1121,72 @@ void oscRemoteUpdates() {
     };
     send(first, field("/xinfo"));
     require(!receive(first, 500).empty() && !osc.hasRemoteClient(GetTickCount64()), "discovery leaves the link indicator idle");
+    auto word=[](int value) {
+        uint32_t net=htonl(value);
+        return std::string(reinterpret_cast<const char*>(&net),4);
+    };
+    auto digits=[](int value,size_t width) {
+        auto text=std::to_string(value);
+        return std::string(width-text.size(),'0')+text;
+    };
+    std::vector<std::pair<std::string,std::string>> sync;
+    for (auto path:{"/config/amixenable/X","/config/amixenable/Y","/ch/08/automix/group",
+                    "/config/dp48/link/24","/config/dp48/assign/48","/outputs/p16/16/iQ/model"})
+        sync.emplace_back(path,field(",i")+word(0));
+    sync.emplace_back("/ch/01/automix/weight",field(",f")+word(0x3f000000));
+    sync.emplace_back("/-prefs/name",field(",s")+field("X32 V-Rack"));
+    for (int i=14;i<=64;++i)
+        sync.emplace_back("/fx/3/par/"+digits(i,2),field(",f")+word(0));
+    for (auto strip:{"/mtx/01","/mtx/06","/main/st","/main/m"})
+        for (auto group:{"/grp/mute","/grp/dca"})
+            sync.emplace_back(std::string(strip)+group,field(",i")+word(0));
+    sync.emplace_back("/-prefs/rta/decay",field(",f")+word(0x3eaaaaab));
+    sync.emplace_back("/-prefs/rta/peakhold",field(",i")+word(0));
+    for (char bank='A';bank<='C';++bank) for (int i=1;i<=12;++i)
+        sync.emplace_back(std::string("/config/userctrl/")+bank+(i<=4 ? "/enc/" : "/btn/")+std::to_string(i),
+                          field(",s")+field("-"));
+    for (auto key:{"URECtracks","URECsdsel","URECplayb","URECrout"})
+        sync.emplace_back(std::string("/-prefs/card/")+key,field(",i")+word(0));
+    for (int i=0;i<40;++i) {
+        int index=i<16 ? i : (i<32 ? 32+i-16 : -1);
+        sync.emplace_back("/-ha/"+digits(i,2)+"/index",field(",i")+word(index));
+    }
+    for (int i=0;i<128;++i) {
+        auto path="/headamp/"+digits(i,3);
+        // 0 dB in the -12..+60 dB range, as an OSC float.
+        sync.emplace_back(path+"/gain",field(",f")+word(0x3e2aaaab));
+        sync.emplace_back(path+"/phantom",field(",i")+word(0));
+    }
+    for (int i=1;i<=100;++i) {
+        sync.emplace_back("/-urec/marker/"+digits(i,3)+"/time",field(",i")+word(0));
+        sync.emplace_back("/-urec/session/"+digits(i,3)+"/name",field(",s")+field(""));
+    }
+    for (int i=1;i<=999;++i) {
+        auto path="/-usb/dir/"+digits(i,3);
+        for (auto key:{"/name","/type"}) sync.emplace_back(path+key,field(",s")+field(""));
+    }
+    for (size_t start=0;start<sync.size();start+=24) {
+        auto end=std::min(start+24,sync.size());
+        for (size_t i=start;i<end;++i) {
+            auto packet=field(sync[i].first);
+            require(sendto(first,packet.data(),int(packet.size()),0,reinterpret_cast<sockaddr*>(&server),
+                           sizeof(server))==int(packet.size()),"send mobile synchronization query");
+        }
+        Sleep(5);
+        osc.poll(mixer,setup);
+        for (size_t i=start;i<end;++i)
+            require(receive(first,500)==field(sync[i].first)+sync[i].second,"typed mobile synchronization reply");
+    }
+    mixer.playback=true;
+    send(first,field("/-ha/21/index"));
+    require(receive(first,500)==field("/-ha/21/index")+field(",i")+word(-1),"card source has no preamp");
+    mixer.playback=false;
+    send(first,field("/node")+field(",s")+field("-libs/ch/100"));
+    require(receive(first,500)==field("node")+field(",s")+
+            field("/-libs/ch/100 100 \"\" 0 %0000000000000000 0\n"),"read empty library slot over UDP");
+    send(first,field("/node")+field(",s")+field("-show/showfile/cue/499"));
+    require(receive(first,500)==field("node")+field(",s")+
+            field("/-show/showfile/cue/499 0 \"\" 0 -1 -1 0 1 0 0\n"),"read last empty cue over UDP");
     send(first, field("/xremote"));
     require(osc.hasRemoteClient(GetTickCount64()) && !osc.hasRemoteClient(GetTickCount64() + 10000),
             "link indicator follows the remote subscription lifetime");
@@ -1137,10 +1203,6 @@ void oscRemoteUpdates() {
     Sleep(55); osc.sendChanges(mixer, setup);
     expected.back() = 1;
     require(receive(first, 500) == expected && receive(second, 500) == expected, "unmute reaches both remote clients");
-    auto word=[](int value) {
-        uint32_t net=htonl(value);
-        return std::string(reinterpret_cast<const char*>(&net),4);
-    };
     auto integer=[&](const std::string& path,int value){return field(path)+field(",i")+word(value);};
     auto sub=[&](const std::string& alias,const std::string& path,int first,int last){
         return field("/formatsubscribe")+field(",ssiii")+field(alias)+field(path)+word(first)+word(last)+word(1);
