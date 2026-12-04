@@ -11,3 +11,4 @@ if [ ! -x "$cmake_bin" ] && ! command -v "$cmake_bin" >/dev/null 2>&1; then
 fi
 "$cmake_bin" -S "$project_dir" -B "$project_dir/build/macos" -DCMAKE_BUILD_TYPE=Release "$@"
 "$cmake_bin" --build "$project_dir/build/macos" --config Release --parallel
+"$cmake_bin" --build "$project_dir/build/macos" --config Release --target macos-package --parallel
