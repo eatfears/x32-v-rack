@@ -1,8 +1,8 @@
 #pragma once
 #ifdef _WIN32
-#include <gdiplus.h>
-#include <objidl.h>
 #include <windows.h>
+#include <objidl.h>
+#include <gdiplus.h>
 #else
 #include "macos/graphics.h"
 #endif
