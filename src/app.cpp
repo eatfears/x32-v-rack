@@ -345,6 +345,7 @@ void save(App& app, bool flush) {
         Settings state{app.mixer, app.monitor.physical.setup, app.rack.displayStrip, app.rack.mode, app.files};
         state.usbRoot = app.rack.presetUsb;
         state.usbCable = app.rack.usbCable;
+        state.ethernetCable = app.rack.ethernetCable;
         state.showAudioCables = app.rack.showAudioCables;
         state.panelStrip = app.rack.panelStrip;
         state.view = app.rack.view();
@@ -371,14 +372,19 @@ void refreshAudioLoad(App& app) {
     InvalidateRect(app.front, nullptr, FALSE);
 }
 
+bool syncEthernet(App& app, ULONGLONG now) {
+    app.osc.syncCable(app.front, oscReadable, app.rack, now);
+    const bool connected = app.osc.hasRemoteClient(now);
+    return std::exchange(app.rack.remoteConnected, connected) != connected;
+}
+
 void applyPower(App& app) {
+    syncEthernet(app, GetTickCount64());
     syncUsbCard(app);
     if (app.rack.ready()) {
-        app.osc.open(app.front, oscReadable, &app.rack);
         startAudio(app);
     } else {
         stopAudio(app);
-        if (!app.rack.poweredOn()) app.osc.close();
     }
     refreshAudioLoad(app);
 }
@@ -392,14 +398,16 @@ void tick(App& app) {
     const auto now = GetTickCount64();
     bool powerChanged = app.rack.advancePower(now);
     if (powerChanged && app.rack.ready()) applyPower(app);
+    bool linkChanged = syncEthernet(app, now);
     if (!app.rack.ready()) {
-        if (app.rack.animateControls(now) || powerChanged) InvalidateRect(app.front, nullptr, FALSE);
+        if (app.rack.animateControls(now) || powerChanged || linkChanged) InvalidateRect(app.front, nullptr, FALSE);
         return;
     }
     bool changed = std::exchange(app.oscPanelDirty, false);
     if (changed) {
         syncPanel(app);
     }
+    changed |= linkChanged;
     if (app.rack.usbAccessUntil && GetTickCount64() >= app.rack.usbAccessUntil) {
         app.rack.usbAccessUntil = 0;
         changed = true;
@@ -667,7 +675,10 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
             }
             int port = app->rack.socketAt(x, y);
             if (port >= 0) {
-                if (port == x32::cardIn && app->rack.usbCable) {
+                if (port == rackart::ethernetPort) {
+                    app->rack.ethernetCable = false;
+                    syncEthernet(*app, GetTickCount64());
+                } else if (port == x32::cardIn && app->rack.usbCable) {
                     app->rack.usbCable = false;
                     syncUsbCard(*app);
                 } else unplugSocket(*app, port);
@@ -694,7 +705,10 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
             if (action.unplugInput >= 0) unplugSocket(*app, action.unplugInput);
             if (wasZoomed != app->rack.zoomedToBody()) fitRackWindow(*app);
             syncPanel(*app);
-            if (action.openSocket == x32::cardIn) {
+            if (action.openSocket == rackart::ethernetPort) {
+                app->rack.ethernetCable = true;
+                syncEthernet(*app, GetTickCount64());
+            } else if (action.openSocket == x32::cardIn) {
                 app->rack.usbCable = true;
                 syncUsbCard(*app);
                 if (!xusb::installed())
@@ -860,6 +874,7 @@ int run(HINSTANCE instance, int show) {
             app.beforeZoom = rectangle(state.beforeZoom);
             app.afterZoom = rectangle(state.afterZoom);
             app.rack.usbCable = state.usbCable;
+            app.rack.ethernetCable = state.ethernetCable;
             app.rack.showAudioCables = state.showAudioCables;
             std::error_code usbErrorCode;
             if (!state.usbRoot.empty() && std::filesystem::is_directory(state.usbRoot, usbErrorCode))

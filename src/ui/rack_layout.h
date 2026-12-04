@@ -122,8 +122,11 @@ inline bool contains(const Control &c, int x, int y) {
 struct Jack {
     int x, y, radius;
 };
+// Panel-only socket, outside the audio routing table.
+inline constexpr int ethernetPort = x32::socketCount;
 inline Jack jack(int port) {
     using namespace x32;
+    if (port == ethernetPort) return {810, 367, 24};
     if (port >= aesInA) {
         if (port >= p16Out)
             return {1045, 367, 24};

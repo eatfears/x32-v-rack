@@ -20,6 +20,7 @@ struct Settings {
     std::array<int, 4> beforeZoom{}, afterZoom{}, audioRect{};
     std::filesystem::path usbRoot;
     bool usbCable = false, showAudioCables = true;
+    bool ethernetCable = false;
 };
 // Save parameters only. Audio buffers and device IDs belong to the current session.
 std::string encodeSettings(const Settings&);

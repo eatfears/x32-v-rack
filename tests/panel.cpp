@@ -137,8 +137,13 @@ void configInitialization() {
     auto bytes=encodeSettings(saved);
     require(decodeSettings(bytes).view.setup.clockOffsetMinutes==offset,"clock offset survives restart");
     saved.usbCable = true;
+    saved.ethernetCable = true;
     saved.showAudioCables = false;
     auto detached = decodeSettings(encodeSettings(saved));
+    require(detached.ethernetCable, "restore rear Ethernet cable");
+    auto legacy = bytes.substr(0, bytes.find_last_not_of(' '));
+    legacy.replace(0, legacy.find('\n'), "X32Rack 24");
+    require(!decodeSettings(legacy).ethernetCable, "older settings start with Ethernet unplugged");
     require(!detached.showAudioCables && detached.usbRoot.empty(), "restore hidden cords and empty USB port");
     saved.usbRoot = std::filesystem::u8path(u8"C:/Тест USB");
     require(decodeSettings(encodeSettings(saved)).usbCable, "restore rear USB cable");
@@ -901,6 +906,10 @@ void tooltipTargets() {
                     "rear socket hint matches the connection opened by clicking");
         }
         require(!r.tooltip(28, 180 + offset, m).empty(), "rack ear has a zoom hint");
+        auto lan = jack(ethernetPort);
+        require(r.interactive(lan.x, lan.y + offset) && r.press(lan.x, lan.y + offset, m) &&
+                r.release(lan.x, lan.y + offset, m).openSocket == ethernetPort,
+                "Ethernet jack accepts a cable on both rear views");
     }
 }
 void destinationMixing() {
@@ -1087,7 +1096,12 @@ void oscRemoteUpdates() {
     auto rack=std::make_unique<Rack>();
     auto& setup=rack->consoleSetup();
     Osc osc;
-    require(osc.open(window, WM_APP + 12, rack.get(), 0), "open OSC server for remote updates");
+    auto syncCable = [&](unsigned short port) { osc.syncCable(window, WM_APP + 12, *rack, GetTickCount64(), port); };
+    syncCable(0);
+    require(!osc.port(), "empty Ethernet jack has no listener");
+    rack->ethernetCable = true;
+    syncCable(0);
+    require(osc.port() && !osc.hasRemoteClient(GetTickCount64()), "Ethernet cable opens an idle listener");
     SOCKET first = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     SOCKET second = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     require(first != INVALID_SOCKET && second != INVALID_SOCKET, "create remote clients");
@@ -1105,7 +1119,11 @@ void oscRemoteUpdates() {
         char bytes[4096]; int n = recv(client, bytes, sizeof(bytes), 0);
         return n > 0 ? std::string(bytes, n) : std::string{};
     };
+    send(first, field("/xinfo"));
+    require(!receive(first, 500).empty() && !osc.hasRemoteClient(GetTickCount64()), "discovery leaves the link indicator idle");
     send(first, field("/xremote"));
+    require(osc.hasRemoteClient(GetTickCount64()) && !osc.hasRemoteClient(GetTickCount64() + 10000),
+            "link indicator follows the remote subscription lifetime");
     send(second, field("/xremote") + field(","));
     osc.sendChanges(mixer, setup);
     require(receive(first, 20).empty(), "subscription does not send an unsolicited snapshot");
@@ -1356,7 +1374,20 @@ void oscRemoteUpdates() {
     require(rack->scenes().current==-1 && rack->scenes().slots[0].mix && !rack->scenes().slots[99].mix &&
             exchange(integer("/-show/prepos/current",100)).empty(),"invalid and empty slots preserve the show");
     closesocket(reader);
-    closesocket(first); closesocket(second); osc.close(); DestroyWindow(window);
+    closesocket(first); closesocket(second);
+    auto port = osc.port();
+    rack->ethernetCable = false;
+    syncCable(port);
+    require(!osc.port() && !osc.hasRemoteClient(GetTickCount64()), "unplugging releases the port and clears clients");
+    Osc other;
+    require(other.open(window, WM_APP + 13, nullptr, port), "another listener can claim the unplugged port");
+    rack->ethernetCable = true;
+    syncCable(port);
+    require(!osc.port(), "occupied port stays unavailable");
+    other.close();
+    osc.syncCable(window, WM_APP + 12, *rack, GetTickCount64() + 1000, port);
+    require(osc.port() == port && !osc.hasRemoteClient(GetTickCount64()), "replugging reopens the same port idle");
+    osc.close(); DestroyWindow(window);
 }
 void oscMixes() {
     using namespace x32;
@@ -1896,9 +1927,24 @@ void testSinglePanels(Rack& rack, HWND window, HDC dc, DWORD* pixels, const BITM
     };
     for(int port=0;port<x32::phones;port++) checkSocket(port);
     for(int port : {x32::aesInA,x32::aesInB,x32::cardIn,x32::p16Out}) checkSocket(port);
-    rack.mode = rackart::PanelMode::front;
     x32::Mixer mixer;
     x32::Connections connections;
+    auto ethernetPixel = [&] {
+        rack.paint(window, mixer, connections, dc);
+        GdiFlush();
+        auto jack = rackart::jack(rackart::ethernetPort);
+        return pixels[pixelOffset(jack.x, jack.y)] & 0xffffff;
+    };
+    auto emptyJack = ethernetPixel();
+    rack.ethernetCable = true;
+    auto idleJack = ethernetPixel();
+    rack.remoteConnected = true;
+    auto activeJack = ethernetPixel();
+    require(emptyJack != idleJack && activeJack != idleJack &&
+            ((activeJack >> 8) & 255) > ((activeJack >> 16) & 255) + 60,
+            "Ethernet plug is visible when idle and turns green for a remote client");
+    rack.remoteConnected = rack.ethernetCable = false;
+    rack.mode = rackart::PanelMode::front;
     auto capPixels = [&](const rackart::Control& c) {
         rack.paint(window, mixer, connections, dc);
         GdiFlush();

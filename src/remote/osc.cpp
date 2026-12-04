@@ -1043,6 +1043,15 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
 
 Osc::Osc() : state(std::make_unique<State>()) {}
 
+void Osc::syncCable(HWND receiver, UINT message, Rack& console, ULONGLONG now, unsigned short port) {
+    if (!console.ethernetCable || !console.poweredOn()) {
+        if (socketHandle != INVALID_SOCKET) close();
+        retryAt = 0;
+    } else if (console.ready() && socketHandle == INVALID_SOCKET && now >= retryAt) {
+        retryAt = open(receiver, message, &console, port) ? 0 : now + 1000;
+    }
+}
+
 bool Osc::open(HWND receiver, UINT message, Rack* console, unsigned short port) {
     rack=console;
     if (socketHandle != INVALID_SOCKET) return true;
@@ -1054,7 +1063,10 @@ bool Osc::open(HWND receiver, UINT message, Rack* console, unsigned short port) 
     initialized = WSAStartup(MAKEWORD(2, 2), &data) == 0;
     if (!initialized) return false;
     socketHandle = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (socketHandle == INVALID_SOCKET) return false;
+    if (socketHandle == INVALID_SOCKET) {
+        close();
+        return false;
+    }
     int bufferSize=256*1024;
     setsockopt(socketHandle,SOL_SOCKET,SO_RCVBUF,reinterpret_cast<const char*>(&bufferSize),sizeof(bufferSize));
     sockaddr_in local{};
@@ -1063,9 +1075,14 @@ bool Osc::open(HWND receiver, UINT message, Rack* console, unsigned short port) 
     local.sin_addr.s_addr = htonl(INADDR_ANY);
     if (bind(socketHandle, reinterpret_cast<sockaddr*>(&local), sizeof(local)) == 0 &&
         WSAAsyncSelect(socketHandle, receiver, message, FD_READ) == 0) return true;
-    closesocket(socketHandle);
-    socketHandle = INVALID_SOCKET;
+    close();
     return false;
+}
+
+bool Osc::hasRemoteClient(ULONGLONG now) const {
+    const auto active = [now](const auto& client) { return client.expires > now; };
+    return std::any_of(remotes.begin(), remotes.end(), active) ||
+           std::any_of(subscriptions.begin(), subscriptions.end(), active);
 }
 
 unsigned short Osc::port() const {

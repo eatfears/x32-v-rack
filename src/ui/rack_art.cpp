@@ -484,7 +484,8 @@ void rear(Graphics &g, TextureBrush &texture) {
     group(1010, 294, 70, 123);
     group(1083, 294, 190, 123);
     print(g, L"ETHERNET", 810, 307, 10);
-    network(g, 810, 367, false);
+    auto ethernet = jack(ethernetPort);
+    network(g, ethernet.x, ethernet.y, false);
     print(g, L"REMOTE", 810, 409, 11);
     for (int x : {881, 972}) {
         print(g, x == 881 ? L"IN" : L"OUT", x, 307, 10);

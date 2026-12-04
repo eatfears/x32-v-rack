@@ -20,6 +20,7 @@ public:
     bool advancePower(ULONGLONG now);
     ULONGLONG usbAccessUntil = 0;
     bool usbCable = false, showAudioCables = true;
+    bool ethernetCable = false, remoteConnected = false;
     bool usbDriveAt(int x, int y) const;
     void paint(HWND window, const x32::Mixer& mixer, const x32::Connections& connections,
                HDC target = nullptr);

@@ -352,7 +352,7 @@ template<class Archive> void panFollowFields(Archive& io, x32::Mixer& mixer) {
         }
     }
 }
-constexpr int settingsVersion = 24;
+constexpr int settingsVersion = 25;
 template<class Archive> void effectFields(Archive& io,x32::Mixer& mixer) {
     for (auto& fx:mixer.effects) {
         io.integer(fx.type,0,int(std::size(x32::effectTypes))-1);
@@ -523,6 +523,7 @@ std::string encodeSettings(const Settings& state) {
         if (state.audio.cables.channel[p] >= 0)
             writer.integer(int(state.audio.cables.rearFinish[p]), 0, int(x32::PlugFinish::metal));
     panFollowFields(writer,copy.mixer);
+    writer.integer(state.ethernetCable,0,1);
     return writer.stream.str();
 }
 Settings decodeSettings(const std::string& bytes) {
@@ -601,6 +602,11 @@ Settings decodeSettings(const std::string& bytes) {
         }
     }
     if (version >= 24) panFollowFields(reader,state.mixer);
+    if (version >= 25) {
+        int cable;
+        reader.integer(cable,0,1);
+        state.ethernetCable = cable != 0;
+    }
     if (state.view.page == rackart::muteGroupKey) {
         state.view.page = rackart::homeKey;
         state.view.tab = state.view.layer = 0;

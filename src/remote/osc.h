@@ -18,6 +18,8 @@ public:
     Osc();
     bool open(HWND receiver, UINT message, Rack* console = nullptr, unsigned short port = 10023);
     unsigned short port() const;
+    void syncCable(HWND receiver, UINT message, Rack& console, ULONGLONG now, unsigned short port = 10023);
+    bool hasRemoteClient(ULONGLONG now) const;
     x32::RtaTap rtaTap(const x32::Mixer&, int selected) const;
     void close();
     bool poll(x32::Mixer& mixer, x32::ConsoleSetup& setup);
@@ -51,6 +53,7 @@ private:
     std::string request(std::string_view, x32::Mixer&, x32::ConsoleSetup&, const sockaddr_in&, bool&);
     void meterRequest(std::string_view packet, const sockaddr_in& peer);
     SOCKET socketHandle = INVALID_SOCKET;
+    ULONGLONG retryAt = 0;
     bool initialized = false;
     std::ofstream trace;
     unsigned tracedPackets = 0;

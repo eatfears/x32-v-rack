@@ -152,7 +152,7 @@ int Rack::socketAt(int x, int y) const {
         if (dx * dx + dy * dy <= radius * radius) return p;
     }
     if (rear)
-        for (int p : {x32::aesInA, x32::aesInB, x32::cardIn, x32::p16Out}) {
+        for (int p : std::array<int, 5>{x32::aesInA, x32::aesInB, x32::cardIn, x32::p16Out, ethernetPort}) {
             auto [cx, cy, r] = jack(p);
             if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r) return p;
         }
@@ -194,6 +194,8 @@ std::wstring Rack::tooltip(int x, int y, const x32::Mixer& m) const {
     int latch = latchAt(x, y);
     if (latch >= 0) return L"PUSH · IN " + std::to_wstring(latch + 1) + L": disconnect channel";
     int port = socketAt(x, y);
+    if (port == ethernetPort)
+        return ethernetCable ? L"Ethernet: right-click to unplug" : L"Ethernet: click to connect";
     if (port == x32::cardIn)
         return L"X-USB: click to connect, right-click to unplug";
     if (port >= 0)
@@ -744,6 +746,9 @@ void Rack::paintPanel(Graphics& g, RectF b, bool rear, const x32::Mixer& mixer,
     g.Restore(transform);
     if (rear) {
         if (pressedLatch >= 0) drawInputLatch(g, jack(pressedLatch), true);
+        SocketSignal network{};
+        network.brightness = remoteConnected ? 1 : 0;
+        digitalConnection(g, ethernetPort, ethernetCable, socketColor(network), remoteConnected);
         for (int i = 0; i < x32::localCount; ++i)
             rearLed(g, phantomLed(i), powered && mixer.phantom[i]);
         for (int port : {x32::cardIn, x32::p16Out, x32::aesInA, x32::aesInB}) {
