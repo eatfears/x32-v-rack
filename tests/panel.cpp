@@ -2445,16 +2445,16 @@ void testSinglePanels(Rack& rack, HWND window, HDC dc, DWORD* pixels, const BITM
     };
     auto litSocket = [](float peak) {
         rackart::SocketSignal signal{};
-        signal.update(peak, 1.f, 1.f);
+        signal.update(peak, 1.f);
         return signal;
     };
     rackart::SocketSignal envelope{};
-    envelope.update(1.f, .25f, .1f);
-    require(envelope.brightness == 64 && envelope.clipped, "signal marker fades in");
-    envelope.update(0.f, .25f, .1f);
-    require(envelope.brightness == 57 && !envelope.clipped, "signal marker fades out");
-    envelope.update(.25f, 1.f, 1.f);
-    require(envelope.brightness == 128 && !envelope.update(.25f, .25f, .1f),
+    envelope.update(1.f, .1f);
+    require(envelope.brightness == 255 && envelope.clipped, "signal marker reaches a transient peak on the first frame");
+    envelope.update(0.f, .1f);
+    require(envelope.brightness == 230 && !envelope.clipped, "signal marker fades out");
+    envelope.update(.25f, 1.f);
+    require(envelope.brightness == 128 && !envelope.update(.25f, .1f),
             "a steady tone holds a steady intermediate brightness");
     auto quiet = phonesPixels();
     connections.channel[x32::phones] = 0;

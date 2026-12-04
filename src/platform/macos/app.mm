@@ -285,8 +285,9 @@ struct App {
         auto db = [](float v) { return int(std::floor(lcd::meterDb(v))); };
         rack.mainDb = {db(level.left), db(level.right)};
         rack.audioLoad = monitor.loadReading();
+        const float release = rack.socketRelease();
         for (int p = 0; p < x32::socketCount; ++p)
-            rack.signal[p].update(monitor.socketPeak(p), 1.f, .8f);
+            rack.signal[p].update(monitor.socketPeak(p), release);
         osc.sendMeters(rack.meters, level, mixer, rack.consoleSetup(), rack.displayStrip);
         osc.sendChanges(mixer, rack.consoleSetup());
     }
@@ -749,7 +750,7 @@ struct App {
               }
             });
         app->rack.beginBoot();
-        self.timer = [NSTimer timerWithTimeInterval:1. / 30
+        self.timer = [NSTimer timerWithTimeInterval:1. / 36
                                              target:self
                                            selector:@selector(tick:)
                                            userInfo:nil

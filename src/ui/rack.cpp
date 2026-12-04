@@ -653,6 +653,13 @@ void Rack::cancel(x32::Mixer& m) {
     knobGesture = KnobGesture::pending;
     pressedLatch = pressedEar = pressedSocket = pressedControl = -1;
 }
+float Rack::socketRelease() {
+    const auto now = std::chrono::steady_clock::now();
+    const std::chrono::duration<float, std::milli> elapsed = now - lastSocketRefresh;
+    lastSocketRefresh = now;
+    return 1.f - std::exp(-elapsed.count() / 20.f);
+}
+
 bool Rack::animateControls(ULONGLONG now) {
     bool changed = false;
     for (auto& cap : motion) {

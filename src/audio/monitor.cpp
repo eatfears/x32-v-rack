@@ -10,7 +10,7 @@ void Monitor::start(const x32::Mixer& mixer, const x32::Inputs& inputs, int sele
     history.reset();
     analyzer.configure(mixer.rate());
     position = 0;
-    startTick = GetTickCount64();
+    startTime = std::chrono::steady_clock::now();
     runningWithoutDevice = true;
 }
 
@@ -30,21 +30,21 @@ void Monitor::fill(const x32::Mixer& mixer, const x32::Inputs& inputs, int selec
         physical.checkStream();
         return;
     }
-    const auto now = GetTickCount64();
+    const auto now = std::chrono::steady_clock::now();
     unsigned queued{};
     bool daw = physical.card.stream(queued);
     if (cardClock != daw) {
         cardClock = daw;
         position = 0;
-        startTick = now;
+        startTime = now;
         history.reset();
         if (daw) analyzer.configure(mixer.rate());
         else levels = {};
     }
     if (!runningWithoutDevice && !daw) return;
-    const auto elapsed = now - startTick;
+    const std::chrono::duration<double> elapsed = now - startTime;
     // After a UI stall, render only the latest meter interval.
-    const auto end = daw ? position + queued : elapsed * mixer.rate() / 1000;
+    const auto end = daw ? position + queued : static_cast<std::size_t>(elapsed.count() * mixer.rate());
     if (end <= position) return;
     // Recording needs every sample, including the intervals between UI calls.
     const auto frames = daw ? queued : static_cast<unsigned>(std::min<std::size_t>(end - position, recorder ? mixer.rate() * 2 : mixer.rate() / 10));

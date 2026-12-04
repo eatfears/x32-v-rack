@@ -14,9 +14,10 @@ struct SocketSignal {
     int brightness = 0;
     bool clipped = false;
 
-    bool update(float peak, float attack, float release) {
+    bool update(float peak, float release) {
         float target = peak > 0.f ? std::sqrt(std::min(peak, 1.f)) : 0.f;
-        envelope += (target - envelope) * (target > envelope ? attack : release);
+        if (target >= envelope) envelope = target;
+        else envelope += (target - envelope) * release;
         if (target == 0.f && envelope < .001f) envelope = 0.f;
         int next = int(std::lround(255.f * envelope));
         if (target > 0.f) next = std::max(1, next);

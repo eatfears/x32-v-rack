@@ -17,6 +17,7 @@
 #include <mmsystem.h>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <stdexcept>
 #include <string>
@@ -27,6 +28,7 @@
 
 namespace {
 constexpr UINT oscReadable = WM_APP + 1;
+constexpr UINT panelRefresh = WM_APP + 2;
 struct App {
     x32::Inputs inputs;
     x32::Mixer mixer;
@@ -57,8 +59,15 @@ struct App {
     RECT beforeZoom{}, afterZoom{};
     ULONGLONG nextClockRefresh = 0;
     ULONGLONG nextLoadRefresh = 0;
-    ULONGLONG lastSignalRefresh = 0;
+    UINT panelTimer = 0;
+    std::atomic<bool> refreshPending{false};
 };
+
+void CALLBACK requestPanelRefresh(UINT, UINT, DWORD_PTR context, DWORD_PTR, DWORD_PTR) {
+    auto& app = *reinterpret_cast<App*>(context);
+    if (!app.refreshPending.exchange(true) && !PostMessageW(app.front, panelRefresh, 0, 0))
+        app.refreshPending = false;
+}
 
 void sceneFiles(HWND window, App& app) {
     using File = Rack::SceneFile;
@@ -454,12 +463,9 @@ void tick(App& app) {
         app.rack.audioLoad = load;
         app.nextLoadRefresh = now + 100;
     }
-    float elapsedMs = float(now - app.lastSignalRefresh);
-    app.lastSignalRefresh = now;
-    float attack = 1.f - std::exp(-elapsedMs / 3.f);
-    float release = 1.f - std::exp(-elapsedMs / 20.f);
+    const float release = app.rack.socketRelease();
     for (int p = 0; p < x32::socketCount; ++p)
-        changed |= app.rack.signal[p].update(app.monitor.socketPeak(p), attack, release);
+        changed |= app.rack.signal[p].update(app.monitor.socketPeak(p), release);
     auto meters = app.monitor.meters(app.rack.spectrum);
     changed |= (app.rack.view().page == rackart::monitorKey &&
                 (meters.oscillator != app.rack.meters.oscillator ||
@@ -544,8 +550,14 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
         syncPanel(*app);
         app->rack.beginBoot();
         applyPower(*app);
-        SetTimer(window, 2, 15, nullptr);
+        app->panelTimer = timeSetEvent(12, 1, requestPanelRefresh, reinterpret_cast<DWORD_PTR>(app),
+                                       TIME_PERIODIC | TIME_KILL_SYNCHRONOUS);
+        if (!app->panelTimer) SetTimer(window, 2, 12, nullptr);
         SetTimer(window, 3, 1, nullptr);
+        return 0;
+    case panelRefresh:
+        tick(*app);
+        app->refreshPending = false;
         return 0;
     case WM_TIMER:
         if (w == 1) updateTooltip(*app);
@@ -812,6 +824,7 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
         }
         return 0;
     case WM_DESTROY:
+        if (app->panelTimer) timeKillEvent(app->panelTimer);
         if (app->sceneMidiIn) {
             midiInStop(app->sceneMidiIn);
             midiInClose(app->sceneMidiIn);
@@ -838,6 +851,7 @@ LRESULT CALLBACK frontProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
         wchar_t message[512]{};
         MultiByteToWideChar(CP_UTF8, 0, e.what(), -1, message, 512);
         MessageBoxW(window, message, L"X32 Rack", MB_OK | MB_ICONERROR);
+        if (app && msg == panelRefresh) app->refreshPending = false;
         return msg == WM_CREATE ? -1 : 0;
     }
 }

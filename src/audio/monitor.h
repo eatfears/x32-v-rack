@@ -1,6 +1,6 @@
 #pragma once
 #include "physical_audio.h"
-#include <cstdint>
+#include <chrono>
 
 class Monitor {
 public:
@@ -31,7 +31,7 @@ private:
     x32::AudioLoadMeter simulatedLoad;
     bool runningWithoutDevice = false;
     bool cardClock = false;
-    std::uint64_t startTick = 0;
+    std::chrono::steady_clock::time_point startTime{};
     std::size_t position = 0;
     x32::PortLevels levels{};
     x32::ProcessingHistory history;

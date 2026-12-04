@@ -5,6 +5,7 @@
 #include "console/scenes.h"
 #include "console/library.h"
 #include "platform/graphics.h"
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -113,10 +114,12 @@ public:
     }
     x32::RtaView rtaView(const x32::Mixer&, bool windowVisible) const;
     int stripDb(int strip) const;
+    float socketRelease();
     std::array<rackart::SocketSignal, x32::socketCount> signal{};
     std::array<int, 2> mainDb{-100, -100};
 
 private:
+    std::chrono::steady_clock::time_point lastSocketRefresh{};
     bool centerZoom = false, pressedDisplay = false;
     bool displayAt(int x, int y) const;
     enum class PowerPhase { booting, running, fading, off };
