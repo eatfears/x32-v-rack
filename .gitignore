@@ -1,0 +1,29 @@
+# Temporary files
+/tmp/
+*.tmp
+*.log
+
+# Build output
+/build/
+/cmake-build-*/
+CMakeUserPresets.json
+
+# Local IDE settings
+/.vs/
+/.idea/
+
+# Local secrets
+.env
+.env.*
+!.env.example
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+X32Rack.settings
+X32Rack.x32lib
+X32Rack.Shows/
+X32Rack.USB/
+refs
+docs

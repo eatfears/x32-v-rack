@@ -1,0 +1,44 @@
+#pragma code_page(65001)
+#include <windows.h>
+#include <commctrl.h>
+#include "panel.h"
+
+ID_APP_ICON ICON "resources/rack/x32-rack.ico"
+
+ID_PATCH DIALOGEX 0, 0, 396, 244
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_CAPTION | WS_SYSMENU
+CAPTION "Connections and Input WAVs"
+FONT 9, "Segoe UI"
+BEGIN
+    GROUPBOX "Audio Devices", -1, 9, 5, 378, 64
+    LTEXT "Audio API", -1, 18, 19, 84, 11
+    COMBOBOX ID_API, 18, 33, 86, 65, CBS_DROPDOWNLIST | WS_TABSTOP
+    LTEXT "Input", ID_RECORD_LABEL, 111, 19, 128, 11
+    COMBOBOX ID_RECORD_DEVICE, 111, 33, 130, 120, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    LTEXT "Output", -1, 248, 19, 129, 11
+    COMBOBOX ID_RENDER_DEVICE, 248, 33, 129, 120, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    LTEXT "Changing a device clears its channel assignments.", -1, 18, 52, 356, 11
+    LTEXT "&Group", -1, 10, 79, 124, 10
+    COMBOBOX ID_PORT_GROUP, 10, 93, 128, 130, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    LISTBOX ID_SOCKET, 10, 112, 128, 122, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
+    GROUPBOX "Assignment", -1, 146, 75, 241, 134
+    LTEXT "Input channel", ID_CHANNEL_LABEL, 156, 91, 56, 11
+    COMBOBOX ID_DEVICE_CHANNEL, 214, 87, 163, 120, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    LTEXT "", ID_PAIR_LABEL, 156, 114, 220, 11
+    COMBOBOX ID_CHANNEL_PAIR, 156, 129, 221, 100, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    LTEXT "Input WAV", ID_WAV_LABEL, 156, 152, 55, 11
+    LTEXT "", ID_INPUT_LABEL, 214, 152, 163, 12, SS_PATHELLIPSIS | SS_NOPREFIX
+    PUSHBUTTON "Choose WAV…", ID_INPUT_FILE, 156, 168, 88, 16
+    PUSHBUTTON "Clear File", ID_CLEAR_FILE, 250, 168, 78, 16
+    LTEXT "", ID_INPUT_STATUS, 156, 190, 222, 15
+    DEFPUSHBUTTON "Apply", IDOK, 233, 217, 77, 17
+    PUSHBUTTON "Cancel", IDCANCEL, 316, 217, 71, 17
+END
+ID_RACK_MATERIALS RCDATA "resources/rack/rack-materials.png"
+ID_BEHRINGER_LOGO RCDATA "resources/rack/behringer.png"
+ID_X32_RACK_LOGO RCDATA "resources/rack/x32-rack.png"
+ID_X_USB_LOGO RCDATA "resources/rack/x-usb.png"
+ID_FX_CONTROL_FACES RCDATA "resources/lcd/fx-control-faces.jpg"
+ID_FX_PANELS RCDATA "resources/lcd/fx-panels.jpg"
+ID_STRIP_ICONS RCDATA "resources/lcd/strip-icons.png"
+ID_FACTORY_PRESETS RCDATA "console/factory_presets.txt"

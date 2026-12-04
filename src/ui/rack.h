@@ -1,0 +1,247 @@
+#pragma once
+#include "rack_layout.h"
+#include "lcd/home.h"
+#include "audio/audio_load.h"
+#include "console/scenes.h"
+#include "console/library.h"
+#include <windows.h>
+#include <objidl.h>
+#include <gdiplus.h>
+#include <memory>
+#include <optional>
+#include <string>
+
+class Rack : private rackart::PanelView {
+public:
+    bool load();
+    bool poweredOn() const { return acConnected && powerSwitchOn; }
+    bool ready() const { return powerPhase == PowerPhase::running; }
+    void beginBoot();
+    bool advancePower(ULONGLONG now);
+    ULONGLONG usbAccessUntil = 0;
+    bool usbCable = false, showAudioCables = true;
+    bool usbDriveAt(int x, int y) const;
+    void paint(HWND window, const x32::Mixer& mixer, const x32::Connections& connections,
+               HDC target = nullptr);
+    rackart::PanelMode mode = rackart::PanelMode::front;
+    bool resizing = false;
+    bool zoomedToBody() const { return bodyZoom; }
+    bool zoomedToCenter() const { return centerZoom; }
+    void leaveCenter() { centerZoom = false; }
+    const rackart::PanelView& view() const { return *this; }
+    x32::ConsoleSetup& consoleSetup() { return setup; }
+    void restoreView(const rackart::PanelView&, const x32::Mixer&);
+    int socketAt(int x, int y) const;
+    bool point(HWND window, POINT pixel, int &x, int &y) const;
+    bool interactive(int x, int y) const;
+    std::wstring tooltip(int x, int y, const x32::Mixer&) const;
+    void talkShortcut(bool down, x32::Mixer&);
+    bool draggingKnob() const { return knobGesture == KnobGesture::turning; }
+    bool press(int x, int y, x32::Mixer &mixer);
+    void turn(int x, int y, int steps, x32::Mixer &mixer);
+    bool move(int x, int y, x32::Mixer &mixer);
+    struct ReleaseAction {
+        int openSocket = -1, unplugInput = -1;
+        bool saveBeforeShutdown = false;
+    };
+    ReleaseAction release(int x, int y, x32::Mixer &mixer);
+    void cancel(x32::Mixer &mixer);
+    bool animateControls(ULONGLONG now);
+    void home();
+    void syncSource(const x32::Mixer &mixer);
+    void previewStrip(int strip);
+    void select(int strip, x32::Mixer&, bool followSolo = true);
+    int panelStrip = 0, displayStrip = 0;
+    x32::MeterLevels meters{};
+    x32::Spectrum spectrum;
+    x32::AudioLoadReading audioLoad{};
+    static RECT audioLoadBounds(HWND window);
+    bool onMeters() const { return page == rackart::metersKey; }
+    const x32::Show& scenes() const { return show; }
+    int sceneSelection() const { return sceneRow; }
+    void selectScene(int row);
+    bool goScene(int row,x32::Mixer&);
+    void rememberSceneMix(int row,const x32::Mixer&);
+    bool undoScene(int stepsBack,x32::Mixer&);
+    void storeScene(int row,std::string name,std::string notes,const x32::Mixer&);
+    bool renameScene(int row,std::string name,std::string notes);
+    bool copyScene(int from,int to);
+    bool deleteScene(int row);
+    bool setShowMask(int field,int value);
+    void setShowName(std::string name);
+    void setSceneSafes(int row,int mask);
+    bool locked() const { return consoleLocked; }
+    bool utilityOpen() const { return channelUtility || libraryOrigin || usbFoldersOpen || routingUtility || sceneUtility; }
+    void restartForRateChange(x32::Mixer&);
+    unsigned sceneRevision() const { return showRevision; }
+    void restoreShow(x32::Show, bool restoreCurrent);
+    enum class SceneFile { none, saveLive, loadScene, saveScene, loadShow, saveShow };
+    SceneFile takeSceneFile();
+    void sceneFile(SceneFile, const std::filesystem::path&, const x32::Mixer&);
+    void receiveSceneMidi(unsigned message, x32::Mixer&);
+    std::array<unsigned,2> takeSceneMidi();
+    bool onRta() const { return onMeters() && tab == 4; }
+    const x32::PresetLibrary& library() const { return presets; }
+    unsigned libraryRevision() const { return presetRevision; }
+    void restoreLibrary(x32::PresetLibrary bank) { presets=std::move(bank); ++presetRevision; }
+    std::filesystem::path presetUsb;
+    enum class UsbAction { none, mount, record, stop, play, playSelected, rewind, forward };
+    UsbAction usbAction = UsbAction::none;
+    bool usbRecording = false, usbPlaying = false;
+    std::vector<std::filesystem::path> tracks;
+    int trackRow = 0;
+    std::filesystem::path loadedTrack;
+    void refreshTracks();
+    unsigned recordSeconds = 0;
+    std::wstring recordName;
+    std::filesystem::path recordFolder() const { return presetUsb / recordingDirectory; }
+    void mountUsb(const std::filesystem::path& folder) {
+        presetUsb = folder;
+        usbDirectory.clear();
+        recordingDirectory.clear();
+        usbFoldersOpen = false;
+        usbItems.clear();
+        pendingImport.reset();
+        exportPath.clear();
+        usbAccessUntil = 0;
+        if (libraryDialog == LibraryDialog::importUsb || libraryDialog == LibraryDialog::importReplace ||
+            libraryDialog == LibraryDialog::exportUsb || libraryDialog == LibraryDialog::exportReplace)
+            libraryDialog = LibraryDialog::none;
+        recordName.clear();
+        recordSeconds = 0;
+        loadedTrack.clear();
+        refreshTracks();
+    }
+    x32::RtaView rtaView(const x32::Mixer&, bool windowVisible) const;
+    int stripDb(int strip) const;
+    std::array<rackart::SocketSignal, x32::socketCount> signal{};
+    std::array<int, 2> mainDb{-100, -100};
+
+private:
+    bool centerZoom = false, pressedDisplay = false;
+    bool displayAt(int x, int y) const;
+    enum class PowerPhase { booting, running, fading, off };
+    PowerPhase powerPhase = PowerPhase::running;
+    ULONGLONG powerChangedAt = 0;
+    float lcdBrightness = 1.f;
+    bool fadingBootScreen = false;
+    bool powerSwitchOn = true;
+    bool acConnected = true, pressedAc = false;
+    bool acAt(int x, int y) const;
+    void onPowerLost(x32::Mixer&);
+    const rackart::Control* controlAt(int x, int y) const;
+    bool rearAt(int y) const;
+    int earTarget(int x, int y) const;
+    int latchAt(int x, int y) const;
+    void paintPanel(Gdiplus::Graphics&, Gdiplus::RectF bounds, bool rear,
+                    const x32::Mixer&, const x32::Connections&);
+    std::unique_ptr<Gdiplus::Bitmap> lcdFrame, materials, stripIcons;
+    x32::HomePage homePage;
+    std::unique_ptr<Gdiplus::Bitmap> behringerLogo, x32RackLogo, xUsbLogo;
+    std::unique_ptr<Gdiplus::TextureBrush> grain;
+    std::array<std::unique_ptr<Gdiplus::Bitmap>, 2> plates;
+    std::unique_ptr<Gdiplus::Bitmap> centerPlate;
+    std::wstring notice;
+    x32::PresetLibrary presets=x32::factoryLibrary();
+    unsigned presetRevision=0;
+    enum class LibraryDialog { none,load,name,overwrite,erase,importUsb,importReplace,exportUsb,exportReplace,error };
+    LibraryDialog libraryDialog=LibraryDialog::none;
+    std::wstring libraryMessage;
+    std::string presetName;
+    int presetCaret=0,presetLetter=0,presetAlphabet=0,usbRow=0,exportRow=0;
+    std::filesystem::path usbDirectory,exportPath;
+    struct UsbItem { std::filesystem::path name; bool folder; };
+    std::vector<UsbItem> usbItems;
+    std::shared_ptr<const x32::Preset> pendingImport;
+    bool channelUtility = false, usbFoldersOpen = false;
+    struct LibraryOrigin { int page, tab, layer; };
+    std::optional<LibraryOrigin> libraryOrigin;
+    std::optional<x32::Preset> copiedChannel;
+    std::filesystem::path recordingDirectory;
+    int libraryBank() const { return channelUtility ? 0 : tab; }
+    int channelScope() const;
+    int recordSide = 0;
+    void editUsb(int enc, int steps, bool push, x32::Mixer&);
+    void drawUsb(lcd::Canvas&, const x32::Mixer&, const wchar_t* elapsed) const;
+    void openUsbFolders();
+    void editUsbFolders(int enc, int steps, bool push);
+    void drawUsbFolders(lcd::Canvas&) const;
+    int focusedPreset() const;
+    void listPresetUsb();
+    void confirmLibrary(bool yes,x32::Mixer&);
+    void editLibrary(int enc,int steps,bool push,x32::Mixer&);
+    void drawEffectPicture(Gdiplus::Graphics&,lcd::Canvas&,const x32::Mixer::Effect&,int x,int y,int w,int h,int activeLayer=-1) const;
+    void drawLibrary(Gdiplus::Graphics&,lcd::Canvas&,const x32::Mixer&) const;
+    x32::Show show;
+    unsigned showRevision = 0;
+    int sceneRow = 0, skipRow = 0, storeRow = 0, sceneFocus = 0, safeRow = 0, undoRow = 0;
+    std::array<int,4> paramRows{};
+    std::array<int,6> chanRows{};
+    struct RecallUndo { int previous, loaded; x32::SceneMix mix; };
+    std::vector<std::unique_ptr<RecallUndo>> sceneUndo;
+    std::optional<x32::Scene> copiedScene;
+    enum class ScenePrompt { none, go, store, paste, rename, loadScene, loadShow };
+    ScenePrompt scenePrompt = ScenePrompt::none;
+    bool sceneUtility = false, importShow = false;
+    std::string sceneName;
+    int sceneLetter = 0, sceneCaret = 0;
+    SceneFile requestedFile = SceneFile::none;
+    std::array<unsigned,2> outgoingMidi{};
+    void confirmScene(bool yes, x32::Mixer&);
+    void editScenes(int enc,int steps,bool push,x32::Mixer&);
+    void drawScenes(lcd::Canvas&) const;
+    std::wstring sceneLabel(int row) const;
+    int pressedControl = -1, pressedSocket = -1, pressX = 0, pressY = 0, lastY = 0;
+    int pressedEar = -1;
+    int pressedLatch = -1;
+    enum class KnobGesture { pending, clickCancelled, turning };
+    KnobGesture knobGesture = KnobGesture::pending;
+    bool holdingTalk = false;
+    bool keyHoldingTalk = false;
+    bool selectorPending = false;
+    struct ControlMotion {
+        float angle = 270, depth = 0;
+        ULONGLONG releaseAt = 0;
+    };
+    std::array<ControlMotion, std::size(rackart::controls)> motion{};
+    void rotate(int id, int steps, x32::Mixer&);
+    std::array<std::optional<int>, 6> routingChoices{};
+    int userInputSlot = 0, userOutputSlot = 0;
+    bool routingPlayback = false, routingUtility = false;
+    int monitorCandidate = 1, soloOption = 0, oscillatorType = 0, oscillatorDestination = 0;
+    void editMonitor(int enc, int steps, bool push, x32::Mixer&);
+    int setupPreference = 5, setupLink = 0, preampBlock = 0, networkField = 0, midiOption = 0;
+    int setupSnippet = 0, setupStrip = 0, nameCursor = 0, nameChar = 0, nameAlphabet = 0;
+    int initTarget = 0, timeField = 0;
+    SYSTEMTIME consoleTime() const;
+    std::array<int,4> addressDraft{};
+    std::array<std::optional<int>,6> setupChoices{};
+    bool consoleLocked = false;
+    bool shutdownScreen = false;
+    ULONGLONG homePressedAt = 0;
+    std::string nameDraft;
+    bool editingName = false, confirmingInit = false;
+    void enterSetupTab();
+    void editSetup(int enc, int steps, bool push, x32::Mixer&);
+    void drawSetup(lcd::Canvas&, const x32::Mixer&, const SYSTEMTIME&) const;
+    void drawMonitor(lcd::Canvas&, const x32::Mixer&) const;
+    int rtaOption = 0, rtaCandidate = 0;
+    std::array<std::optional<int>, 8> fxCandidates{};
+    std::optional<int> fxTypeChoice;
+    std::unique_ptr<Gdiplus::Bitmap> fxPanels, fxControlFaces;
+    void editEffects(int enc, int steps, bool push, x32::Mixer&);
+    void drawEffects(Gdiplus::Graphics&, lcd::Canvas&, const x32::Mixer&) const;
+    int outputIndex() const;
+    void editRouting(int enc, int steps, bool push, x32::Mixer&);
+    void drawRouting(Gdiplus::Graphics&, lcd::Canvas&, const x32::Mixer&, const x32::Connections&) const;
+    void click(int id, x32::Mixer&);
+    static int lastTab(int page);
+    static bool homeTabAvailable(int strip, int tab);
+    static int mixRows(int strip);
+    void editEncoder(int enc, int steps, bool push, x32::Mixer&);
+    void control(int id, int steps, bool push, x32::Mixer&);
+    void drawMeters(lcd::Canvas&, const x32::Mixer&) const;
+    bool setupDialogOpen() const { return page == rackart::setupKey && (editingName || confirmingInit); }
+    void drawPage(Gdiplus::Graphics&, lcd::Canvas&, const x32::Mixer&, const x32::Connections&);
+    void screen(Gdiplus::Graphics&, const x32::Mixer&, const x32::Connections&);
+};

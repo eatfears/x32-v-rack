@@ -1,0 +1,246 @@
+#include "lcd.h"
+#include "console/strip_icons.h"
+#include "signal/rta.h"
+#include <algorithm>
+#include <cmath>
+
+namespace lcd {
+using namespace Gdiplus;
+namespace {
+Color rgb(DWORD c) {
+    return Color(0xff000000 | c);
+}
+constexpr int levelDb[] = {0, -1, -2, -4, -6, -8, -10, -12, -14, -16, -18,
+                           -21, -24, -30, -33, -36, -42, -48, -54, -60};
+constexpr int levelRows = int(std::size(levelDb));
+int rowHeight(int row, int height, int count) {
+    int pitch = (row + 1) * height / count - row * height / count;
+    return std::max(1, pitch - std::max(1, pitch / 3));
+}
+} // namespace
+float meterDb(float peak) {
+    return 20.f * std::log10(std::max(peak, 0.00001f));
+}
+void Canvas::box(int x, int y, int w, int h, DWORD color) {
+    SolidBrush brush(rgb(color));
+    g.FillRectangle(&brush, x, y, w, h);
+}
+void Canvas::ellipse(int x, int y, int w, int h, DWORD fill, DWORD outline) {
+    SolidBrush brush(rgb(fill));
+    Pen pen(rgb(outline), 1.5f);
+    g.FillEllipse(&brush, x, y, w, h);
+    g.DrawEllipse(&pen, x, y, w, h);
+}
+void Canvas::stripIcon(int icon, int x, int y) {
+    if (!stripIcons || icon <= 0 || icon >= x32::stripIconCount) return;
+    constexpr int tile = 52, columns = 11;
+    g.DrawImage(stripIcons, Rect(x+4,y,31,31), icon%columns*tile, icon/columns*tile, tile,tile,UnitPixel);
+}
+void Canvas::check(int x, int y, const wchar_t* name, bool enabled, int width) {
+    box(x, y+3, 11, 11, border);
+    box(x+2, y+5, 7, 7, enabled ? amber : face);
+    text(name, x+15, y, width, 18, 14, ink, false, true);
+}
+void Canvas::spectrum(int x, int y, int w, int h, const x32::Spectrum& data, bool history,
+                      int gainDb, bool autoGain, int opacity) {
+    if (!opacity || data.tap.strip < 0) return;
+    constexpr int bands = x32::Spectrum::bands, rows = x32::Spectrum::rows;
+    std::array<DWORD,bands*rows> pixels;
+    DWORD alpha = (DWORD(255*opacity/100) << 24);
+    constexpr DWORD palette[] = {0x112649,0x184bb4,0x159dde,0x38c879,0xf2da46,0xff842a,0xff3929};
+    constexpr int rangeDb = 48, maxAutoGainDb = 24;
+    constexpr int colorStepDb = rangeDb / (int(std::size(palette)) - 1);
+    for (int j = 0; j < rows; ++j) {
+        const auto& row = history ? data.history[(data.next() + rows - 1 - j) % rows] : data.latest();
+        int gain = autoGain ? std::clamp(122 - int(*std::max_element(row.begin(),row.end())),0,maxAutoGainDb) : gainDb;
+        for (int i = 0; i < bands; ++i) {
+            int level = std::clamp(int(row[i]) - 128 + gain + rangeDb,0,rangeDb);
+            int colorLevel = history ? level : rangeDb*(rows-j)/rows;
+            int k = std::min(colorLevel/colorStepDb,int(std::size(palette))-2), t = colorLevel-colorStepDb*k;
+            DWORD color = 0;
+            for (int shift : {0,8,16}) {
+                int a = (palette[k] >> shift) & 255, b = (palette[k+1] >> shift) & 255;
+                color |= DWORD(a+(b-a)*t/colorStepDb) << shift;
+            }
+            pixels[j*bands+i] = level && (history || level*rows >= rangeDb*(rows-j)) ? alpha | color : 0;
+        }
+    }
+    Bitmap bitmap(bands,rows,bands*4,PixelFormat32bppARGB,reinterpret_cast<BYTE*>(pixels.data()));
+    g.DrawImage(&bitmap, Rect(x,y,w,h), 0,0,bands,rows,UnitPixel);
+}
+void Canvas::panel(int x, int y, int w, int h, DWORD color, int radius) {
+    GraphicsPath path;
+    int d = std::min({2 * radius, w, h});
+    path.AddArc(x, y, d, d, 180, 90);
+    path.AddArc(x + w - d, y, d, d, 270, 90);
+    path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+    path.AddArc(x, y + h - d, d, d, 90, 90);
+    path.CloseFigure();
+    SolidBrush brush(rgb(color));
+    Pen pen(rgb(border), 1.5f);
+    g.FillPath(&brush, &path);
+    g.DrawPath(&pen, &path);
+}
+void Canvas::line(float x, float y, float xx, float yy, DWORD color, float width) {
+    Pen pen(rgb(color), width);
+    g.DrawLine(&pen, x, y, xx, yy);
+}
+void Canvas::text(const std::wstring &s, int x, int y, int w, int h, int size, DWORD color, bool bold,
+                  bool left, bool italic, const wchar_t* family) {
+    if (s.empty())
+        return;
+    Font font(family, float(size), (bold ? FontStyleBold : 0) | (italic ? FontStyleItalic : 0), UnitPixel);
+    SolidBrush brush(rgb(color == ink ? 0x18232c : color));
+    StringFormat format(StringFormat::GenericTypographic());
+    format.SetFormatFlags(StringFormatFlagsNoWrap);
+    format.SetAlignment(left ? StringAlignmentNear : StringAlignmentCenter);
+    format.SetLineAlignment(StringAlignmentCenter);
+    g.DrawString(s.c_str(), -1, &font, RectF(float(x), float(y), float(w), float(h)), &format, &brush);
+}
+void Canvas::badge(const std::wstring &s, int x, int y, int w, bool on) {
+    panel(x, y, w, 20, on ? amber : well, 3);
+    text(s, x, y, w, 20, 15, on ? ink : paper, true);
+}
+void Canvas::readout(const std::wstring &s, int x, int y, int w, const std::wstring &unit) {
+    if (!unit.empty()) {
+        w -= 20;
+        text(unit, x + w, y, 20, 22, 13);
+    }
+    box(x, y, w, 22, border);
+    box(x + 1, y + 1, w - 2, 20, paper);
+    text(s, x, y, w, 22, 16, ink, false, false, false, L"Segoe UI Semibold");
+}
+void Canvas::dial(int x, int y, int r, float position) {
+    float sweep = 280 * std::clamp(position, 0.f, 1.f);
+    Pen ring(rgb(border), 3.f), indicator(rgb(ink), 3.f), active(rgb(amber), 4.f);
+    g.DrawArc(&ring, x - r, y - r, 2 * r, 2 * r, 130, 280);
+    if (sweep > 0)
+        g.DrawArc(&active, RectF(float(x - r), float(y - r), 2.f * r, 2.f * r), 130.f, sweep);
+    g.DrawEllipse(&ring, x - r + 4, y - r + 4, 2 * r - 8, 2 * r - 8);
+    float a = (130 + sweep) * 0.017453293f;
+    g.DrawLine(&indicator, float(x), float(y), x + (r - 4) * std::cos(a), y + (r - 4) * std::sin(a));
+}
+void Canvas::meter(int x, int y, int w, int h, float db) {
+    box(x, y, w, h, well);
+    for (int i = 0; i < levelRows; ++i) {
+        bool lit = db >= levelDb[i];
+        DWORD color = i == 0 ? (lit ? 0xef7051 : 0x624b4c)
+                    : i <= levelRows / 2 ? (lit ? amber : 0x656044)
+                                         : (lit ? 0x85c45f : 0x455b43);
+        box(x + 2, y + i * h / levelRows, w - 4, rowHeight(i, h, levelRows), color);
+    }
+}
+void Canvas::meterLabels(int x, int y, int w, int h, int fontSize, DWORD color, bool compact) {
+    for (int i = 0; i < levelRows; ++i) {
+        int db = levelDb[i];
+        if (db != 0 && db != -6 && db != -12 && db != -18 && db != -60 &&
+            !(compact ? db == -36 : db == -2 || db == -30 || db == -42)) continue;
+        int mid = y + i * h / levelRows + rowHeight(i, h, levelRows) / 2;
+        text(i ? std::to_wstring(db) : L"Clip", x, mid - fontSize, w, 2 * fontSize, fontSize, color);
+    }
+}
+void Canvas::gainReduction(int x, int y, int w, int h, float db, int rows, int dbPerRow) {
+    for (int i = 0; i < rows; ++i)
+        box(x, y + i * h / rows, w, rowHeight(i, h, rows),
+            db > 0 && db >= i * dbPerRow ? 0xef7051 : 0x624b4c);
+}
+void Canvas::fader(int x, int y, int w, int h, float position, float db) {
+    panel(x, y, w, h, well, 3);
+    int rail = x + w / 3;
+    box(rail - 1, y + 5, 3, h - 10, background);
+    int at = y + 3 + int((1 - std::clamp(position, 0.f, 1.f)) * (h - 17));
+    box(rail - 5, at, 11, 11, paper);
+    box(rail - 5, at + 5, 11, 2, tab);
+    meter(x + w / 2, y + 3, w / 2 - 2, h - 6, db);
+}
+void Canvas::status(const std::wstring &strip, const std::wstring &source, const SYSTEMTIME &now,
+                    int icon, int color, int clockSource, unsigned rate, int currentScene,
+                    const std::wstring& sceneName, const std::wstring& nextScene,
+                    const std::wstring& usbName, const wchar_t* elapsed, bool recording, bool playing) {
+    activeTabWidth=0;
+    box(0, 0, 800, 480, background);
+    panel(2, 2, 91, 78);
+    text(strip, 6, 4, 83, 24, 17, ink, true, true);
+    text(source, 6, 53, 82, 22, 16, ink, false, true);
+    stripIcon(icon, 26, 26);
+    if (color % 8) box(88, 6, 4, 69, stripColors[color % 8]);
+    panel(97, 2, 64, 43, tab);
+    wchar_t number[8] = L"--";
+    if (currentScene >= 0) swprintf_s(number,L"%02d",currentScene+1);
+    text(number, 97, 2, 64, 43, 33, amber);
+    panel(162, 2, 153, 43);
+    auto state = g.Save();
+    g.SetClip(Rect(162, 2, 154, 21), CombineModeIntersect);
+    panel(162, 2, 153, 43, tab);
+    g.Restore(state);
+    line(163, 23, 314, 23, border);
+    text(sceneName,168,2,144,20,16,amber,true,true);
+    text(nextScene, 168, 23, 144, 20, 16, ink, false, true);
+    panel(316, 2, 180, 43);
+    line(317, 23, 495, 23, border);
+    line(391, 24, 391, 43, border);
+    line(418, 24, 418, 43, border);
+    text(usbName, 320, 3, 172, 20, 15, ink, false, true);
+    text(elapsed, 317, 24, 74, 20, 15);
+    if (recording) ellipse(400, 28, 12, 12, 0xd84035, ink);
+    else if (playing) text(L"▶",391,24,26,20,14,ink,true);
+    else box(400, 29, 10, 10, ink);
+    text(recording ? L"REC" : playing ? L"PLAY" : L"STOP", 419, 24, 76, 20, 15);
+    panel(498, 2, 166, 43);
+    line(581, 3, 581, 44, border);
+    line(499, 23, 663, 23, border);
+    const auto statusField = [&](int x, int y, DWORD light, const wchar_t* label, const wchar_t* value) {
+        box(x + 5, y + 7, 7, 7, light);
+        text(label, x + 17, y, 18, 20, 15, ink, false, true);
+        text(value, x + 37, y, 45, 20, 15, ink, false, true);
+    };
+    constexpr DWORD inactive = 0x92a6b8, ready = 0x78cd60, unlocked = 0xe94e3d;
+    constexpr const wchar_t* clockLabels[] = {L"L", L"A", L"B", L"C"};
+    statusField(498, 2, inactive, L"A:", L"–");
+    statusField(498, 23, inactive, L"B:", L"–");
+    statusField(581, 2, clockSource == 0 ? ready : unlocked, clockLabels[clockSource], rate == 44100 ? L"44.1K" : L"48K");
+    statusField(581, 23, ready, L"C:", L"X-USB");
+    wchar_t time[12];
+    swprintf_s(time, L"%02d:%02d", now.wHour, now.wMinute);
+    panel(666, 2, 131, 43, tab);
+    text(time, 667, 2, 99, 43, 29, amber);
+    swprintf_s(time, L":%02d", now.wSecond);
+    text(time, 764, 18, 31, 24, 17, amber);
+}
+void Canvas::pageBody(bool fullHeight) {
+    panel(2, 83, 795, fullHeight ? 394 : 308, face, 6);
+    if (activeTabWidth) box(activeTabX+1,80,activeTabWidth-2,6,face);
+}
+void Canvas::tabTitle(int x, int w, const wchar_t *name, bool selected, bool available) {
+    if (selected) { activeTabX=x; activeTabWidth=w; }
+    int top = selected ? 48 : 54;
+    panel(x, top, w, 87 - top, selected ? face : tab, 7);
+    const auto hint = g.GetTextRenderingHint();
+    g.SetTextRenderingHint(TextRenderingHintAntiAlias);
+    text(name, x, top, w, 82 - top, 17, available ? ink : border, true, false, true);
+    g.SetTextRenderingHint(hint);
+}
+void Canvas::verticalText(const std::wstring& label,int x,int bottom,int width,int height) {
+    auto state = g.Save();
+    g.TranslateTransform(float(x),float(bottom));
+    g.RotateTransform(-90);
+    text(label,0,0,width,height,13,ink,false,true);
+    g.Restore(state);
+}
+void Canvas::encoder(int i, const Encoder &e) {
+    int x = i * 800 / 6 + 2, w = (i + 1) * 800 / 6 - x - 3;
+    panel(x, 396, w, 80, face, 6);
+    if (e.position >= 0)
+        dial(x + 22, 425, 18, e.position);
+    int left = e.position >= 0 ? 42 : 3;
+    text(e.name, x + left, 398, w - left - 3, 23, 16);
+    if (!e.value.empty())
+        readout(e.value, x + left + 1, 423, w - left - 6, e.unit);
+    if (!e.leftChoice.empty()) {
+        int half = (w-9)/2;
+        badge(e.leftChoice,x+4,451,half,e.button==e.leftChoice);
+        badge(e.rightChoice,x+5+half,451,w-9-half,e.button==e.rightChoice);
+    } else if (!e.button.empty())
+        badge(e.button, x + 4, 451, w - 8, e.lit);
+}
+} // namespace lcd

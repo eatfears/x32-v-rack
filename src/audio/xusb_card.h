@@ -1,0 +1,19 @@
+#pragma once
+#include "signal/ports.h"
+#include "xusb_bus.h"
+#include <atomic>
+
+class UsbCard final : public x32::CardPort {
+    xusb::Mapping bus;
+    HANDLE owner{};
+    std::atomic<bool> connected{false};
+    unsigned receivedGeneration{};
+public:
+    ~UsbCard() { disconnect(); }
+    void configure(bool online, const x32::Mixer&);
+    void disconnect();
+    bool active() const { return connected.load(); }
+    bool stream(unsigned& waiting);
+    bool receive(x32::CardPlanes&, unsigned frames) override;
+    void send(const x32::CardPlanes&, unsigned frames) override;
+};

@@ -1,0 +1,18 @@
+#pragma once
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include "signal/signal_path.h"
+
+namespace x32 {
+void writeCardWav(const std::filesystem::path&, const Mixer&, const Inputs&);
+void writeMainWav(const std::filesystem::path& path, const Mixer& mixer, const Inputs& inputs);
+struct PcmInfo {
+    unsigned channels, rate, frames;
+    std::int64_t dataPos;
+};
+PcmInfo readPcmInfo(std::ifstream& stream);
+Clip readWav(const std::filesystem::path& path, unsigned side = 0);
+void writeWav(const std::filesystem::path& path, const std::vector<float>& mono);
+std::int16_t toPcm(float value) noexcept;
+}

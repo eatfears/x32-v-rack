@@ -1,0 +1,1359 @@
+X32Rack Library 1
+@ 0 0
+#2.0# 61 "BBM Bass 2" 0 %0011111100010100 1
+/config "BASS" 1 MG
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  32
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 LShv 170.2 +3.50 2.0
+/eq/2 PEQ 677.7 -9.00 2.0
+/eq/3 PEQ 2k69 +5.00 2.3
+/eq/4 HCut 9k68 +0.00 2.0
+@ 0 1
+#2.0# 60 "BBM Bass" 0 %0011111100110100 1
+/config "BASS" 1 MG
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  30
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LIN -26.5 3.0 2 0.00 8 0.05   9 POST 0
+/dyn/filter OFF 3.0 1k66
+/eq ON
+/eq/1 VEQ 91.4 +6.50 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 2
+#2.0# 13 "BBM Clean GTR 2" 0 %0011111100111100 1
+/config "Cln GTR " 1 RD
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  59
+/gate ON GATE -53.0 10.0 8 79.6  124 0
+/gate/filter OFF 3.0 1k39
+/dyn ON COMP PEAK LIN -40.0 3.0 2 0.00 42 0.04  13 POST 0
+/dyn/filter ON 2.0 2k43
+/eq ON
+/eq/1 VEQ 176.2 +2.75 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 VEQ 1k35 +4.75 3.7
+/eq/4 HShv 4k52 +4.75 2.0
+@ 0 3
+#2.0# 12 "BBM Clean GTR" 0 %0011111100111100 1
+/config "Cln GTR" 1 RD
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  92
+/gate ON GATE -54.0 10.0 10 79.6  124 0
+/gate/filter ON 3.0 1k21
+/dyn ON COMP PEAK LIN -40.0 3.0 2 0.00 42 0.04  13 POST 0
+/dyn/filter ON 2.0 2k43
+/eq ON
+/eq/1 LShv 285.8 +4.00 2.0
+/eq/2 PEQ 924.8 +2.50 2.3
+/eq/3 VEQ 2k27 +4.00 3.9
+/eq/4 HShv 4k68 +4.50 2.0
+@ 0 4
+#2.0# 8 "BBM Drm Mid Side" 0 %0011111100110100 1
+/config "DRUM MS" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  79
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP RMS LIN -47.0 5.0 2 9.50 95 0.13  295 PRE 0
+/dyn/filter ON 3.0 833.7
+/eq ON
+/eq/1 LCut 74.3 +0.00 2.0
+/eq/2 PEQ 295.8 -4.00 1.5
+/eq/3 VEQ 1k21 -3.25 2.0
+/eq/4 HCut 5k38 +0.00 2.0
+@ 0 5
+#2.0# 10 "BBM Drum Room 2" 0 %0011111100110100 1
+/config "DR ROOM" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  82
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LIN -46.0 10 3 5.00 56 0.07  15 PRE 0
+/dyn/filter ON 2.0 295.8
+/eq ON
+/eq/1 PEQ 202.3 -3.50 2.0
+/eq/2 PEQ 778.1 -6.00 2.8
+/eq/3 PEQ 2k04 -2.75 3.9
+/eq/4 HCut 7k09 +0.00 2.0
+@ 0 6
+#2.0# 9 "BBM Drum Room" 0 %0011111100110000 1
+/config "DR ROOM" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF OFF 24  20
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP RMS LOG -45.0 3.0 1 6.00 94 0.02  16 PRE 0
+/dyn/filter ON LC12 240.5
+/eq ON
+/eq/1 LShv 124.7 +3.75 2.0
+/eq/2 PEQ 317.0 -4.50 1.3
+/eq/3 PEQ 1k97 -3.50 2.0
+/eq/4 HShv 9k35 -8.25 2.0
+@ 0 7
+#2.0# 11 "BBM Female Vox" 0 %0011111100111100 1
+/config "F VOX" 1 BL
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  61
+/gate ON GATE -29.0 21.0 32  100  804 0
+/gate/filter OFF 3.0 1k39
+/dyn ON COMP RMS LIN -25.0 2.5 1 3.00 32 0.40  17 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 VEQ 143.2 +1.00 2.0
+/eq/2 PEQ 893.4 -2.75 3.2
+/eq/3 PEQ 3k55 -2.75 8.6
+/eq/4 HShv 9k03 +2.00 2.0
+@ 0 8
+#2.0# 6 "BBM Floor Tom" 0 %0011111100111100 1
+/config "FL TOM" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  73
+/gate ON GATE -34.0 20.0 0 70.9  576 0
+/gate/filter ON 2.0 108.7
+/dyn ON COMP PEAK LOG -39.5 2.5 1 5.00 59 0.02  28 PRE 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 LShv 124.7 +4.25 2.0
+/eq/2 PEQ 317.0 -8.75 2.3
+/eq/3 VEQ 2k51 +4.25 2.1
+/eq/4 HCut 9k68 -10.0 2.0
+@ 0 9
+#2.0# 1 "BBM Hats" 0 %0011111100010100 1
+/config "HATS" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 121
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 LCut 447.7 +0.00 2.0
+/eq/2 PEQ 351.6 -5.75 3.4
+/eq/3 PEQ 924.8 -7.00 4.8
+/eq/4 HShv 4k22 +3.00 2.0
+@ 0 10
+#2.0# 2 "BBM Kick" 0 %0011111100111100 1
+/config "KICK" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  44
+/gate ON GATE -25.0 20.0 0 17.8  77 0
+/gate/filter ON 5.0 2k04
+/dyn ON COMP PEAK LOG -29.5 2.5 2 8.00 41 0.06  30 POST 0
+/dyn/filter ON 3.0 120.5
+/eq ON
+/eq/1 PEQ 50.8 +5.00 1.8
+/eq/2 PEQ 133.7 -7.25 3.5
+/eq/3 PEQ 306.2 -5.00 2.0
+/eq/4 PEQ 1k60 +3.25 1.6
+@ 0 11
+#2.0# 7 "BBM Overheads" 0 %0011111100110100 1
+/config "OVERHD" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 144
+/gate OFF GATE -79.5 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -26.5 3.0 2 4.00 58 0.10  20 PRE 0
+/dyn/filter OFF LC12 2k89
+/eq ON
+/eq/1 LShv 339.6 -8.75 2.0
+/eq/2 PEQ 957.3 -3.25 1.7
+/eq/3 VEQ 2k60 +0.75 2.0
+/eq/4 HShv 5k76 +4.50 2.0
+@ 0 12
+#2.0# 4 "BBM Ride" 0 %0011111100010100 1
+/config "RIDE" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 128
+/gate OFF GATE -80.0 39.0 0 0.80  23 0
+/gate/filter OFF 2.0 195.4
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 LCut 124.7 +0.00 2.0
+/eq/2 PEQ 417.9 -2.50 2.0
+/eq/3 PEQ 1k35 -5.75 2.0
+/eq/4 HShv 5k57 +2.75 2.0
+@ 0 13
+#2.0# 3 "BBM Snare" 0 %0011111100111100 1
+/config "SNARE" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  64
+/gate ON GATE -34.0 20.0 0 1.26  276 0
+/gate/filter ON 5.0 164.4
+/dyn ON COMP PEAK LIN -40.0 3.0 3 6.00 46 0.04  35 POST 0
+/dyn/filter ON HC12 1k26
+/eq ON
+/eq/1 VEQ 108.7 +1.75 4.1
+/eq/2 PEQ 232.3 +0.00 3.2
+/eq/3 PEQ 677.7 -2.50 3.7
+/eq/4 HShv 1k78 +3.75 2.0
+@ 0 14
+#2.0# 5 "BBM Tom" 0 %0011111100111100 1
+/config "TOM" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  75
+/gate ON GATE -29.0 25.0 0 0.56  441 0
+/gate/filter ON 1.0 182.4
+/dyn ON COMP PEAK LOG -30.0 5.0 1 5.00 41 0.02   5 PRE 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 138.4 +4.50 1.3
+/eq/2 VEQ 266.7 -8.50 3.7
+/eq/3 PEQ 3k43 +5.00 2.5
+/eq/4 HCut 7k87 +0.00 2.0
+@ 0 15
+#2.0# 78 "Camp Bass" 0 %0011111100110000 1
+/config "EL BASS" 1 MG
+/delay OFF   0.3
+/preamp +0.5 OFF OFF 24  20
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -17.0 4.0 1 5.00 0 2.00  83 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 129.1 +1.75 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 VEQ 1k02 -6.75 2.0
+/eq/4 PEQ 5k20 +6.75 2.0
+@ 0 16
+#2.0# 76 "Camp Floor Tom" 0 %0011111100011100 1
+/config "FL TOM" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  92
+/gate ON GATE -35.5 40.0 18 8.93  276 0
+/gate/filter ON 1.0 224.4
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 -0.75 2.0
+/eq/2 PEQ 570.2 -15.0 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 17
+#2.0# 79 "Camp Funk GTR" 0 %0011111100110100 1
+/config "FUNK GTR" 1 RD
+/delay OFF   0.3
+/preamp -4.0 OFF ON 24 163
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -26.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 957.3 -11.0 4.1
+/eq/3 PEQ 2k34 -12.5 3.9
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 18
+#2.0# 80 "Camp GTR" 0 %0011111100110100 1
+/config "GTR" 1 RD
+/delay OFF   0.3
+/preamp -3.8 OFF ON 24 207
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -31.0 3.0 1 0.00 10 0.50  77 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 129.1 +0.25 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 2k69 +7.75 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 19
+#2.0# 73 "Camp Hats" 0 %0011111100110100 1
+/config "HATS" 1 GN
+/delay OFF   0.3
+/preamp +8.5 OFF ON 24 400
+/gate OFF GATE -20.5 59.0 1 35.5  576 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -36.0 3.0 1 2.00 10 1.42  40 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 550.8 -15.0 2.0
+/eq/3 PEQ 1k91 -14.7 0.8
+/eq/4 HShv 6k39 +3.00 2.0
+@ 0 20
+#2.0# 74 "Camp Hi Tom" 0 %0011111100011000 1
+/config "HIGH TOM" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF OFF 24  20
+/gate ON GATE -37.0 40.0 18 11.2  276 0
+/gate/filter ON 1.0 390.0
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 209.4 +6.00 2.0
+/eq/2 PEQ 276.1 -8.75 2.0
+/eq/3 PEQ 654.7 -12.2 3.2
+/eq/4 HCut 5k57 +0.00 2.0
+@ 0 21
+#2.0# 70 "Camp Kick" 0 %0011111100111000 1
+/config "KICK" 1 GN
+/delay OFF   0.3
+/preamp -1.8 OFF OFF 24  20
+/gate ON GATE -35.0 40.0 0 5.02  68 0
+/gate/filter OFF 3.0 98.0
+/dyn ON COMP PEAK LOG -18.0 3.0 1 10.0 0 1.42  42 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 VEQ 37.2 +8.75 2.0
+/eq/2 PEQ 182.4 -14.0 2.0
+/eq/3 PEQ 1k30 -5.75 2.0
+/eq/4 HShv 4k37 +9.25 2.0
+@ 0 22
+#2.0# 75 "Camp Mid Tom" 0 %0011111100011000 1
+/config "MID TOM" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF OFF 24  20
+/gate ON GATE -44.0 40.0 18 8.93  276 0
+/gate/filter ON 1.0 295.8
+/dyn OFF COMP PEAK LOG -25.0 10 1 6.50 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 -9.25 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 23
+#2.0# 81 "Camp MOTIF" 0 %0011111100110000 1
+/config "MOTIF" 1 CY
+/delay OFF   0.3
+/preamp -6.8 OFF OFF 24  20
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -23.5 3.0 1 5.50 0 1.78  77 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 4k08 -6.25 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 24
+#2.0# 77 "Camp Overheads" 0 %0011111100010100 1
+/config "OVERHD" 1 GN
+/delay OFF   0.3
+/preamp +14.8 OFF ON 24 400
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 5k02 +3.25 2.0
+@ 0 25
+#2.0# 71 "Camp Snare 1" 0 %0011111100111100 1
+/config "SNARE" 1 GN
+/delay OFF   0.3
+/preamp +4.8 OFF ON 24  89
+/gate ON GATE -36.5 40.0 0 12.6  141 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -19.0 3.0 1 7.00 0 0.50  40 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 153.5 +7.50 2.0
+/eq/2 PEQ 550.8 +5.00 3.2
+/eq/3 PEQ 1k06 -15.0 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 26
+#2.0# 72 "Camp Snare 2" 0 %0011111100011100 1
+/config "SNARE" 1 GN
+/delay OFF   0.3
+/preamp +9.3 OFF ON 24 296
+/gate ON GATE -27.0 41.0 0 12.6  141 2
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG -38.5 3.0 1 12.0 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 2k04 -15.0 2.0
+/eq/4 PEQ 5k97 +6.25 2.9
+@ 0 27
+#2.0# 84 "Camp Tnr Sax 1" 0 %0011111100110100 1
+/config "TNR SAX" 1 WH
+/delay OFF   0.3
+/preamp +5.0 OFF ON 24  84
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -19.0 4.0 1 2.50 0 0.89  52 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 285.8 +5.75 2.0
+/eq/3 PEQ 2k69 -9.00 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 28
+#2.0# 85 "Camp Tnr Sax 2" 0 %0011111100110100 1
+/config "TNR SAX" 1 WH
+/delay OFF   0.3
+/preamp +4.3 OFF ON 24  46
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -20.5 4.0 1 5.00 0 2.00  72 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 248.9 +4.25 2.0
+/eq/2 PEQ 893.4 +6.50 6.1
+/eq/3 PEQ 2k27 -3.00 3.7
+/eq/4 HShv 4k68 +5.75 2.0
+@ 0 29
+#2.0# 87 "Camp Trombone 2" 0 %0011111100110100 1
+/config "TROMBONE" 1 WH
+/delay OFF   0.3
+/preamp +4.3 OFF ON 24  77
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -15.0 4.0 1 4.50 0 5.02  83 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 351.6 +5.25 2.0
+/eq/3 PEQ 2k51 -14.7 4.3
+/eq/4 HShv 6k62 +1.75 2.0
+@ 0 30
+#2.0# 86 "Camp Trombone" 0 %0011111100110000 1
+/config "TROMBONE" 1 WH
+/delay OFF   0.3
+/preamp +9.0 OFF OFF 24  20
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -17.0 4.0 1 0.00 0 3.17  89 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 3k20 -7.75 2.0
+/eq/4 HShv 10k02 +0.25 2.0
+@ 0 31
+#2.0# 83 "Camp Trumpet 2" 0 %0011111100110100 1
+/config "TRUMPET" 1 WH
+/delay OFF   0.3
+/preamp +7.0 OFF ON 24 163
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -15.5 4.0 1 0.00 0 3.17  83 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 -5.25 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 32
+#2.0# 82 "Camp Trumpet" 0 %0011111100110100 1
+/config "TRUMPET" 1 WH
+/delay OFF   0.3
+/preamp -3.0 OFF ON 24 144
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -22.0 4.0 1 0.00 0 2.83  68 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 2k43 -5.50 2.0
+/eq/4 PEQ 10k02 -6.25 2.0
+@ 0 33
+#2.0# 8 "Moshay Bass" 0 %0011111100110000 1
+/config "BASS" 1 MG
+/delay OFF   0.3
+/preamp +0.0 OFF OFF 24  20
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -23.5 4.0 1 3.50 48 1.59  108 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 34
+#2.0# 6 "Moshay Hats" 0 %0011111100110100 1
+/config "HAT" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 173
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -16.0 5.0 1 1.50 1 10.0  22 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 7k34 +1.25 2.0
+@ 0 35
+#2.0# 4 "Moshay Kick" 0 %0011111100111100 1
+/config "KICK" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  24
+/gate ON GATE -31.0 18.0 0 63.2  185 0
+/gate/filter OFF 1.0 479.8
+/dyn ON COMP RMS LIN -38.0 4.0 1 6.50 60 0.32  40 PRE 0
+/dyn/filter ON HC6 5k20
+/eq ON
+/eq/1 VEQ 56.4 +4.00 1.1
+/eq/2 PEQ 351.6 -13.7 1.8
+/eq/3 PEQ 1k97 -0.50 2.0
+/eq/4 PEQ 4k85 +4.25 1.8
+@ 0 36
+#2.0# 10 "Moshay Mix Bus" 0 %0011000000110000 1
+/config "MIX BUS" 1 WH
+/dyn ON COMP PEAK LOG -18.0 2.5 0 1.50 10 17.8  28 PRE 0
+/dyn/filter ON LC12 91.4
+/eq ON
+/eq/1 VEQ 54.5 +1.00 2.0
+/eq/2 PEQ 158.9 +0.00 2.0
+/eq/3 PEQ 550.8 -7.75 6.7
+/eq/4 PEQ 1k97 +0.00 2.0
+/eq/5 PEQ 5k02 +0.00 2.0
+/eq/6 HShv 7k09 +1.50 2.0
+/mix ON   -oo OFF +0 OFF   -oo
+/mix/01 ON   -oo +0 POST
+@ 0 37
+#2.0# 7 "Moshay Overheads" 0 %0011111100110100 1
+/config "OVERHEAD" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  95
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -21.0 3.0 2 1.00 13 2.00  116 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 417.9 -6.50 2.2
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 38
+#2.0# 5 "Moshay Snare" 0 %0011111100110100 1
+/config "SNARE" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  79
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP RMS LIN -25.0 5.0 0 4.00 6 0.13  42 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 224.4 +3.75 2.0
+/eq/3 PEQ 632.5 -9.75 4.3
+/eq/4 VEQ 5k76 +2.50 1.8
+@ 0 39
+#2.0# 3 "Moshay Tom" 0 %0011111100011100 1
+/config "TOM" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  48
+/gate ON GATE -29.5 60.0 1 28.2  471 0
+/gate/filter ON HC6 2k89
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 98.0 +2.50 2.4
+/eq/2 PEQ 496.6 -10.2 1.9
+/eq/3 PEQ 990.9 -9.75 1.7
+/eq/4 VEQ 8k73 +3.25 2.1
+@ 0 40
+#2.0# 9 "Moshay Vocal" 0 %0011111100110100 1
+/config "VOCAL" 1 BL
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 121
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP RMS LIN -21.5 2.5 3 3.00 4 0.20  258 POST 0
+/dyn/filter ON LC12 216.8
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 41
+#2.0# 43 "TJ Acoustic GTR" 0 %0011111100110100 1
+/config "AC GTR" 1 RD
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  61
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -42.0 3.0 1 5.00 30 10.0  151 POST 0
+/dyn/filter OFF LC12 182.4
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 VEQ 6k85 -4.75 2.0
+@ 0 42
+#2.0# 44 "TJ Bass" 0 %0011111100110000 1
+/config "BASS" 1 MG
+/delay OFF   0.3
+/preamp +0.0 OFF OFF 24  20
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -37.5 5.0 1 5.00 10  200  538 POST 0
+/dyn/filter OFF 3.0 1k78
+/eq ON
+/eq/1 PEQ 176.2 -5.00 2.0
+/eq/2 PEQ 306.2 +0.00 2.0
+/eq/3 PEQ 1k97 +5.75 1.1
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 43
+#2.0# 41 "TJ Bongo" 0 %0011111100011100 1
+/config "BONGO" 1 YE
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 168
+/gate ON GATE -61.0 60.0 1 50.2  77 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 2k27 -0.25 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 44
+#2.0# 42 "TJ Conga" 0 %0011111100010100 1
+/config "CONGA" 1 YE
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  62
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 2k69 +3.25 2.0
+/eq/4 HShv 10k02 +0.25 2.0
+@ 0 45
+#2.0# 35 "TJ Floor Tom 1" 0 %0011111100011100 1
+/config "F TOM 1" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  52
+/gate ON GATE -59.5 60.0 1  100  504 0
+/gate/filter ON 3.0 188.8
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 -10.7 2.1
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +10.5 2.0
+@ 0 46
+#2.0# 36 "TJ Floor Tom 2" 0 %0011111100011100 1
+/config "F TOM 2" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  52
+/gate ON GATE -56.0 60.0 1  126  504 0
+/gate/filter ON 3.0 124.7
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 479.8 -11.2 1.3
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +9.00 2.0
+@ 0 47
+#2.0# 34 "TJ Hats" 0 %0011111100010100 1
+/config "HI-HAT" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 400
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +15.0 2.0
+@ 0 48
+#2.0# 29 "TJ Kick D6" 0 %0011111100011000 1
+/config "KICK-D6" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF OFF 24  20
+/gate ON GATE -54.0 60.0 1 1.59   5 0
+/gate/filter ON LC12 60.4
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 60.4 +15.0 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 153.5 -15.0 2.0
+@ 0 49
+#2.0# 30 "TJ Kick SM91" 0 %0011111100010000 1
+/config "KICK-SM91" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF OFF 24  20
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 -15.0 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 7k87 +9.50 2.0
+@ 0 50
+#2.0# 40 "TJ Overheads" 0 %0011111100010100 1
+/config "OVERHEAD" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 400
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k37 +15.0 2.0
+@ 0 51
+#2.0# 33 "TJ Piccolo Snare" 0 %0011111100010100 1
+/config "Pic SNARE" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 144
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 52
+#2.0# 31 "TJ Snare Bottom" 0 %0011111100011100 1
+/config "SNARE-B" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 195
+/gate ON GATE -41.5 60.0 1  502  983 0
+/gate/filter ON HC6 2k04
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 53
+#2.0# 32 "TJ Snare Top" 0 %0011111100010100 1
+/config "SNARE-T" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  61
+/gate OFF GATE -80.0 60.0 1  100  295 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 54
+#2.0# 45 "TJ Synth Bass" 0 %0011111100010000 1
+/config "SYN-BASS" 1 MG
+/delay OFF   0.3
+/preamp +0.0 OFF OFF 24  20
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 306.2 -13.5 0.9
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 55
+#2.0# 37 "TJ Tom 1" 0 %0011111100011100 1
+/config "TOM 1" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  70
+/gate ON GATE -51.5 60.0 1  100  504 0
+/gate/filter ON 3.0 550.8
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +0.50 2.0
+@ 0 56
+#2.0# 38 "TJ Tom 2" 0 %0011111100011100 1
+/config "TOM 2" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  61
+/gate ON GATE -46.5 60.0 1  100  504 0
+/gate/filter ON 3.0 532.1
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 611.0 -11.7 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +5.00 2.0
+@ 0 57
+#2.0# 39 "TJ Tom 3" 0 %0011111100011100 1
+/config "TOM 3" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  59
+/gate ON GATE -56.5 60.0 1  100  504 0
+/gate/filter ON 3.0 403.7
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 701.5 -12.2 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +9.00 2.0
+@ 0 58
+#2.0# 46 "TJ Trombone" 0 %0011111100010100 1
+/config "T-BONE" 1 WH
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  82
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 -6.00 2.0
+@ 0 59
+#2.0# 47 "TJ Trumpet" 0 %0011111100010100 1
+/config "TRUMPET" 1 WH
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 101
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 -3.50 2.0
+@ 0 60
+#2.0# 48 "TJ Vocal" 0 %0011111100010100 1
+/config "VOCAL" 1 BL
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 149
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 479.8 -6.25 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +4.25 2.0
+@ 0 61
+#2.0# 22 "Whisky Bass Dir" 0 %0011111100110000 1
+/config "BASS DI" 1 MG
+/delay OFF   0.3
+/preamp +0.0 OFF OFF 24  44
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -20.5 5.0 1 0.00 10 0.10  108 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 56.4 -2.75 2.4
+/eq/2 PEQ 148.3 -3.75 3.1
+/eq/3 PEQ 285.8 -9.75 3.7
+/eq/4 VEQ 11k50 -0.50 2.2
+@ 0 62
+#2.0# 23 "Whisky Bass Mic" 0 %0011111100010100 1
+/config "BASS MIC" 1 MG
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  27
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG 0.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 209.4 -9.25 3.9
+/eq/2 PEQ 805.4 +0.00 2.2
+/eq/3 PEQ 2k99 +6.50 1.6
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 63
+#2.0# 25 "Whisky C Vox" 0 %0011111100110100 1
+/config "C VOX" 1 BL
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 121
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -27.0 3.0 0 4.50 15 0.56  35 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 195.4 -7.25 1.7
+/eq/2 PEQ 432.5 -2.25 1.5
+/eq/3 PEQ 3k09 -2.75 1.1
+/eq/4 PEQ 15k17 -0.50 2.9
+@ 0 64
+#2.0# 28 "Whisky Drum Vox" 0 %0011111100110100 1
+/config "DR VOX" 1 BL
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 158
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -15.0 3.0 1 0.00 3 0.45  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.75 2.0
+/eq/2 VEQ 432.5 -9.75 2.0
+/eq/3 PEQ 2k60 -6.00 2.6
+/eq/4 PEQ 4k85 +0.25 2.1
+@ 0 65
+#2.0# 24 "Whisky GTR" 0 %0011111100010100 1
+/config "GTR" 1 RD
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 104
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn OFF COMP PEAK LOG -0.5 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 170.2 -2.25 2.0
+/eq/2 PEQ 805.4 -0.25 2.3
+/eq/3 PEQ 1k97 -2.75 2.1
+/eq/4 PEQ 5k20 -1.00 4.1
+@ 0 66
+#2.0# 17 "Whisky Hats" 0 %0011111100110100 1
+/config "HATS" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 400
+/gate OFF GATE -23.5 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -18.5 7.0 1 0.00 10 0.40  55 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 1k97 +0.00 2.0
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 67
+#2.0# 14 "Whisky Kick" 0 %0011111100111000 1
+/config "KICK" 1 GN
+/delay OFF   2.1
+/preamp +0.0 OFF OFF 24  32
+/gate ON GATE -51.0 60.0 4 0.71  258 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -8.5 2.5 1 5.00 3 31.7  315 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 50.8 +3.25 1.4
+/eq/2 PEQ 202.3 -14.7 2.0
+/eq/3 PEQ 7k87 +6.25 1.1
+/eq/4 PEQ 7k87 +13.2 0.8
+@ 0 68
+#2.0# 21 "Whisky Ride" 0 %0011111100110100 1
+/config "RIDE" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 400
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -32.0 7.0 1 0.00 10 0.45  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 496.6 +0.00 2.0
+/eq/3 PEQ 7k60 -0.50 2.5
+/eq/4 HShv 10k02 +0.00 2.0
+@ 0 69
+#2.0# 27 "Whisky SL Vox" 0 %0011111100110100 1
+/config "SL VOX" 1 BL
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 158
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -28.5 2.0 1 4.00 6 0.11  72 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 216.8 -7.75 3.5
+/eq/2 PEQ 532.1 -8.00 4.3
+/eq/3 PEQ 3k81 -5.00 2.0
+/eq/4 HShv 7k87 +0.00 2.0
+@ 0 70
+#2.0# 16 "Whisky Snare Bot" 0 %0011111100111100 1
+/config "SNR Botm" 1 GN
+/delay OFF   0.3
+/preamp +0.0 ON ON 24  98
+/gate ON GATE -23.0 60.0 1 0.50  108 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -26.0 2.5 1 3.50 3 1.59  22 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 124.7 +0.00 2.0
+/eq/2 PEQ 224.4 -7.25 2.0
+/eq/3 PEQ 1k21 +0.00 2.0
+/eq/4 PEQ 12k76 +6.75 1.9
+@ 0 71
+#2.0# 15 "Whisky Snare Top" 0 %0011111100111100 1
+/config "SNR Top" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 110
+/gate ON GATE -38.5 60.0 1 0.50  185 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -21.5 3.0 1 0.00 4 0.45  45 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 176.2 -3.50 1.2
+/eq/2 PEQ 4k37 -14.5 7.1
+/eq/3 PEQ 12k33 +4.50 1.7
+/eq/4 PEQ 11k11 +0.25 2.1
+@ 0 72
+#2.0# 26 "Whisky SR Vox" 0 %0011111100110100 1
+/config "SR VOX" 1 BL
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24 189
+/gate OFF GATE -80.0 60.0 1  502  983 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -36.5 2.5 1 8.00 10 0.63  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 266.7 -6.75 2.0
+/eq/2 PEQ 496.6 -8.75 1.8
+/eq/3 PEQ 1k06 -6.75 3.1
+/eq/4 PEQ 5k57 -5.50 1.1
+@ 0 73
+#2.0# 18 "Whisky Tom 1" 0 %0011111100111100 1
+/config "TOM 1" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  41
+/gate ON GATE -24.5 59.0 1 1.00  315 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -29.5 3.0 1 0.00 10 2.00  173 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 91.4 +0.25 2.0
+/eq/2 PEQ 726.2 -13.7 1.5
+/eq/3 PEQ 1k97 -0.75 2.0
+/eq/4 PEQ 5k38 +4.75 1.6
+@ 0 74
+#2.0# 19 "Whisky Tom 2" 0 %0011111100111100 1
+/config "TOM 2" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF ON 24  42
+/gate ON GATE -20.0 60.0 1 0.50  337 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -11.0 3.0 1 0.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 88.3 -0.25 1.8
+/eq/2 PEQ 654.7 -14.0 2.1
+/eq/3 PEQ 1k84 +0.50 4.1
+/eq/4 PEQ 4k85 +4.25 1.6
+@ 0 75
+#2.0# 20 "Whisky Tom 3" 0 %0011111100111000 1
+/config "TOM 3" 1 GN
+/delay OFF   0.3
+/preamp +0.0 OFF OFF 24  46
+/gate ON GATE -35.0 60.0 6 1.00  315 0
+/gate/filter OFF 3.0 990.9
+/dyn ON COMP PEAK LOG -23.0 4.0 1 3.00 10 10.0  151 POST 0
+/dyn/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 85.3 +0.00 1.9
+/eq/2 PEQ 248.9 -7.25 2.3
+/eq/3 PEQ 1k84 -5.00 0.9
+/eq/4 PEQ 5k20 +4.25 1.3
+@ 1 0
+#2.0# 78 "Sound Stage" 1 5 1
+type AMBI
+source MIX1 MIX2
+par 14 1.05 76 6k50 24 0.0 65 6k6 20 60 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 1
+#2.0# 52 "BBM #1 E7" 1 31 1
+type ENH
+source MIX13 MIX13
+par 10.0 80 58 35 74 32 70 30 ON 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 2
+#2.0# 47 "BBM 80s Nvr End" 1 6 1
+type GATE
+source MIX13 MIX13
+par 10 759 0 50 76 0.0 56 7k2 -9.0 21 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 3
+#2.0# 38 "BBM Ballad Snare" 1 8 1
+type VRM
+source MIX13 MIX13
+par 20 1.94 34 21 28 0.0 0.69 1.45 89 7k9 44 50 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 4
+#2.0# 53 "BBM Cutting D6" 1 34 1
+type EXC2
+source MIX13 MIX13
+par 1k58 66 26 14 72 100 ON 2k75 62 22 18 66 100 ON 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 5
+#2.0# 45 "BBM Dly Chr VOX" 1 17 1
+type D/CR
+source MIX13 MIX13
+par 325 1/4 12k3 28.0 24 -40 0.47 60 3.8 40 40 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 6
+#2.0# 39 "BBM Fat Snare" 1 9 1
+type VREV
+source MIX13 MIX13
+par 14 1.2 32 OFF FRONT 0.0 60 15k3 0.74 0.53 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 7
+#2.0# 37 "BBM Female Vox" 1 9 1
+type VREV
+source MIX13 MIX13
+par 30 2.2 24 OFF FRONT 0.0 132 12k8 1.00 0.70 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 8
+#2.0# 44 "BBM FLANGY AMB" 1 15 1
+type FL/R
+source MIX13 MIX13
+par 0.26 75 4.2 100 75 -40 20 0.22 38.0 3k9 71 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 9
+#2.0# 40 "BBM H949 Vox" 1 13 1
+type PIT2
+source MIX13 MIX13
+par 0 -12 3.1 100 -100 100 0 12 5.0 100 100 9k1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 10
+#2.0# 51 "BBM Hwy Star B3" 1 37 1
+type DRV
+source MIX13 MIX13
+par 100 40 28 -12.0 73 11k2 4.0 287 10.0 1k9 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 11
+#2.0# 42 "BBM JJ Bass" 1 17 1
+type D/CR
+source MIX13 MIX13
+par 8 3/4X 6k8 48.0 58 +60 0.33 65 12.6 45 40 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 12
+#2.0# 49 "BBM Magnum Opus" 1 10 1
+type CRS
+source MIX13 MIX13
+par 0.17 55 55 19.9 18.2 100 52 11k5 90 100 90 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 13
+#2.0# 48 "BBM Miami Mod B3" 1 28 1
+type ROTA
+source MIX13 MIX13
+par 0.38 5.79 64 34 0 100 RUN FAST 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 14
+#2.0# 43 "BBM Ska GTR Echo" 1 16 1
+type D/RV
+source MIX13 MIX13
+par 240 3/4 7k6 40.0 40 +0 24 1.43 52 5k6 89 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 15
+#2.0# 50 "BBM Solina Swirl" 1 40 1
+type PAN
+source MIX13 MIX13
+par 1.44 180 0 100 0 0 21 52 209 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 16
+#2.0# 41 "BBM Thk Cln GTR" 1 17 1
+type D/CR
+source MIX13 MIX13
+par 46 1/3X 9k7 42.0 32 +0 0.41 35 9.5 90 35 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 17
+#2.0# 36 "BBM Tight Plate" 1 4 1
+type PLAT
+source MIX13 MIX13
+par 60 0.76 28 8k34 16 0.0 56 10k4 1.12 228.65 22 60 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 18
+#2.0# 54 "BBM Tramp Whirly" 1 10 1
+type CRS
+source MIX13 MIX13
+par 0.48 20 20 15.1 16.6 100 83 10k4 120 100 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 19
+#2.0# 35 "BBM VOX Hall" 1 0 1
+type HALL
+source MIX13 MIX13
+par 16 1.67 42 5k06 14 0.0 83 7k2 0.95 25 50 30 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 20
+#2.0# 46 "BBM Wide VOX Tap" 1 21 1
+type 3TAP
+source MIX13 MIX13
+par 500 70 0 32.0 52 5k5 3/8 42 -100 3/2 42 100 OFF OFF OFF 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 21
+#2.0# 45 "Dimension Z" 1 14 1
+type CR/R
+source INS INS
+par 0.43 20 18.2 45 10 +0 20 1.55 78 7k2 97 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 22
+#2.0# 31 "Danish Chor" 1 10 1
+type CRS
+source MIX1 MIX2
+par 0.69 80 80 7.2 7.2 100 52 12k6 90 100 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 23
+#2.0# 43 "Canyon" 1 16 1
+type D/RV
+source INS INS
+par 262 2/3X 13k1 50.0 34 +40 38 2.47 100 7k6 65 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 24
+#2.0# 39 "Memory Man" 1 20 1
+type DLY
+source INS INS
+par 100 180 ST 1 1 -10 52 12k6 97 50 50 5k5 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 25
+#2.0# 37 "Third Groove" 1 21 1
+type 3TAP
+source INS INS
+par 400 24 -85 24.0 52 7k9 3/2 20 0 3 16 85 OFF OFF OFF 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 26
+#2.0# 49 "Choriance" 1 17 1
+type D/CR
+source INS INS
+par 195 3/8X 6k4 50.0 32 +60 1.53 60 5.5 55 80 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 27
+#2.0# 51 "Thing!" 1 18 1
+type D/FL
+source INS INS
+par 265 1/2X 13k1 50.0 40 +100 0.31 100 1.4 120 75 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 28
+#2.0# 68 "Chordia" 1 13 1
+type PIT2
+source INS INS
+par 0 -5 1.1 100 -40 100 0 10 3.7 100 40 15k1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 29
+#2.0# 57 "Final Mix" 1 32 1
+type ENH2
+source INS INS
+par -2.0 20 14 20 25 20 43 OFF -2.0 20 14 20 25 20 43 OFF 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 30
+#2.0# 47 "Floom" 1 15 1
+type FL/R
+source INS INS
+par 0.30 95 1.9 30 -85 +40 6 0.56 22.0 6k8 97 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 31
+#2.0# 85 "ADA-Flanger" 1 11 1
+type FLNG
+source MIX1 MIX2
+par 0.29 90 90 6.1 6.1 96 76 5k0 0 83 7k9 -75 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 32
+#2.0# 80 "Phil's Drums" 1 6 1
+type GATE
+source MIX1 MIX2
+par 14 484 4 28 40 0.0 83 6k0 -9.0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 33
+#2.0# 70 "Big Concert" 1 0 1
+type HALL
+source MIX1 MIX2
+par 30 2.17 60 4k47 30 0.0 76 6k6 1.06 40 140 30 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 34
+#2.0# 55 "Squeezer" 1 30 1
+type LIM
+source INS INS
+par 6.0 -0.5 20 3 0.07 458 ON ON 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 35
+#2.0# 87 "LFO Wah" 1 41 1
+type FILT
+source MIX1 MIX2
+par 1.61 40 60 344.6 LP 100 TRI 10 0 12 196 36 ON OFF 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 36
+#2.0# 12 "Green Phaser" 1 27 1
+type PHAS
+source MIX1 MIX2
+par 2.29 48 48 6 4 74 15 0 0 21 52 209 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 37
+#2.0# 72 "Vocal Plate" 1 4 1
+type PLAT
+source MIX1 MIX2
+par 40 1.66 100 6k50 25 0.0 71 8k7 0.92 228.65 20 20 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 38
+#2.0# 24 "B3 Leslie" 1 28 1
+type ROTA
+source MIX1 MIX2
+par 0.82 6.91 40 20 0 100 RUN SLOW 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 39
+#2.0# 82 "Backwards" 1 7 1
+type RVRS
+source MIX1 MIX2
+par 30 1000 28 24 30 0.0 105 8k7 -16.0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 40
+#2.0# 59 "Punch" 1 31 1
+type ENH
+source INS INS
+par -1.0 28 18 30 12 18 20 37 OFF 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 41
+#2.0# 65 "Crunch" 1 35 1
+type AMP
+source INS INS
+par 6.0 4.0 6.5 4.0 9.0 3.0 4.0 4.5 ON 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 42
+#2.0# 61 "The Voice" 1 33 1
+type EXC
+source INS INS
+par 4k16 66 14 32 30 28 OFF 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 43
+#2.0# 63 "A Step Back" 1 39 1
+type IMG
+source INS INS
+par 40 0 0 4.5 316 1.96 -2.0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 44
+#2.0# 67 "Punchito" 1 37 1
+type DRV
+source MIX1 MIX2
+par 45 22 34 -7.0 63 17k5 1.0 154 1.0 4k1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 45
+#2.0# 26 "TJ Fat Horns" 1 10 1
+type CRS
+source MIX5 MIX5
+par 0.48 20 20 15.1 16.6 100 83 10k4 120 100 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 46
+#2.0# 28 "TJ Horn Verb&Dly" 1 16 1
+type D/RV
+source MIX4 MIX4
+par 533 1/2X 20k0 6.0 32 +50 0 0.76 100 20k0 132 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 47
+#2.0# 27 "TJ Ping Pong" 1 21 1
+type 3TAP
+source MIX3 MIX3
+par 500 0 -100 0.0 52 7k9 1/2 64 -100 1 64 100 OFF OFF OFF 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 48
+#2.0# 25 "TJ Vox Plate" 1 4 1
+type PLAT
+source MIX1 MIX1
+par 56 1.38 60 12k13 30 12.0 105 13k8 1.28 113.07 28 80 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 49
+#2.0# 41 "Dyno Trem" 1 40 1
+type PAN
+source INS INS
+par 2.62 0 15 65 45 0 13 45 302 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 50
+#2.0# 76 "Cathedral" 1 8 1
+type VRM
+source MIX1 MIX2
+par 40 4.54 30 30 28 0.0 1.20 0.83 89 7k9 38 46 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 51
+#2.0# 83 "Echo Hangar" 1 8 1
+type VRM
+source MIX1 MIX2
+par 16 2.67 100 30 32 0.0 0.91 0.58 89 5k5 42 50 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 52
+#2.0# 74 "Drum Treat" 1 9 1
+type VREV
+source MIX1 MIX2
+par 20 2.2 100 ON REAR 0.0 76 11k5 0.90 0.50 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 1 53
+#2.0# 53 "Stereorizer" 1 29 1
+type WAVD
+source INS INS
+par -22 18 -1.0 16 -14 -3.0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@ 2 0
+#2.0# 1 "Local IO" 2 %0000000000000000 1
+/config/routing/IN AN1-8 AN9-16 AN17-24 AN25-32 AUX1-4
+/config/routing/AES50A OUT1-8 OUT9-16 OUT1-8 OUT9-16 P161-8 P169-16
+/config/routing/AES50B OUT1-8 OUT9-16 OUT1-8 OUT9-16 P161-8 P169-16
+/config/routing/CARD AN1-8 AN9-16 AN17-24 AN25-32
+@ 2 1
+#2.0# 2 "AES50 A Inputs" 2 %0000000000000000 1
+/config/routing/IN A1-8 A9-16 A17-24 A25-32 AUX1-4
+/config/routing/AES50A OUT1-8 OUT9-16 OUT1-8 OUT9-16 P161-8 P169-16
+/config/routing/AES50B OUT1-8 OUT9-16 OUT1-8 OUT9-16 P161-8 P169-16
+/config/routing/CARD A1-8 A9-16 A17-24 A25-32
+@ 2 2
+#2.0# 3 "AES50 B Inputs" 2 %0000000000000000 1
+/config/routing/IN B1-8 B9-16 B17-24 B25-32 AUX1-4
+/config/routing/AES50A OUT1-8 OUT9-16 OUT1-8 OUT9-16 P161-8 P169-16
+/config/routing/AES50B OUT1-8 OUT9-16 OUT1-8 OUT9-16 P161-8 P169-16
+/config/routing/CARD B1-8 B9-16 B17-24 B25-32
+@ 2 3
+#2.0# 4 "Card Playback" 2 %0000000000000000 1
+/config/routing/IN CARD1-8 CARD9-16 CARD17-24 CARD25-32 AUX1-4
+/config/routing/AES50A OUT1-8 OUT9-16 OUT1-8 OUT9-16 P161-8 P169-16
+/config/routing/AES50B OUT1-8 OUT9-16 OUT1-8 OUT9-16 P161-8 P169-16
+/config/routing/CARD AN1-8 AN9-16 AN17-24 AN25-32

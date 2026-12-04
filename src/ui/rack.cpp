@@ -1,0 +1,880 @@
+#include "rack.h"
+#include "effects/effects.h"
+#include "rack_art.h"
+#include "resources/panel.h"
+#include <shlwapi.h>
+#include "drawing.h"
+#include "lcd/mix_labels.h"
+
+#include <algorithm>
+#include <cmath>
+
+using namespace Gdiplus;
+using namespace rackart;
+namespace {
+
+const Control *hit(int x, int y) {
+    for (const auto &c : controls)
+        if (contains(c,x,y))
+            return &c;
+    return nullptr;
+}
+bool pushEncoder(int id) {
+    return id == channelSelect || (id >= enc1 && id <= enc6);
+}
+bool rotary(int id) {
+    return pushEncoder(id) || id == channelLevel || id == mainLevel || id == monitorLevel || id == talkLevel;
+}
+struct ChannelType {
+    int firstStrip;
+    int lampRow;
+};
+constexpr ChannelType channelTypes[] = {
+    {0, 0}, {x32::auxStrip, 1}, {x32::busStrip, 2},
+    {x32::matrixStrip, 5}, {x32::stereoStrip, 4}, {x32::dcaStrip, 3}
+};
+int channelTypeIndex(int strip) {
+    for (int i = int(std::size(channelTypes)) - 1; i > 0; --i)
+        if (strip >= channelTypes[i].firstStrip) return i;
+    return 0;
+}
+const Rect displayArea(575, 84, 358, 212);
+const Rect centerBlock(463, 33, 671, 373);
+
+// The manual specifies a 1-100 scale. Keep a faint glow at the lower limit.
+float displayIntensity(int setting) {
+    return .1f + .9f * (setting - 1) / 99.f;
+}
+
+RectF bounds(HWND window, bool bodyZoom, PanelMode mode, bool centerZoom) {
+    RECT rc{};
+    GetClientRect(window, &rc);
+    if (centerZoom) {
+        float s = std::min(float(rc.right) / centerBlock.Width, float(rc.bottom) / centerBlock.Height);
+        return {(rc.right - centerBlock.Width * s) / 2 - centerBlock.X * s,
+                (rc.bottom - centerBlock.Height * s) / 2 - centerBlock.Y * s, width * s, height * s};
+    }
+    float scale = std::min(rc.right / float(layoutWidth(mode, bodyZoom)), rc.bottom / layoutHeight(mode));
+    return {(rc.right - width * scale) / 2, (rc.bottom - layoutHeight(mode) * scale) / 2,
+            width * scale, height * scale};
+}
+constexpr DWORD yellow = 0xffcf45;
+void led(Graphics &g, float x, float y, float w, float h, DWORD color) {
+    SolidBrush b(Color(0xff000000 | color));
+    g.FillEllipse(&b, x - w / 2, y - h / 2, w, h);
+}
+
+std::unique_ptr<Bitmap> loadImage(int id) {
+    std::unique_ptr<Bitmap> result;
+    HMODULE module = GetModuleHandleW(nullptr);
+    HRSRC res = FindResourceW(module, MAKEINTRESOURCEW(id), RT_RCDATA);
+    if (!res) return {};
+    auto bytes = static_cast<const BYTE*>(LockResource(LoadResource(module, res)));
+    IStream* stream = SHCreateMemStream(bytes, SizeofResource(module, res));
+    if (!stream) return {};
+    {
+        Bitmap source(stream);
+        if (source.GetLastStatus() == Ok)
+            result.reset(source.Clone(0, 0, int(source.GetWidth()), int(source.GetHeight()), PixelFormat32bppPARGB));
+    }
+    stream->Release();
+    if (result && result->GetLastStatus() != Ok) result.reset();
+    return result;
+}
+} // namespace
+
+bool Rack::load() {
+    lcdFrame = std::make_unique<Bitmap>(800, 480, PixelFormat32bppPARGB);
+    fxPanels = loadImage(ID_FX_PANELS);
+    fxControlFaces = loadImage(ID_FX_CONTROL_FACES);
+    stripIcons = loadImage(ID_STRIP_ICONS);
+    materials = loadImage(ID_RACK_MATERIALS);
+    behringerLogo = loadImage(ID_BEHRINGER_LOGO);
+    x32RackLogo = loadImage(ID_X32_RACK_LOGO);
+    xUsbLogo = loadImage(ID_X_USB_LOGO);
+    if (lcdFrame->GetLastStatus() != Ok || !fxPanels || !fxControlFaces || !stripIcons || !materials || !behringerLogo || !x32RackLogo || !xUsbLogo) return false;
+    grain = surfaceGrain(*materials);
+    return grain->GetLastStatus() == Ok;
+}
+
+bool Rack::point(HWND window, POINT pixel, int &x, int &y) const {
+    auto b = bounds(window, bodyZoom, mode, centerZoom);
+    if (b.Width <= 0)
+        return false;
+    x = int(std::floor((pixel.x - b.X) * width / b.Width));
+    y = int(std::floor((pixel.y - b.Y) * height / b.Height));
+    if (centerZoom) return centerBlock.Contains(x, y);
+    return x >= 0 && x < width && y >= 0 &&
+           (y < height || (mode == PanelMode::both && y >= rearPanelY && y < layoutHeight(mode)));
+}
+namespace {
+DWORD socketColor(SocketSignal signal) {
+    if (signal.clipped) return 0xff5940;
+    constexpr DWORD silent = 0x78838a, quiet = 0x48ce65, yellow = 0xffdf24, amber = 0xffc460;
+    if (signal.brightness == 0) return silent;
+    constexpr int midpoint = 128;
+    if (signal.brightness <= midpoint)
+        return mixColor(quiet, yellow, (signal.brightness - 1.f) / (midpoint - 1));
+    return mixColor(yellow, amber, float(signal.brightness - midpoint) / (255 - midpoint));
+}
+void socketMarker(Graphics& g, Jack j, bool connected, SocketSignal signal) {
+    DWORD color = socketColor(signal);
+    if (connected) {
+        led(g, j.x, j.y, j.radius + 3, j.radius + 3, 0x111515);
+        led(g, j.x, j.y, j.radius, j.radius, color);
+        led(g, j.x, j.y, j.radius - 4, j.radius - 4, 0x323535);
+        led(g, j.x, j.y, j.radius*.34f, j.radius*.34f, color);
+    } else {
+        Pen outline(Color(0xff000000 | color), 2.f);
+        float size = float(j.radius);
+        g.DrawEllipse(&outline, j.x - size / 2, j.y - size / 2, size, size);
+    }
+}
+} // namespace
+bool Rack::rearAt(int y) const {
+    return mode == PanelMode::rear || (mode == PanelMode::both && y >= rearPanelY);
+}
+bool Rack::acAt(int x, int y) const {
+    return rearAt(y) && overAcInput(x, mode == PanelMode::both ? y - rearPanelY : y, acConnected);
+}
+int Rack::earTarget(int x, int y) const {
+    bool rear = rearAt(y);
+    if (rear && mode == PanelMode::both) y -= rearPanelY;
+    int ear = earAt(rear, bodyZoom, x, y);
+    return rear && ear >= 0 ? 2 + ear : ear;
+}
+int Rack::socketAt(int x, int y) const {
+    bool rear = rearAt(y);
+    if (rear && mode == PanelMode::both) y -= rearPanelY;
+    for (int p = rear ? 0 : x32::phones; p < (rear ? x32::phones : x32::phones + 1); ++p) {
+        auto j = jack(p);
+        int dx = x - j.x, dy = y - j.y, radius = j.radius;
+        if (dx * dx + dy * dy <= radius * radius) return p;
+    }
+    if (rear)
+        for (int p : {x32::aesInA, x32::aesInB, x32::cardIn, x32::p16Out}) {
+            auto [cx, cy, r] = jack(p);
+            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r) return p;
+        }
+    return -1;
+}
+int Rack::latchAt(int x, int y) const {
+    if (!rearAt(y)) return -1;
+    if (mode == PanelMode::both) y -= rearPanelY;
+    for (int i = 0; i < x32::localCount; ++i) {
+        auto c = inputLatch(jack(i));
+        if (std::abs(x - c.x) <= latchWidth / 2 && std::abs(y - c.y) <= latchHeight / 2) return i;
+    }
+    return -1;
+}
+bool Rack::usbDriveAt(int x, int y) const {
+    return !rearAt(y) && !presetUsb.empty() &&
+           (contains(controls[usbSocket], x, y) ||
+            (std::abs(x-driveX) <= driveWidth/2 && y >= driveY && y < driveY+driveHeight));
+}
+const Control* Rack::controlAt(int x, int y) const {
+    if (rearAt(y)) return nullptr;
+    const auto* c = usbDriveAt(x, y) ? &controls[usbSocket] : hit(x, y);
+    if (shutdownScreen && c != &controls[homeKey] && c != &controls[powerSwitch]) return nullptr;
+    return ready() || c == &controls[powerSwitch] ? c : nullptr;
+}
+bool Rack::displayAt(int x, int y) const {
+    return !rearAt(y) && displayArea.Contains(x, y);
+}
+bool Rack::interactive(int x, int y) const {
+    return displayAt(x, y) || acAt(x, y) || earTarget(x, y) >= 0 || latchAt(x, y) >= 0 || socketAt(x,y) >= 0 || controlAt(x,y);
+}
+std::wstring Rack::tooltip(int x, int y, const x32::Mixer& m) const {
+    if (displayAt(x, y))
+        return centerZoom ? L"Restore previous view" : L"Zoom in on center panel";
+    if (usbDriveAt(x, y)) return L"USB drive: right-click to eject";
+    if (acAt(x, y)) return acConnected ? L"Unplug power cable" : L"Connect power cable";
+    if (earTarget(x, y) >= 0)
+        return bodyZoom ? L"Show rack ears" : L"Zoom in on rack";
+    int latch = latchAt(x, y);
+    if (latch >= 0) return L"PUSH · IN " + std::to_wstring(latch + 1) + L": disconnect channel";
+    int port = socketAt(x, y);
+    if (port == x32::cardIn)
+        return L"X-USB: click to connect, right-click to unplug";
+    if (port >= 0)
+        return x32::socketName(port) + L": click to assign, right-click to unplug";
+    auto c = controlAt(x, y);
+    if (!c) return {};
+    int id = int(c - controls);
+    if (id >= enc1 && id <= enc6) {
+        int index = id - enc1;
+        std::wstring name = L"Encoder " + std::to_wstring(index + 1);
+        if (muteGroupsOpen)
+            return name + L": press to " + ((m.mutedGroups & (1u << index)) ?
+                L"unmute group " : L"mute group ") + std::to_wstring(index + 1) + L".";
+        if (channelUtility || usbFoldersOpen) return name + L": see display above";
+        if (page == metersKey && !onRta()) return name + L": meters are read-only";
+        if (page == homeKey && x32::HomePage::supports(displayStrip,tab)) {
+            auto legend = homePage.legend(displayStrip, *this, index, m);
+            if (!legend.name.empty() || !legend.button.empty()) {
+                if (!legend.name.empty()) name += L". Turn: " + legend.name;
+                if (!legend.button.empty()) name += L". Press: " + legend.button;
+                return name;
+            }
+        }
+        return name + L": see display above";
+    }
+    const wchar_t* help = nullptr;
+    switch (id) {
+    case homeKey: help = L"Selected strip settings"; break;
+    case metersKey: help = L"Signal levels"; break;
+    case routingKey: help = L"Input and output routing"; break;
+    case libraryKey: help = L"Preset library"; break;
+    case effectsKey: help = L"FX slots and inputs"; break;
+    case setupKey: help = L"Console settings"; break;
+    case monitorKey: help = L"Monitor, talkback and oscillator"; break;
+    case scenesKey: help = L"Scenes"; break;
+    case muteGroupKey: help = muteGroupsOpen ? L"Restore page controls" :
+                                               L"Control mute groups"; break;
+    case utilityKey: help = page == scenesKey ? L"Scene and show options" :
+                                               page == homeKey ? L"Strip presets and copy" :
+                           page == routingKey || page == effectsKey ? L"Tab options" :
+                           page == usbKey ? L"Select recording folder" : L"Screen options"; break;
+    case usbKey: help = L"USB recorder"; break;
+    case usbSocket: help = L"Select USB drive or folder"; break;
+    case channelSelect: help = L"Turn to select. Press to confirm or cycle strip types."; break;
+    case soloKey: help = L"Toggle strip solo"; break;
+    case muteKey: help = L"Toggle strip mute"; break;
+    case channelLevel: help = L"Strip level"; break;
+    case talkLevel: help = L"Talkback mic level"; break;
+    case talkKey: help = m.talkLatch[0] ? L"Toggle Talkback A (F8)" :
+                                          L"Hold to talk (F8)"; break;
+    case clearSoloKey: help = L"Clear all solos"; break;
+    case mainLevel: help = L"Main L/R level"; break;
+    case monitorLevel: help = L"Monitor and headphone level"; break;
+    case phonesSocket: help = L"Headphone output"; break;
+    case powerSwitch: help = !acConnected ? L"Power cable disconnected"
+                             : powerSwitchOn ? L"Switch power off"
+                                     : L"Switch power on"; break;
+    case pageLeft: help = L"Previous tab"; break;
+    case pageRight: help = L"Next tab"; break;
+    case layerUp: help = L"Previous parameter layer"; break;
+    case layerDown: help = L"Next parameter layer"; break;
+    }
+    if (!help) return {};
+    return help;
+}
+void Rack::talkShortcut(bool down, x32::Mixer& m) {
+    if (!ready() || ((consoleLocked || shutdownScreen) && down)) return;
+    if (down) {
+        if (m.talkLatch[0]) m.talkActive = !m.talkActive;
+        else keyHoldingTalk = m.talkActive = true;
+    } else if (keyHoldingTalk) {
+        keyHoldingTalk = false;
+        m.talkActive = holdingTalk;
+    }
+}
+void Rack::home() {
+    channelUtility = usbFoldersOpen = false;
+    libraryOrigin.reset();
+    libraryDialog = LibraryDialog::none;
+    pendingImport.reset();
+    sceneUtility = false;
+    scenePrompt = ScenePrompt::none;
+    shutdownScreen = false;
+    routingUtility = false;
+    muteGroupsOpen = false;
+    page = homeKey;
+    tab = layer = 0;
+    notice.clear();
+}
+void Rack::restoreView(const PanelView& saved, const x32::Mixer& m) {
+    routingUtility = false;
+    channelUtility = usbFoldersOpen = sceneUtility = false;
+    libraryOrigin.reset();
+    libraryDialog = LibraryDialog::none;
+    static_cast<PanelView&>(*this) = saved;
+    if (page == usbKey) refreshTracks();
+    if (page == utilityKey) { page = homeKey; tab = layer = 0; }
+    if (page==effectsKey) {
+        if (tab>0) fxSlot=std::min(tab,8)-1;
+        layer=tab ? std::clamp(layer,0,(int(x32::effectControls(m.effects[fxSlot].type).size())-1)/6) : 0;
+    }
+    tab = std::min(tab, lastTab(page));
+    if (page == homeKey && !homeTabAvailable(displayStrip, tab)) tab = layer = 0;
+    if (page == homeKey) layer = std::min(layer, x32::HomePage::layers(displayStrip,tab)-1);
+    if (page == setupKey) {
+        layer = tab == 5 ? std::clamp(layer,0,1) : 0;
+        enterSetupTab();
+    }
+    mixRow = std::min(mixRow, mixRows(displayStrip) - 1);
+    if (x32::sendCount(displayStrip) != 16) sendStart = 0;
+    if (page == routingKey && tab == 2) outputNumber = std::min(outputNumber, 7);
+    syncSource(m);
+}
+void Rack::syncSource(const x32::Mixer& m) {
+    routingChoices = {};
+    routingPlayback = m.playback;
+    fxCandidates = {};
+    fxTypeChoice.reset();
+    monitorCandidate = m.monitorSource;
+    oscillatorType = m.oscillator.type;
+    oscillatorDestination = m.oscillator.destination;
+    rtaCandidate = -1;
+    homePage.sync(m, displayStrip);
+}
+void Rack::previewStrip(int strip) {
+    if (strip != panelStrip) {
+        panelStrip = strip;
+        selectorPending = true;
+    }
+}
+void Rack::select(int strip, x32::Mixer& m, bool followSolo) {
+    if (followSolo && strip != displayStrip && m.soloOptions[x32::soloFollowsSelect] &&
+        std::any_of(m.channels.begin(), m.channels.end(), [](const auto& ch) { return ch.solo; })) {
+        m.setSolo(displayStrip, false);
+        m.setSolo(strip, true);
+    }
+    selectorPending = false;
+    panelStrip = displayStrip = strip;
+    mixRow = 0;
+    if (strip >= x32::stereoStrip && tab == 0) layer = 0;
+    if (page == homeKey && !homeTabAvailable(strip, tab)) tab = layer = 0;
+    sendStart = 0;
+    if (page == homeKey) layer = std::min(layer,x32::HomePage::layers(displayStrip,tab)-1);
+    if (page == homeKey && tab == 5 && displayStrip >= x32::busStrip) layer = 0;
+    syncSource(m);
+}
+int Rack::stripDb(int strip) const {
+    float peak = strip < x32::dcaStrip ? meters.strips[strip] : 0.f;
+    return int(std::lround(20.f * std::log10(std::max(peak, 0.00001f))));
+}
+bool Rack::press(int x, int y, x32::Mixer& m) {
+    cancel(m);
+    pressedDisplay = displayAt(x, y);
+    if (pressedDisplay) return true;
+    pressedAc = acAt(x, y);
+    if (pressedAc) return true;
+    pressedEar = earTarget(x, y);
+    if (pressedEar >= 0) return true;
+    pressedLatch = latchAt(x, y);
+    if (pressedLatch >= 0) return true;
+    pressedSocket = socketAt(x, y);
+    if (pressedSocket >= 0) return true;
+    const auto* c = controlAt(x, y);
+    if (!c) return false;
+    pressedControl = int(c - controls);
+    if (consoleLocked && pressedControl == homeKey) homePressedAt = GetTickCount64();
+    if (consoleLocked && pressedControl != homeKey && pressedControl != powerSwitch) {
+        pressedControl = -1;
+        return false;
+    }
+    auto& cap = motion[pressedControl];
+    cap.releaseAt = 0;
+    cap.depth = rotary(pressedControl) || pressedControl == usbSocket ? 0.f : 1.f;
+    pressX = x;
+    pressY = lastY = y;
+    holdingTalk = pressedControl == talkKey && !m.talkLatch[0];
+    if (holdingTalk) m.talkActive = true;
+    return true;
+}
+void Rack::beginBoot() {
+    consoleLocked = false;
+    shutdownScreen = false;
+    powerChangedAt = GetTickCount64();
+    powerPhase = PowerPhase::booting;
+    lcdBrightness = 1.f;
+}
+
+bool Rack::advancePower(ULONGLONG now) {
+    const auto elapsed = now - powerChangedAt;
+    if (powerPhase == PowerPhase::booting && elapsed >= 1800) {
+        powerPhase = PowerPhase::running;
+        return true;
+    }
+    if (powerPhase == PowerPhase::fading) {
+        lcdBrightness = 1.f - std::min(1.f, float(elapsed) / 550.f);
+        if (lcdBrightness == 0.f) powerPhase = PowerPhase::off;
+        return true;
+    }
+    return false;
+}
+
+void Rack::restartForRateChange(x32::Mixer& m) {
+    onPowerLost(m);
+    beginBoot();
+}
+
+void Rack::onPowerLost(x32::Mixer& m) {
+    fadingBootScreen = powerPhase == PowerPhase::booting;
+    powerPhase = PowerPhase::fading;
+    powerChangedAt = GetTickCount64();
+    m.oscillator.enabled = false;
+    keyHoldingTalk = m.talkActive = m.talkActiveB = false;
+    meters = {};
+    mainDb = {-100, -100};
+    signal.fill({});
+    usbAccessUntil = 0;
+}
+void Rack::click(int id, x32::Mixer& m) {
+    if (shutdownScreen && id == homeKey) {
+        home();
+        return;
+    }
+    if (consoleLocked && id != powerSwitch) {
+        if (id == homeKey && GetTickCount64() - homePressedAt >= 5000) consoleLocked = false;
+        return;
+    }
+    if (id == usbSocket) {
+        if (!usbRecording) usbAction = UsbAction::mount;
+        id = usbKey;
+    }
+    if (page==libraryKey || channelUtility) {
+        if (libraryDialog!=LibraryDialog::none) {
+            if (id==pageLeft || id==pageRight) { confirmLibrary(id==pageRight,m); return; }
+            if (id==muteGroupKey || id==channelSelect || id==utilityKey) return;
+            if (id<=usbKey) { libraryDialog=LibraryDialog::none; pendingImport.reset(); }
+        }
+    }
+    if (page == scenesKey && scenePrompt != ScenePrompt::none) {
+        if (id == pageLeft || id == pageRight) { confirmScene(id == pageRight,m); return; }
+        if (id == muteGroupKey || id == utilityKey) return;
+    }
+    if (id == muteGroupKey) {
+        if (!setupDialogOpen()) {
+            channelUtility = usbFoldersOpen = sceneUtility = routingUtility = false;
+            muteGroupsOpen = !muteGroupsOpen;
+        }
+        return;
+    }
+    if (muteGroupsOpen && id >= enc1 && id <= enc6) {
+        m.mutedGroups ^= 1u << (id - enc1);
+        return;
+    }
+    notice.clear();
+    if (id == utilityKey) {
+        if (libraryOrigin) {
+            page = libraryOrigin->page;
+            tab = libraryOrigin->tab;
+            layer = libraryOrigin->layer;
+            libraryOrigin.reset();
+            if (page == effectsKey && tab) fxSlot = tab-1;
+            syncSource(m);
+        } else if (page == homeKey && displayStrip < x32::dcaStrip) {
+            channelUtility = !channelUtility;
+        } else if (page == scenesKey) {
+            sceneUtility = !sceneUtility;
+        } else if (page == routingKey && tab == 8) {
+            routingUtility = !routingUtility;
+            routingChoices = {};
+        } else if (page == routingKey || page == effectsKey) {
+            libraryOrigin = LibraryOrigin{page,tab,layer};
+            tab = lastLibraryTab = page == effectsKey ? 1 : 2;
+            page = libraryKey;
+            layer = 0;
+        } else if (page == usbKey) {
+            if (usbRecording || usbPlaying) return;
+            if (usbFoldersOpen) usbFoldersOpen = false;
+            else openUsbFolders();
+        } else return;
+        muteGroupsOpen = false;
+        return;
+    }
+    if (id <= usbKey || id == pageLeft || id == pageRight) {
+        scenePrompt = ScenePrompt::none;
+        sceneUtility = routingUtility = channelUtility = usbFoldersOpen = false;
+        libraryOrigin.reset();
+    }
+    if (channelUtility && (id == layerUp || id == layerDown)) return;
+    if (id == powerSwitch) {
+        powerSwitchOn = !powerSwitchOn;
+    } else if (id <= usbKey) {
+        muteGroupsOpen = false;
+        page = id;
+        if (page == usbKey) refreshTracks();
+        tab = layer = outputNumber = sendStart = 0;
+        if (page==libraryKey && (setup.preferences&8)) tab=lastLibraryTab;
+        if (page == setupKey) enterSetupTab();
+        syncSource(m);
+    } else if (id == channelSelect) {
+        if (!selectorPending) {
+            auto next = (channelTypeIndex(panelStrip) + 1) % std::size(channelTypes);
+            panelStrip = channelTypes[next].firstStrip;
+        }
+        selectorPending = false;
+        if (panelStrip < x32::dcaStrip && panelStrip != displayStrip) select(panelStrip, m);
+    } else if (id == muteKey) {
+        if (panelStrip == x32::stereoStrip && m.soloOptions[x32::masterControl]) m.monitorMute = !m.monitorMute;
+        else m.level(panelStrip).on = !m.level(panelStrip).on;
+    } else if (id == pageLeft || id == pageRight) {
+        if (page == setupKey && confirmingInit) {
+            if (id == pageRight && initTarget == 0) {
+                x32::Mixer initial;
+                initial.rateIndex = m.rateIndex;
+                initial.cardMode = m.cardMode;
+                m = std::move(initial);
+                const x32::ConsoleSetup defaults;
+                setup.linkPreferences = defaults.linkPreferences;
+                setup.strips = defaults.strips;
+                setup.busPreset = defaults.busPreset;
+                syncSource(m);
+            }
+            if (id == pageRight && initTarget == 1) restoreShow({}, false);
+            if (id == pageRight && initTarget == 2) restoreLibrary(x32::factoryLibrary());
+            enterSetupTab();
+            return;
+        }
+        int last = lastTab(page);
+        int direction = id == pageRight ? 1 : -1;
+        do {
+            tab = std::clamp(tab + direction, 0, last);
+        } while (page == homeKey && !homeTabAvailable(displayStrip, tab));
+        layer = outputNumber = 0;
+        if (page == effectsKey && tab) fxSlot = tab-1;
+        if (page==libraryKey) lastLibraryTab=tab;
+        if (page == setupKey) enterSetupTab();
+        syncSource(m);
+    } else if (id == layerUp || id == layerDown) {
+        int step = id == layerDown ? 1 : -1;
+        if (page==effectsKey && tab>0)
+            layer=std::clamp(layer+step,0,(int(x32::effectControls(m.effects[tab-1].type).size())-1)/6);
+        else if (page == setupKey && tab == 5)
+            layer = std::clamp(layer + step,0,1);
+        else if (page == homeKey && tab == 4)
+            layer = x32::HomePage::moveBand(displayStrip,m.channel(displayStrip).processing,layer,step);
+        else if (page == homeKey)
+            layer = std::clamp(layer + step,0,x32::HomePage::layers(displayStrip,tab)-1);
+    } else {
+        control(id, 0, true, m);
+    }
+}
+void Rack::turn(int x, int y, int steps, x32::Mixer& m) {
+    if (consoleLocked) return;
+    auto c = controlAt(x, y);
+    if (!c || !steps) return;
+    int id = int(c - controls);
+    if (!rotary(id)) return;
+    if (pushEncoder(pressedControl) && knobGesture == KnobGesture::pending)
+        knobGesture = KnobGesture::clickCancelled;
+    rotate(id, steps, m);
+}
+void Rack::rotate(int id, int steps, x32::Mixer& m) {
+    auto& cap = motion[id];
+    cap.angle = std::fmod(cap.angle + (steps % 30) * 12.f + 360.f, 360.f);
+    cap.depth = 0;
+    cap.releaseAt = 0;
+    if (muteGroupsOpen && id >= enc1 && id <= enc6) return;
+    notice.clear();
+    control(id, steps, false, m);
+}
+void Rack::control(int id, int steps, bool push, x32::Mixer& m) {
+    using namespace x32;
+    auto change = [&](int value, int lo, int hi) { return std::clamp(value + steps, lo, hi); };
+    auto adjust = [&](Fader& f) { f.setStep(f.step() + steps * 5); };
+    if (id == channelSelect) {
+        previewStrip(change(panelStrip, 0, stripCount - 1));
+    } else if (id == channelLevel)
+        adjust(panelStrip == stereoStrip && m.soloOptions[masterControl] ? m.monitorGain : m.level(panelStrip).fader);
+    else if (id == mainLevel)
+        adjust(m.soloOptions[masterControl] ? m.monitorGain : m.master.fader);
+    else if (id == monitorLevel)
+        adjust(m.monitorLevel);
+    else if (id == talkLevel)
+        adjust(m.talkLevel);
+    else if (id == soloKey && push) {
+        m.setSolo(panelStrip, !m.channel(panelStrip).solo);
+        if (m.channel(panelStrip).solo && m.soloOptions[selectFollowsSolo] && panelStrip < dcaStrip)
+            select(panelStrip, m, false);
+    }
+    else if (id == clearSoloKey && push) {
+        m.keySoloStrip = -1;
+        for (auto& c : m.channels)
+            c.solo = false;
+    } else if (id == talkKey && push)
+        m.talkActive = m.talkLatch[0] ? !m.talkActive : true;
+    else if (id < enc1 || id > enc6)
+        notice = controls[id].name;
+    else
+        editEncoder(id - enc1, steps, push, m);
+}
+bool Rack::move(int x, int y, x32::Mixer &mixer) {
+    if (!rotary(pressedControl)) return false;
+    // Allow slight movement when clicking a push encoder.
+    if (knobGesture == KnobGesture::pending) {
+        if (pushEncoder(pressedControl) && std::abs(y - pressY) < 3 && std::abs(x - pressX) < 3) return false;
+        knobGesture = KnobGesture::clickCancelled;
+    }
+    int distance = lastY - y;
+    if (!distance) return false;
+    bool startedTurning = knobGesture != KnobGesture::turning;
+    knobGesture = KnobGesture::turning;
+    const int unitsPerStep = pressedControl == channelSelect ? 12 : 1;
+    int steps = distance / unitsPerStep;
+    if (!steps) return startedTurning;
+    lastY -= steps * unitsPerStep;
+    rotate(pressedControl, steps, mixer);
+    return true;
+}
+Rack::ReleaseAction Rack::release(int x, int y, x32::Mixer& m) {
+    move(x, y, m);
+    if (pressedDisplay && displayAt(x, y)) centerZoom = !centerZoom;
+    if (pressedEar >= 0 && earTarget(x, y) == pressedEar)
+        bodyZoom = !bodyZoom;
+    ReleaseAction action;
+    const bool hadPower = poweredOn();
+    if (pressedAc && acAt(x, y)) acConnected = !acConnected;
+    if (pressedLatch >= 0 && latchAt(x, y) == pressedLatch)
+        action.unplugInput = pressedLatch;
+    if (pressedSocket >= 0 && socketAt(x, y) == pressedSocket) action.openSocket = pressedSocket;
+    int released = pressedControl;
+    bool confirmed = released >= 0 && knobGesture == KnobGesture::pending && controlAt(x, y) == &controls[released];
+    bool wasShutdown = shutdownScreen;
+    if (confirmed && !holdingTalk) click(released, m);
+    action.saveBeforeShutdown = !wasShutdown && shutdownScreen;
+    if (hadPower && !poweredOn()) onPowerLost(m);
+    if (!hadPower && poweredOn()) beginBoot();
+    cancel(m);
+    if (confirmed && released != usbSocket && (!rotary(released) || pushEncoder(released))) {
+        motion[released].depth = 1;
+        motion[released].releaseAt = GetTickCount64() + 32;
+    }
+    return action;
+}
+void Rack::cancel(x32::Mixer& m) {
+    pressedDisplay = false;
+    pressedAc = false;
+    if (pressedControl >= 0) motion[pressedControl].depth = 0;
+    if (holdingTalk) m.talkActive = keyHoldingTalk;
+    holdingTalk = false;
+    knobGesture = KnobGesture::pending;
+    pressedLatch = pressedEar = pressedSocket = pressedControl = -1;
+}
+bool Rack::animateControls(ULONGLONG now) {
+    bool changed = false;
+    for (auto& cap : motion) {
+        if (!cap.releaseAt || now < cap.releaseAt) continue;
+        float remaining = std::max(0.f, 1.f - float(now - cap.releaseAt) / 110.f);
+        cap.depth = remaining * remaining;
+        if (!remaining) cap.releaseAt = 0;
+        changed = true;
+    }
+    return changed;
+}
+
+RECT Rack::audioLoadBounds(HWND window) {
+    RECT client{};
+    GetClientRect(window, &client);
+    const int dpi = GetDpiForWindow(window);
+    const int inset = MulDiv(5, dpi, 96);
+    const LONG right = client.right - inset, bottom = client.bottom - inset;
+    return {right - MulDiv(64, dpi, 96), bottom - MulDiv(6, dpi, 96), right, bottom};
+}
+
+void Rack::paint(HWND window, const x32::Mixer& mixer, const x32::Connections& connections,
+                 HDC target) {
+    PAINTSTRUCT ps{};
+    HDC dc = target ? target : BeginPaint(window, &ps);
+    RECT client{};
+    GetClientRect(window, &client);
+    if (client.right > 0 && client.bottom > 0) {
+        Bitmap buffer(client.right, client.bottom, PixelFormat32bppPARGB);
+        Graphics g(&buffer);
+        g.Clear(Color(25, 25, 26));
+        auto b = bounds(window, bodyZoom, mode, centerZoom);
+        const auto panelState = g.Save();
+        if (centerZoom) {
+            const float s = b.Width / width;
+            g.SetClip(RectF(b.X + centerBlock.X * s, b.Y + centerBlock.Y * s,
+                            centerBlock.Width * s, centerBlock.Height * s));
+        }
+        if (mode != PanelMode::rear) paintPanel(g, b, false, mixer, connections);
+        if (!centerZoom && mode != PanelMode::front) {
+            if (mode == PanelMode::both) b.Y += rearPanelY * (b.Height / height);
+            paintPanel(g, b, true, mixer, connections);
+        }
+        g.Restore(panelState);
+        if (ready()) {
+            const auto bar = audioLoadBounds(window);
+            const int w = bar.right - bar.left, h = bar.bottom - bar.top;
+            auto color = [](int percent) -> DWORD {
+                if (percent >= 100) return 0xee6556;
+                return percent >= 80 ? 0xf1ba58 : 0x78b997;
+            };
+            fill(g, bar.left - 1, bar.top - 1, w + 2, h + 2, 0x101414);
+            fill(g, bar.left, bar.top, w, h, 0x394342);
+            fill(g, bar.left, bar.top, w * audioLoad.current / 100, h, color(audioLoad.current));
+            if (audioLoad.peak) {
+                int mark = std::clamp(w * audioLoad.peak / 100 - 1, 0, w - 2);
+                fill(g, bar.left + mark, bar.top, 2, h,
+                     audioLoad.peak >= 80 ? color(audioLoad.peak) : 0xc3dfce);
+            }
+        }
+        Graphics output(dc);
+        output.DrawImage(&buffer, 0, 0, client.right, client.bottom);
+    }
+    if (!target) EndPaint(window, &ps);
+}
+
+void Rack::paintPanel(Graphics& g, RectF b, bool rear, const x32::Mixer& mixer,
+                     const x32::Connections& connections) {
+    const bool fading = powerPhase == PowerPhase::fading;
+    const bool powered = ready() || (fading && !fadingBootScreen && lcdBrightness > 0.6f);
+    const auto saved = g.Save();
+    g.TranslateTransform(b.X, b.Y);
+    g.ScaleTransform(b.Width / width, b.Height / height);
+    g.SetInterpolationMode(InterpolationModeHighQualityBilinear);
+    g.SetSmoothingMode(SmoothingModeAntiAlias);
+    g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+    // Cache engravings and hardware at the current window's physical pixel size.
+    const Rect region = centerZoom ? centerBlock : Rect(0, 0, width, height);
+    const float sx = b.Width / width, sy = b.Height / height;
+    const int pw = std::max(1, int(std::round(region.Width * sx)));
+    const int ph = std::max(1, int(std::round(region.Height * sy)));
+    auto& plate = centerZoom ? centerPlate : plates[rear];
+    if (!plate || (!resizing && (plate->GetWidth() != UINT(pw) || plate->GetHeight() != UINT(ph)))) {
+        plate = std::make_unique<Bitmap>(pw, ph, PixelFormat32bppPARGB);
+        Graphics art(plate.get());
+        art.Clear(Color(25, 25, 26));
+        art.ScaleTransform(float(pw) / region.Width, float(ph) / region.Height);
+        art.TranslateTransform(float(-region.X), float(-region.Y));
+        art.SetSmoothingMode(SmoothingModeAntiAlias);
+        art.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+        drawPlate(art, rear, *grain, *behringerLogo, rear ? *xUsbLogo : *x32RackLogo);
+    }
+    auto transform = g.Save();
+    g.ResetTransform();
+    if (resizing) g.SetInterpolationMode(InterpolationModeBilinear);
+    g.DrawImage(plate.get(), int(std::round(b.X + region.X * sx)),
+                int(std::round(b.Y + region.Y * sy)), pw, ph);
+    g.Restore(transform);
+    if (rear) {
+        if (pressedLatch >= 0) drawInputLatch(g, jack(pressedLatch), true);
+        for (int i = 0; i < x32::localCount; ++i)
+            rearLed(g, phantomLed(i), powered && mixer.phantom[i]);
+        for (int port : {x32::cardIn, x32::p16Out, x32::aesInA, x32::aesInB}) {
+            int count = port == x32::cardIn ? 32 : port == x32::p16Out ? 16 : 48;
+            int output = port == x32::p16Out ? port : port + x32::aesOutA - x32::aesInA;
+            bool connected = port == x32::cardIn && usbCable;
+            SocketSignal level{};
+            for (int i = 0; i < count; ++i) {
+                connected |= connections.channel[port + i] >= 0 || connections.channel[output + i] >= 0;
+                for (int channel : {port + i, output + i}) {
+                    level.brightness = std::max(level.brightness, signal[channel].brightness);
+                    level.clipped |= signal[channel].clipped;
+                }
+            }
+            digitalConnection(g, port, connected, socketColor(level), level.brightness || level.clipped);
+            if (port == x32::cardIn) rearLed(g, usbLed(), powered && connected);
+        }
+        if (acConnected) drawAcCable(g);
+        static const auto order = [] {
+            std::array<int, x32::phones> ports{};
+            for (int i = 0; i < x32::phones; ++i) ports[i] = i;
+            std::stable_sort(ports.begin(), ports.end(), [](int a, int b) {
+                return jack(a).y > jack(b).y;
+            });
+            return ports;
+        }();
+        for (int p : order) {
+            bool connected = connections.channel[p] >= 0;
+            if (!connected && x32::captureSocket(p) && !signal[p].brightness && !signal[p].clipped)
+                continue;
+            auto j = jack(p);
+            if (connected && showAudioCables) analogCord(g, p, connections.rearFinish[p]);
+            if (!connected && p >= x32::xlrOut && p < x32::auxOut) {
+                int r = j.radius - 3;
+                Pen indicator(Color(0xff000000 | socketColor(signal[p])), 2.f);
+                g.DrawArc(&indicator, j.x - r, j.y - r, 2 * r, 2 * r, 65, 50);
+            } else {
+                socketMarker(g, j, connected, signal[p]);
+            }
+        }
+    }
+    if (!rear) {
+        if (powerPhase != PowerPhase::off) {
+            Graphics display(lcdFrame.get());
+            display.SetSmoothingMode(SmoothingModeAntiAlias);
+            display.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+            if (powerPhase == PowerPhase::booting || (fading && fadingBootScreen)) {
+                display.Clear(Color(0, 0, 0));
+                // X32 logo from the panel illustration in the Behringer manual.
+                display.DrawImage(x32RackLogo.get(), Rect(200, 169, 200, 142), 0, 0, 296, 209, UnitPixel);
+                display.DrawImage(x32RackLogo.get(), Rect(425, 201, 174, 49), 333, 46, 258, 73, UnitPixel);
+            } else {
+                screen(display, mixer, connections);
+            }
+        }
+        if (powerPhase != PowerPhase::off) {
+            g.DrawImage(lcdFrame.get(),displayArea,0,0,800,480,UnitPixel);
+            const float backlight = displayIntensity(setup.display[1]);
+            if (fading || backlight < 1.f) {
+                SolidBrush dim(Color(BYTE(std::lround(255 * (1.f - lcdBrightness * backlight))), 16, 18, 18));
+                g.FillRectangle(&dim, displayArea);
+            }
+        } else fill(g, displayArea.X, displayArea.Y, displayArea.Width, displayArea.Height, 0x101212);
+        std::wstring code = x32::stripName(panelStrip);
+        if (panelStrip < x32::auxStrip)
+            code = x32::channelNumber(panelStrip);
+        else if (panelStrip < x32::fxStrip)
+            code = L"A" + std::to_wstring(panelStrip - 31);
+        else if (panelStrip < x32::busStrip)
+            code = std::to_wstring(1 + (panelStrip - 40) / 2) + (panelStrip % 2 ? L"r" : L"L");
+        else if (panelStrip < x32::matrixStrip)
+            code = x32::channelNumber(panelStrip - x32::busStrip);
+        else if (panelStrip < x32::stereoStrip)
+            code = L"M" + std::to_wstring(panelStrip - 63);
+        else if (panelStrip < x32::dcaStrip)
+            code = panelStrip == x32::stereoStrip ? L"Lr" : L"Mc";
+        else
+            code = L"d" + std::to_wstring(panelStrip - 71);
+        int type = channelTypes[channelTypeIndex(panelStrip)].lampRow;
+        const float ledBrightness = powered ? displayIntensity(setup.display[0]) : 0.f;
+        for (int i = 0; i < 6; ++i) {
+            lamp(g, 343.5f, typeRow(i), 10, 4, 0x55ef91, i == type ? ledBrightness : 0.f);
+        }
+        if (powered) channelDisplay(g, code, displayIntensity(setup.display[2]));
+        bool solo = mixer.keySoloStrip >= 0;
+        for (int i = 0; i < x32::stripCount; ++i) solo |= mixer.channel(i).solo;
+        float soloMono = solo ? std::max(meters.monitor.left, meters.monitor.right) : meters.mono;
+        for (int i = 0; i < 18; ++i) {
+            for (int x : mainColumns) {
+                bool on = x == mainColumns[0] ? soloMono >= std::pow(10.f, mainThresholds[i] / 20.f)
+                                   : mainDb[x == mainColumns[1] ? 0 : 1] >= mainThresholds[i];
+                lamp(g, float(x), mainRow(i), 10, 3.6f,
+                     i < 2 ? 0xff5940 : i < 9 ? 0xffba39 : 0x46ed82, on ? ledBrightness : 0.f);
+            }
+        }
+        int inputDb = stripDb(panelStrip);
+        constexpr int inputs[] = {0, -3, -6, -9, -12, -18, -30, -60};
+        for (int i = 0; i < 8; ++i)
+            lamp(g, 406.5f, inputRow(i), 10, 4, i == 0 ? 0xff5538 : i < 3 ? yellow : 0x45ef85,
+                 inputDb >= inputs[i] ? ledBrightness : 0.f);
+        auto light = [&](int id, DWORD tint, bool on) {
+            keyLight(g, *grain, controls[id], tint, on ? ledBrightness : 0.f, motion[id].depth);
+        };
+        light(talkKey, 0xffab48, mixer.talkActive || mixer.talkActiveB);
+        light(soloKey, 0xffad43, mixer.channel(panelStrip).solo);
+        light(clearSoloKey, 0xff9358, solo);
+        bool monitorMaster = mixer.soloOptions[x32::masterControl];
+        light(muteKey, 0xff594a, monitorMaster && panelStrip == x32::stereoStrip ? mixer.monitorMute : !mixer.level(panelStrip).on);
+        bool access = usbRecording || GetTickCount64() < usbAccessUntil;
+        light(usbKey, access ? 0xff5642 : 0x50e887, access || usbPlaying || page == usbKey);
+        knob(g, *materials, controls[talkLevel], 150 + 240 * mixer.talkLevel.normalized(), 0, true);
+        knob(g, *materials, controls[monitorLevel], 150 + 240 * mixer.monitorLevel.normalized(), 0, true);
+        for (auto id : {channelLevel, mainLevel}) {
+            bool master = id == mainLevel || panelStrip == x32::stereoStrip;
+            float db = master && monitorMaster ? mixer.monitorGain.db() : (master ? mixer.master : mixer.level(panelStrip)).fader.db();
+            levelRing(g, *materials, controls[id], powered ? db : -100.f, ledBrightness);
+        }
+        for (auto id : {channelSelect, channelLevel, mainLevel, enc1, enc2, enc3, enc4, enc5, enc6})
+            knob(g, *materials, controls[id], motion[id].angle, motion[id].depth, false);
+        for (int i = 0; i < 10; ++i)
+            menuKey(g, *grain, controls[i], powered && (page == i || (i == utilityKey && utilityOpen()) || (i == muteGroupKey && muteGroupsOpen)),
+                    ledBrightness, motion[i].depth);
+        for (int i = pageLeft; i <= layerDown; ++i)
+            navigationKey(g, i, motion[i].depth);
+        const float restingDepth = powerSwitchOn ? 0.75f : 0.f;
+        powerKey(g, *grain, restingDepth + (1.f - restingDepth) * motion[powerSwitch].depth);
+        if (!presetUsb.empty()) drawUsbDrive(g);
+        const bool headphones = connections.channel[x32::phones] >= 0;
+        if (headphones && showAudioCables) analogCord(g, x32::phones, x32::PlugFinish::metal);
+        socketMarker(g, jack(x32::phones), headphones, signal[x32::phones]);
+
+    }
+    g.Restore(saved);
+}
