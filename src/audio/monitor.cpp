@@ -1,5 +1,35 @@
 #include "monitor.h"
 #include "platform/native.h"
+#include <cwchar>
+
+std::array<std::wstring, 2> Monitor::bufferReadout() {
+    std::array<std::wstring, 2> rows{L"Main: offline", L"X-USB: offline"};
+    wchar_t text[128]{};
+    if (physical.active() && streamRate) {
+        const auto frames = physical.bufferFrames();
+        const auto latency = physical.latencyMs();
+        if (latency > 0)
+            std::swprintf(text, 128, L"Main: %u smp  |  driver %.2f ms", frames, latency);
+        else
+            std::swprintf(text, 128, L"Main: %u smp  |  block %.2f ms", frames, 1000. * frames / streamRate);
+        rows[0] = text;
+    }
+    const auto usb = physical.active() ? physical.card.stream() : usbReading;
+    if (physical.card.active()) {
+        rows[1] = L"X-USB: idle";
+        if (usb.rate) {
+            if (usb.hostFrames)
+                std::swprintf(text, 128, L"X-USB: %u smp (%.2f ms)", usb.hostFrames, 1000. * usb.hostFrames / usb.rate);
+            else
+                std::swprintf(text, 128, L"X-USB: -- smp");
+            rows[1] = text;
+            std::swprintf(text, 128, L"  |  queue in/out %.2f / %.2f ms",
+                          1000. * usb.record / usb.rate, 1000. * usb.playback / usb.rate);
+            rows[1] += text;
+        }
+    }
+    return rows;
+}
 
 void Monitor::start(const x32::Mixer& mixer, const x32::Inputs& inputs, int selected, x32::RtaView view) {
     streamRate = mixer.rate();
@@ -20,6 +50,7 @@ void Monitor::stop() {
     remoteAnalyzer.stop();
     runningWithoutDevice = false;
     cardClock = false;
+    usbReading = {};
     simulatedLoad.reset();
     levels = {};
 }
@@ -31,8 +62,9 @@ void Monitor::fill(const x32::Mixer& mixer, const x32::Inputs& inputs, int selec
         return;
     }
     const auto now = std::chrono::steady_clock::now();
-    unsigned queued{};
-    bool daw = physical.card.stream(queued);
+    usbReading = physical.card.stream();
+    const auto queued = usbReading.playback;
+    bool daw = usbReading.rate != 0;
     if (cardClock != daw) {
         cardClock = daw;
         position = 0;

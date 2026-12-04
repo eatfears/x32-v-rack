@@ -218,7 +218,13 @@ bool editConnections(HWND, PhysicalAudio &audio, int port, decltype(Settings::fi
                 add(popup, nativeDeviceText(d.name), d.ID);
         [popup selectItemWithTag:input ? e.staged.inputDevice : e.staged.outputDevice];
     }
-    label(view, @"Changing a device clears its channel assignments.", NSMakeRect(0, 248, 600, 20));
+    label(view, @"Changing a device clears its channel assignments.", NSMakeRect(0, 248, 400, 20));
+    label(view, @"Frames", NSMakeRect(447, 248, 60, 20));
+    auto frames = popup(view, NSMakeRect(510, 244, 90, 28), nil, nullptr);
+    frames.toolTip = @"Requested frames per audio buffer. The device may use a different size.";
+    for (auto count : PortSetup::frameOptions)
+        add(frames, [NSString stringWithFormat:@"%u", count], count);
+    [frames selectItemWithTag:e.staged.frames];
     controller.group = popup(view, NSMakeRect(0, 208, 210, 28), controller, @selector(groupChanged:));
     for (auto g : groups)
         [controller.group addItemWithTitle:[NSString stringWithUTF8String:g.name]];
@@ -247,6 +253,7 @@ bool editConnections(HWND, PhysicalAudio &audio, int port, decltype(Settings::fi
     [alert addButtonWithTitle:@"Cancel"];
     if ([alert runModal] != NSAlertFirstButtonReturn)
         return false;
+    e.staged.frames = unsigned(frames.selectedItem.tag);
     for (auto &[slot, clips] : e.clips)
         assignInput(inputs, slot, std::move(clips));
     files = std::move(e.files);

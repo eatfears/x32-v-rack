@@ -13,11 +13,14 @@ class UsbCard final : public x32::CardPort {
     std::atomic<bool> connected{false};
     unsigned receivedGeneration{};
 public:
+    struct StreamReading {
+        unsigned rate{}, hostFrames{}, playback{}, record{};
+    };
     ~UsbCard() { disconnect(); }
     void configure(bool online, const x32::Mixer&);
     void disconnect();
     bool active() const { return connected.load(); }
-    bool stream(unsigned& waiting);
+    StreamReading stream();
     bool receive(x32::CardPlanes&, unsigned frames) override;
     void send(const x32::CardPlanes&, unsigned frames) override;
 };

@@ -285,6 +285,7 @@ struct App {
         auto db = [](float v) { return int(std::floor(lcd::meterDb(v))); };
         rack.mainDb = {db(level.left), db(level.right)};
         rack.audioLoad = monitor.loadReading();
+        rack.audioBuffers = monitor.bufferReadout();
         const float release = rack.socketRelease();
         for (int p = 0; p < x32::socketCount; ++p)
             rack.signal[p].update(monitor.socketPeak(p), release);

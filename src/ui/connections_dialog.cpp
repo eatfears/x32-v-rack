@@ -182,6 +182,7 @@ INT_PTR CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 {ID_API, L"Switch audio API and reset assignments"},
                 {ID_RECORD_DEVICE, L"Select input device or ASIO driver"},
                 {ID_RENDER_DEVICE, L"Select output device"},
+                {ID_BUFFER_FRAMES, L"Requested frames per audio buffer. The device may use a different size."},
                 {ID_INPUT_FILE, L"Replace device input with WAV"},
                 {ID_CLEAR_FILE, L"Remove WAV assignment"},
                 {ID_PORT_GROUP, L"Select port group"},
@@ -193,6 +194,8 @@ INT_PTR CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             });
             add(w, ID_API, L"Windows (WASAPI)", 0, !e->staged.asio);
             add(w, ID_API, L"ASIO", 1, e->staged.asio);
+            for (auto frames : PortSetup::frameOptions)
+                add(w, ID_BUFFER_FRAMES, std::to_wstring(frames), frames, frames == e->staged.frames);
             showDevices(w, *e);
             for (int i = 0; i < int(std::size(groups)); ++i)
                 add(w, ID_PORT_GROUP, groups[i].name, i, false);
@@ -203,6 +206,7 @@ INT_PTR CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         if (msg != WM_COMMAND || !e) return FALSE;
         int id = LOWORD(wp);
         if (id == IDOK || id == IDCANCEL) {
+            if (id == IDOK) e->staged.frames = value(w, ID_BUFFER_FRAMES);
             EndDialog(w, id);
             return TRUE;
         }

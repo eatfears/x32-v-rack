@@ -352,7 +352,7 @@ template<class Archive> void panFollowFields(Archive& io, x32::Mixer& mixer) {
         }
     }
 }
-constexpr int settingsVersion = 25;
+constexpr int settingsVersion = 26;
 template<class Archive> void effectFields(Archive& io,x32::Mixer& mixer) {
     for (auto& fx:mixer.effects) {
         io.integer(fx.type,0,int(std::size(x32::effectTypes))-1);
@@ -524,6 +524,7 @@ std::string encodeSettings(const Settings& state) {
             writer.integer(int(state.audio.cables.rearFinish[p]), 0, int(x32::PlugFinish::metal));
     panFollowFields(writer,copy.mixer);
     writer.integer(state.ethernetCable,0,1);
+    writer.integer(state.audio.frames, PortSetup::frameOptions.front(), PortSetup::frameOptions.back());
     return writer.stream.str();
 }
 Settings decodeSettings(const std::string& bytes) {
@@ -606,6 +607,14 @@ Settings decodeSettings(const std::string& bytes) {
         int cable;
         reader.integer(cable,0,1);
         state.ethernetCable = cable != 0;
+    }
+    if (version >= 26) {
+        int frames;
+        const auto& options = PortSetup::frameOptions;
+        reader.integer(frames, options.front(), options.back());
+        if (std::find(options.begin(), options.end(), frames) == options.end())
+            throw std::runtime_error("Invalid audio buffer size.");
+        state.audio.frames = frames;
     }
     if (state.view.page == rackart::muteGroupKey) {
         state.view.page = rackart::homeKey;

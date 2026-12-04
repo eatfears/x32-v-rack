@@ -175,6 +175,7 @@ public:
         if (!lock.held || !online()) return ASE_NotPresent;
         bus.data->playback.clear(); bus.data->record.clear();
         position = timestamp = 0;
+        bus.data->hostFrames = static_cast<std::uint16_t>(frames);
         running = bus.data->streaming = true;
         try { worker = std::thread(&Driver::process, this); }
         catch (...) { running = bus.data->streaming = false; return ASE_NoMemory; }
@@ -185,7 +186,10 @@ public:
         if (worker.joinable()) worker.join();
         if (lease) {
             xusb::Lock lock(bus.mutex);
-            if (lock.held && online()) bus.data->streaming = false;
+            if (lock.held && online()) {
+                bus.data->streaming = false;
+                bus.data->hostFrames = 0;
+            }
         }
         return ASE_OK;
     }

@@ -237,6 +237,7 @@ OSStatus start(AudioServerPlugInDriverRef, AudioObjectID id, UInt32) {
             if (lock.held) {
                 bus.data->playback.clear();
                 bus.data->record.clear();
+                bus.data->hostFrames = 0;
                 bus.data->streaming = consoleOnline();
             }
         }
@@ -287,6 +288,7 @@ OSStatus io(AudioServerPlugInDriverRef, AudioObjectID id, AudioObjectID stream, 
     if (!state.streaming)
         return noErr;
     // Copy interleaved HAL buffers directly into the planar shared rings.
+    state.hostFrames = static_cast<std::uint16_t>(frames);
     auto &ring = read ? state.record : state.playback;
     if (ring.first >= xusb::capacity || ring.count > xusb::capacity) {
         ring.clear();

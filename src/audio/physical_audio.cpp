@@ -90,7 +90,7 @@ void PhysicalAudio::start(const x32::Mixer& mixer, const x32::Inputs& inputs, in
     position = 0;
     failed = false;
     outputChannels = out.nChannels;
-    unsigned frames = 256;
+    unsigned frames = setup.frames;
     RtAudio::StreamOptions opts{};
     opts.flags = RTAUDIO_NONINTERLEAVED;
     stream = &api;
@@ -102,10 +102,19 @@ void PhysicalAudio::start(const x32::Mixer& mixer, const x32::Inputs& inputs, in
         stop();
         throw std::runtime_error("Could not start audio at " + std::to_string(mixer.rate()) + " Hz. " + error);
     }
+    streamFrames = frames;
+    const long latency = api.getStreamLatency();
+    streamLatencyMs = 1000. * latency / mixer.rate();
+#ifdef _WIN32
+    // This RtAudio WASAPI backend stores latency in 100 ns units instead of frames.
+    if (!setup.asio) streamLatencyMs = latency / 10000.;
+#endif
 }
 void PhysicalAudio::stop() {
     if (stream && stream->isStreamOpen()) stream->closeStream();
     stream = nullptr;
+    streamFrames = 0;
+    streamLatencyMs = 0;
     loadMeter.reset();
     transition.reset();
     meterLevels = {};

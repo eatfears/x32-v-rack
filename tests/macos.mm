@@ -280,9 +280,9 @@ void testXusb(const std::filesystem::path &driverPath) {
     check((*testDriver)->GetZeroTimeStamp(testDriver, 2, 1, &sample, &time, &seed) == noErr && time > 0 &&
               seed > 0,
           "HAL clock");
+    check(card->stream().hostFrames == frames, "HAL buffer diagnostics");
     check((*testDriver)->StopIO(testDriver, 2, 1) == noErr, "HAL stop");
-    unsigned waiting;
-    check(!card->stream(waiting), "HAL stop clears streaming");
+    check(!card->stream().rate, "HAL stop clears streaming");
     card->disconnect();
     std::fill(capture.begin(), capture.end(), 1);
     (*testDriver)

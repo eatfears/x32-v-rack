@@ -55,6 +55,7 @@ public:
     x32::MeterLevels meters{};
     x32::Spectrum spectrum;
     x32::AudioLoadReading audioLoad{};
+    std::array<std::wstring, 2> audioBuffers{};
     static RECT audioLoadBounds(HWND window);
     bool onMeters() const { return page == rackart::metersKey; }
     const x32::Show& scenes() const { return show; }

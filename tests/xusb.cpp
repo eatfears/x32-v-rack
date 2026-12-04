@@ -1,5 +1,6 @@
 #include "audio/xusb_card.h"
 #include "audio/xusb_registration.h"
+#include "audio/xusb_install_files.h"
 #include <objbase.h>
 #include <iasiodrv.h>
 #include <atomic>
@@ -82,6 +83,28 @@ void checkHost(const std::filesystem::path& exe, int mode) {
 }
 
 void exercise(const std::filesystem::path& exe) {
+    namespace fs = std::filesystem;
+    const auto source = exe.parent_path() / xusb::driverFile;
+    const auto folder = fs::temp_directory_path() / (L"X32-driver-update-" + std::to_wstring(GetCurrentProcessId())
+                                                    + L"-" + std::to_wstring(GetTickCount64()));
+    require(fs::create_directory(folder), "isolated installation");
+    const auto original = xusb::stageDriver(source, folder, {});
+    auto loaded = LoadLibraryW(original.c_str());
+    require(loaded != nullptr, "host loads original driver");
+    const auto updated = xusb::stageDriver(source, folder, original);
+    require(updated != original && xusb::installedDriverFile(updated, folder), "new registration path");
+    require(!xusb::installedDriverFile(source, folder), "reject foreign registration");
+    xusb::removeOldDrivers(folder, updated, false);
+    require(fs::exists(original) && fs::exists(updated), "update while old image is loaded");
+    auto newHost = LoadLibraryW(updated.c_str());
+    require(newHost && newHost != loaded, "new host can load updated image");
+    FreeLibrary(loaded);
+    xusb::removeOldDrivers(folder, updated, true);
+    require(!fs::exists(original), "retired driver cleanup");
+    FreeLibrary(newHost);
+    fs::remove(updated);
+    fs::remove(folder);
+
     UsbCard card;
     x32::Mixer mix;
     x32::Inputs sources;
@@ -107,8 +130,9 @@ void exercise(const std::filesystem::path& exe) {
         size_t position = 0;
         auto until = GetTickCount64() + 8000;
         while (WaitForSingleObject(proc.hProcess,1) == WAIT_TIMEOUT && GetTickCount64() < until) {
-            unsigned waiting{};
-            if (card.stream(waiting) && waiting) {
+            const auto stream = card.stream();
+            if (const unsigned waiting = stream.playback) {
+                require(stream.rate == mix.rate() && stream.hostFrames == frames, "USB buffer diagnostics");
                 auto level = x32::renderPorts(physical,mix,sources,0,position,nullptr,nullptr,0,waiting,nullptr,
                     &history,nullptr,nullptr,{},nullptr,{},nullptr,nullptr,&card);
                 require(level.meters.inputs[0] == (mix.playback ? marker(0) : 0.f), "Record / Play input patch");

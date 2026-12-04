@@ -378,6 +378,7 @@ void save(App& app, bool flush) {
 }
 void refreshAudioLoad(App& app) {
     app.rack.audioLoad = app.monitor.loadReading();
+    app.rack.audioBuffers = app.monitor.bufferReadout();
     InvalidateRect(app.front, nullptr, FALSE);
 }
 
@@ -457,7 +458,10 @@ void tick(App& app) {
             usbError(app.front, e);
         }
     }
-    if (app.monitor.active() && now >= app.nextLoadRefresh) {
+    if (now >= app.nextLoadRefresh) {
+        auto buffers = app.monitor.bufferReadout();
+        changed |= buffers != app.rack.audioBuffers;
+        app.rack.audioBuffers = std::move(buffers);
         auto load = app.monitor.loadReading();
         changed |= load.current != app.rack.audioLoad.current || load.peak != app.rack.audioLoad.peak;
         app.rack.audioLoad = load;

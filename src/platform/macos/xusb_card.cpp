@@ -50,19 +50,19 @@ void UsbCard::configure(bool online, const x32::Mixer &mix) {
     s.rate = mix.rate();
     ++s.generation;
     s.streaming = false;
+    s.hostFrames = 0;
     s.playback.clear();
     s.record.clear();
     connected = true;
 }
-bool UsbCard::stream(unsigned &waiting) {
-    waiting = 0;
+UsbCard::StreamReading UsbCard::stream() {
     if (!connected)
-        return false;
+        return {};
     xusb::Lock lock(bus.mutex);
-    if (!lock.held)
-        return false;
-    waiting = bus.data->playback.count;
-    return bus.data->streaming;
+    if (!lock.held || !bus.data->streaming)
+        return {};
+    const auto& s = *bus.data;
+    return {s.rate, s.hostFrames, s.playback.count, s.record.count};
 }
 bool UsbCard::receive(x32::CardPlanes &planes, unsigned frames) {
     if (!connected)

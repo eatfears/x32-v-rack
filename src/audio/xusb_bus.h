@@ -6,6 +6,7 @@
 #endif
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace xusb {
@@ -56,8 +57,11 @@ struct Shared {
     DWORD consolePid;
     unsigned generation, inputs, outputs, rate;
     bool streaming;
+    // Uses previously unused padding in the v1 mapping.
+    std::uint16_t hostFrames;
     Ring playback, record;
 };
+static_assert(offsetof(Shared, playback) == 24);
 
 #ifdef _WIN32
 struct Lock {

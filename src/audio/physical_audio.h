@@ -35,6 +35,8 @@ class PhysicalAudio {
     void unplug(int port);
     x32::Stereo peak() const { return {left.load(), right.load()}; }
     x32::AudioLoadReading loadReading() const { return loadMeter.read(); }
+    unsigned bufferFrames() const { return streamFrames; }
+    double latencyMs() const { return streamLatencyMs; }
     float socketPeak(int port) {
         float peak = peaks[port].exchange(-1.f, std::memory_order_relaxed);
         if (peak >= 0.f) lastSocketPeaks[port] = peak;
@@ -47,6 +49,8 @@ class PhysicalAudio {
     std::array<std::vector<AudioDevice>, 2> deviceLists;
     std::array<bool, 2> devicesStale{true, true};
     RtAudio* stream{};
+    unsigned streamFrames{};
+    double streamLatencyMs{};
     std::atomic<bool> failed{false};
     x32::UsbPlaybackFeed* player{};
     x32::UsbRecordFeed* recorder{};

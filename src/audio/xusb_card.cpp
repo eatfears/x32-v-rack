@@ -33,22 +33,22 @@ void UsbCard::configure(bool online, const x32::Mixer& mix) {
     state.inputs = count[0]; state.outputs = count[1]; state.rate = mix.rate();
     ++state.generation;
     state.streaming = false;
+    state.hostFrames = 0;
     state.playback.clear();
     state.record.clear();
     connected = true;
 }
 
-bool UsbCard::stream(unsigned& waiting) {
-    waiting = 0;
-    if (!connected) return false;
+UsbCard::StreamReading UsbCard::stream() {
+    if (!connected) return {};
     xusb::Lock lock(bus.mutex);
-    if (!bus.data->streaming) return false;
+    if (!lock.held || !bus.data->streaming) return {};
     // The marker belongs to the DAW process and disappears even if it crashes.
     HANDLE client = OpenEventW(SYNCHRONIZE, FALSE, xusb::clientName);
-    if (!client) { bus.data->streaming = false; return false; }
+    if (!client) { bus.data->streaming = false; bus.data->hostFrames = 0; return {}; }
     CloseHandle(client);
-    waiting = bus.data->playback.count;
-    return true;
+    const auto& s = *bus.data;
+    return {s.rate, s.hostFrames, s.playback.count, s.record.count};
 }
 
 bool UsbCard::receive(x32::CardPlanes& planes, unsigned frames) {

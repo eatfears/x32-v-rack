@@ -707,6 +707,14 @@ void Rack::paint(HWND window, const x32::Mixer& mixer, const x32::Connections& c
         if (ready()) {
             const auto bar = audioLoadBounds(window);
             const int w = bar.right - bar.left, h = bar.bottom - bar.top;
+            const int dpi = GetDpiForWindow(window);
+            const int line = MulDiv(14, dpi, 96), font = MulDiv(10, dpi, 96);
+            const auto chars = std::max(audioBuffers[0].size(), audioBuffers[1].size());
+            const int width = std::min<int>(bar.right, MulDiv(8 + 5 * int(chars), dpi, 96));
+            const int x = bar.right - width, y = bar.top - 2 * line - 2;
+            fill(g, x, y, width, 2 * line, 0x19191a);
+            for (int i = 0; i < 2; ++i)
+                label(g, audioBuffers[i], x + 2, y + i * line, width - 2, line, font, 0xc3cecb);
             auto color = [](int percent) -> DWORD {
                 if (percent >= 100) return 0xee6556;
                 return percent >= 80 ? 0xf1ba58 : 0x78b997;

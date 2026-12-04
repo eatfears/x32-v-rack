@@ -6,6 +6,7 @@ class Monitor {
 public:
     PhysicalAudio physical;
     unsigned activeRate() const { return streamRate; }
+    std::array<std::wstring, 2> bufferReadout();
     x32::AudioLoadReading loadReading() const {
         return physical.active() ? physical.loadReading() : simulatedLoad.read();
     }
@@ -31,6 +32,7 @@ private:
     x32::AudioLoadMeter simulatedLoad;
     bool runningWithoutDevice = false;
     bool cardClock = false;
+    UsbCard::StreamReading usbReading{};
     std::chrono::steady_clock::time_point startTime{};
     std::size_t position = 0;
     x32::PortLevels levels{};

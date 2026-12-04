@@ -141,7 +141,10 @@ void configInitialization() {
     saved.showAudioCables = false;
     auto detached = decodeSettings(encodeSettings(saved));
     require(detached.ethernetCable, "restore rear Ethernet cable");
-    auto legacy = bytes.substr(0, bytes.find_last_not_of(' '));
+    auto legacy = bytes.substr(0, bytes.rfind(' ', bytes.find_last_not_of(' ')) + 1);
+    legacy.replace(0, legacy.find('\n'), "X32Rack 25");
+    require(decodeSettings(legacy).audio.frames == 128, "older settings use the default physical buffer size");
+    legacy.resize(legacy.find_last_not_of(' '));
     legacy.replace(0, legacy.find('\n'), "X32Rack 24");
     require(!decodeSettings(legacy).ethernetCable, "older settings start with Ethernet unplugged");
     require(!detached.showAudioCables && detached.usbRoot.empty(), "restore hidden cords and empty USB port");
@@ -1673,6 +1676,7 @@ void settings() {
     state.panelStrip = dcaStrip + 1;
     state.mode = rackart::PanelMode::rear;
     state.audio.asio = true;
+    state.audio.frames = 512;
     state.audio.inputName = "ASIO Test";
     state.audio.outputName = state.audio.inputName;
     state.files[0] = std::filesystem::u8path(u8"Папка с пробелами/Трек.wav");
@@ -1806,6 +1810,7 @@ void settings() {
     auto migrated = decodeSettings(v2);
     require(migrated.mixer.phantom[13] && !migrated.mixer.linked(x32::fxStrip), "preserve v2 mono strips");
     auto restored = decodeSettings(bytes);
+    require(restored.audio.frames == 512, "restore physical buffer size");
     require(restored.mixer.dimDb == -31 && restored.mixer.oscillator.destination == 21 &&
             restored.mixer.oscillator.frequency[1] == 114 && !restored.mixer.oscillator.enabled &&
             restored.mixer.talkDim[1] && restored.mixer.monitorMono, "monitor settings recalled with generator stopped");
