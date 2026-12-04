@@ -1,5 +1,7 @@
 #include "osc.h"
+#ifdef _WIN32
 #include <ws2tcpip.h>
+#endif
 #include "ui/rack.h"
 #include <sstream>
 #include <type_traits>
@@ -1087,7 +1089,7 @@ bool Osc::hasRemoteClient(ULONGLONG now) const {
 
 unsigned short Osc::port() const {
     sockaddr_in local{};
-    int size=sizeof(local);
+    SocketLength size=sizeof(local);
     return getsockname(socketHandle,reinterpret_cast<sockaddr*>(&local),&size)==0 ? ntohs(local.sin_port) : 0;
 }
 
@@ -1345,7 +1347,7 @@ bool Osc::poll(x32::Mixer& mixer, x32::ConsoleSetup& setup) {
     for (int i = 0; i < 32; ++i) {
         std::array<char, 4096> bytes;
         sockaddr_in peer{};
-        int size = sizeof(peer);
+        SocketLength size = sizeof(peer);
         int n = recvfrom(socketHandle, bytes.data(), int(bytes.size()), 0,
                          reinterpret_cast<sockaddr*>(&peer), &size);
         if (n == SOCKET_ERROR) break;

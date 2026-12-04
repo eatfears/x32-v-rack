@@ -1,5 +1,5 @@
 #pragma once
-#include <windows.h>
+#include "platform/native.h"
 #include <commctrl.h>
 #include <initializer_list>
 #include <string>

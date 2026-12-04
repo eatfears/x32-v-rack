@@ -4,9 +4,7 @@
 #include "audio/audio_load.h"
 #include "console/scenes.h"
 #include "console/library.h"
-#include <windows.h>
-#include <objidl.h>
-#include <gdiplus.h>
+#include "platform/graphics.h"
 #include <memory>
 #include <optional>
 #include <string>

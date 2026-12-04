@@ -8,7 +8,12 @@ std::vector<AudioDevice>& PhysicalAudio::devices(bool asio) {
     auto& d = drivers[asio];
     // Called on the UI thread, before opening a stream or after it has closed.
     d.reset();
-    d = std::make_unique<RtAudio>(asio ? RtAudio::WINDOWS_ASIO : RtAudio::WINDOWS_WASAPI,
+#ifdef __APPLE__
+    constexpr auto api = RtAudio::MACOSX_CORE;
+#else
+    auto api = asio ? RtAudio::WINDOWS_ASIO : RtAudio::WINDOWS_WASAPI;
+#endif
+    d = std::make_unique<RtAudio>(api,
                                   [this](RtAudioErrorType type, const std::string&) {
                                       if (type == RTAUDIO_DEVICE_DISCONNECT || type == RTAUDIO_SYSTEM_ERROR)
                                           failed.store(true);
@@ -16,7 +21,11 @@ std::vector<AudioDevice>& PhysicalAudio::devices(bool asio) {
     std::vector<AudioDevice> available;
     for (auto id : d->getDeviceIds()) {
         auto info = d->getDeviceInfo(id);
+#ifdef __APPLE__
+        if (info.name != "X32 Rack Emulator: X-USB (Virtual)" && info.name != "X-USB (Virtual)")
+#else
         if (!asio || info.name != "X-USB ASIO Driver (Virtual)")
+#endif
             available.push_back({std::move(info)});
     }
     list = std::move(available);

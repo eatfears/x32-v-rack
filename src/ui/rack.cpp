@@ -2,7 +2,9 @@
 #include "effects/effects.h"
 #include "rack_art.h"
 #include "resources/panel.h"
+#ifdef _WIN32
 #include <shlwapi.h>
+#endif
 #include "drawing.h"
 #include "lcd/mix_labels.h"
 
@@ -38,8 +40,8 @@ int channelTypeIndex(int strip) {
         if (strip >= channelTypes[i].firstStrip) return i;
     return 0;
 }
-const Rect displayArea(575, 84, 358, 212);
-const Rect centerBlock(463, 33, 671, 373);
+const Gdiplus::Rect displayArea(575, 84, 358, 212);
+const Gdiplus::Rect centerBlock(463, 33, 671, 373);
 
 // The manual specifies a 1-100 scale. Keep a faint glow at the lower limit.
 float displayIntensity(int setting) {
@@ -66,6 +68,10 @@ void led(Graphics &g, float x, float y, float w, float h, DWORD color) {
 
 std::unique_ptr<Bitmap> loadImage(int id) {
     std::unique_ptr<Bitmap> result;
+#ifdef __APPLE__
+    result = std::make_unique<Bitmap>(nativeResource(id));
+    return result->GetLastStatus() == Ok ? std::move(result) : nullptr;
+#else
     HMODULE module = GetModuleHandleW(nullptr);
     HRSRC res = FindResourceW(module, MAKEINTRESOURCEW(id), RT_RCDATA);
     if (!res) return {};
@@ -80,6 +86,7 @@ std::unique_ptr<Bitmap> loadImage(int id) {
     stream->Release();
     if (result && result->GetLastStatus() != Ok) result.reset();
     return result;
+#endif
 }
 } // namespace
 
@@ -723,7 +730,7 @@ void Rack::paintPanel(Graphics& g, RectF b, bool rear, const x32::Mixer& mixer,
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
     // Cache engravings and hardware at the current window's physical pixel size.
-    const Rect region = centerZoom ? centerBlock : Rect(0, 0, width, height);
+    const Gdiplus::Rect region = centerZoom ? centerBlock : Gdiplus::Rect(0, 0, width, height);
     const float sx = b.Width / width, sy = b.Height / height;
     const int pw = std::max(1, int(std::round(region.Width * sx)));
     const int ph = std::max(1, int(std::round(region.Height * sy)));
@@ -798,8 +805,8 @@ void Rack::paintPanel(Graphics& g, RectF b, bool rear, const x32::Mixer& mixer,
             if (powerPhase == PowerPhase::booting || (fading && fadingBootScreen)) {
                 display.Clear(Color(0, 0, 0));
                 // X32 logo from the panel illustration in the Behringer manual.
-                display.DrawImage(x32RackLogo.get(), Rect(200, 169, 200, 142), 0, 0, 296, 209, UnitPixel);
-                display.DrawImage(x32RackLogo.get(), Rect(425, 201, 174, 49), 333, 46, 258, 73, UnitPixel);
+                display.DrawImage(x32RackLogo.get(), Gdiplus::Rect(200, 169, 200, 142), 0, 0, 296, 209, UnitPixel);
+                display.DrawImage(x32RackLogo.get(), Gdiplus::Rect(425, 201, 174, 49), 333, 46, 258, 73, UnitPixel);
             } else {
                 screen(display, mixer, connections);
             }

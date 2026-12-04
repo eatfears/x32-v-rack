@@ -1,4 +1,5 @@
 #include "scenes.h"
+#include "platform/native.h"
 #include "strip_icons.h"
 #include "effects/effects.h"
 #include "library.h"

@@ -1,5 +1,9 @@
 #pragma once
-#include <windows.h>
+#include "platform/native.h"
+#ifndef _WIN32
+#include <sys/mman.h>
+#include <mutex>
+#endif
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -55,6 +59,7 @@ struct Shared {
     Ring playback, record;
 };
 
+#ifdef _WIN32
 struct Lock {
     HANDLE mutex;
     bool held;
@@ -88,4 +93,46 @@ struct Mapping {
     Mapping(const Mapping&) = delete;
     ~Mapping() { close(); }
 };
+#else
+// A system-wide virtual device is shared by the console and coreaudiod.
+inline constexpr char sharedName[] = "/private/tmp/X32Rack.XUSB.Audio.v1";
+struct Guard { int fd=-1; std::mutex local; };
+struct Lock {
+    Guard& guard;
+    std::unique_lock<std::mutex> local;
+    bool held=false;
+    explicit Lock(Guard& g, bool tryOnly=false):guard(g),local(g.local,std::defer_lock) {
+        if(tryOnly) { if(!local.try_lock())return; }
+        else local.lock();
+        if(g.fd>=0)held=flock(g.fd,LOCK_EX|(tryOnly?LOCK_NB:0))==0;
+    }
+    ~Lock(){if(held)flock(guard.fd,LOCK_UN);}
+    Lock(const Lock&)=delete;
+};
+struct Mapping {
+    Guard mutex;
+    Shared* data=nullptr;
+    bool open(bool server) {
+        if(data)return true;
+        auto path=std::getenv("X32_XUSB_BUS_PATH");
+        mutex.fd=::open(path?path:sharedName,O_RDWR|O_NOFOLLOW|(server?O_CREAT:0),0666);
+        if(mutex.fd<0)return false;
+        bool ok=false;
+        {
+            Lock guard(mutex);
+            struct stat st{};
+            if(guard.held && !fstat(mutex.fd,&st) && S_ISREG(st.st_mode) && st.st_nlink==1 &&
+               (st.st_size==sizeof(Shared) || (server && st.st_size==0 && !ftruncate(mutex.fd,sizeof(Shared))))) {
+                if(server)fchmod(mutex.fd,0666);
+                auto p=mmap(nullptr,sizeof(Shared),PROT_READ|PROT_WRITE,MAP_SHARED,mutex.fd,0);
+                if(p!=MAP_FAILED){data=static_cast<Shared*>(p);ok=true;}
+            }
+        }
+        if(!ok){::close(mutex.fd);mutex.fd=-1;}
+        return ok;
+    }
+    void close(){if(data)munmap(data,sizeof(Shared));if(mutex.fd>=0)::close(mutex.fd);data=nullptr;mutex.fd=-1;}
+    Mapping()=default;Mapping(const Mapping&)=delete;~Mapping(){close();}
+};
+#endif
 }

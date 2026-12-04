@@ -1,7 +1,5 @@
 #pragma once
-#include <windows.h>
-#include <objidl.h>
-#include <gdiplus.h>
+#include "platform/graphics.h"
 #include <string>
 
 namespace rackart {

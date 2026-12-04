@@ -1,6 +1,6 @@
 #pragma once
 #include "app/settings.h"
-#include <windows.h>
+#include "platform/native.h"
 
 class PhysicalAudio;
 int inputPortForSource(int source);

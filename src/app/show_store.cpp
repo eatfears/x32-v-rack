@@ -3,7 +3,7 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
-#include <windows.h>
+#include "platform/native.h"
 
 namespace x32 {
 namespace fs = std::filesystem;

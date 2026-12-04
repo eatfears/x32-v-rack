@@ -12,7 +12,7 @@ constexpr const wchar_t* codes[] = {L"Rout",L"Out",L"HA",L"Conf",L"Chan",L"Bus",
 constexpr const wchar_t* events[] = {L"Off",L"Program Change",L"Control Change",L"Note"};
 constexpr int paramsCount[] = {8,16,8,4};
 constexpr const char letters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-./_";
-wstring wide(const std::string& value) { return {value.begin(),value.end()}; }
+wstring wideText(const std::string& value) { return {value.begin(),value.end()}; }
 wstring paramName(int col,int row) {
     constexpr const wchar_t* input[] = {L"HA",L"Configuration",L"Equalizer",L"Gate / Comp",L"Insert",L"Groups",L"Fader / Pan",L"Mute / Mix Ons"};
     constexpr const wchar_t* bus[] = {L"Mix Sends",L"Configuration",L"Equalizer",L"Compressor",L"Insert",L"Groups",L"Fader / Pan",L"Mute / Matrix Ons"};
@@ -26,7 +26,7 @@ wstring chanName(int col,int row) {
 }
 
 std::wstring Rack::sceneLabel(int row) const {
-    return channelNumber(row) + L": " + wide(show.slots[row].name);
+    return channelNumber(row) + L": " + wideText(show.slots[row].name);
 }
 void Rack::restoreShow(Show loaded,bool restoreCurrent) {
     show = std::move(loaded);
@@ -319,7 +319,7 @@ void Rack::drawScenes(lcd::Canvas& c) const {
         c.text(L"Show:",22,91,70,25,16,ink,true);
         c.box(97,97,153,19,border);
         c.box(98,98,151,17,paper);
-        c.text(wide(show.name),98,96,151,21,15);
+        c.text(wideText(show.name),98,96,151,21,15);
         constexpr int x0 = 14, top = 125, rowHeight = 18, right = 659;
         int start = std::clamp(focus-6,0,87);
         for (int r=0;r<13;++r) {
@@ -328,7 +328,7 @@ void Rack::drawScenes(lcd::Canvas& c) const {
             c.box(x0,y,right-x0,rowHeight,row==focus ? 0xf0ac54 : paper);
             c.line(x0,y,right,y,border);
             c.text(channelNumber(row),x0+2,y,38,rowHeight,14,ink,row==show.current);
-            c.text(wide(s.name),56,y,192,rowHeight,14,ink,row==show.current,true);
+            c.text(wideText(s.name),56,y,192,rowHeight,14,ink,row==show.current,true);
             if (s.skip) c.text(L"Skip",249,y,43,rowHeight,13);
             if (row==show.current) c.text(L"►",295,y,25,rowHeight,14);
             for (int i=0;i<9;++i) {
@@ -417,7 +417,7 @@ void Rack::drawScenes(lcd::Canvas& c) const {
         c.text(title,142,163,516,34,21,paper,true);
         knobs = {};
         if (naming) {
-            auto draft = wide(sceneName);
+            auto draft = wideText(sceneName);
             draft.insert(sceneCaret,L"│");
             c.box(162,207,476,34,paper);
             c.text(draft,165,207,470,34,19);

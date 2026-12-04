@@ -1,6 +1,6 @@
 #include "library.h"
 #include "resources/panel.h"
-#include <windows.h>
+#include "platform/native.h"
 #include <sstream>
 
 namespace x32 {

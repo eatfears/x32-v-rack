@@ -65,7 +65,7 @@ void screw(Graphics &g, int x, int y, float r = 4) {
 // One atlas frame spans 96 panel units.
 constexpr int tileSize = 384;
 void materialTile(Graphics &g, Bitmap &atlas, int tile, const Control &c, ImageAttributes *attributes = nullptr) {
-    g.DrawImage(&atlas, Rect(c.x - 48, c.y - 48, 96, 96), tile % 4 * tileSize, tile / 4 * tileSize, tileSize,
+    g.DrawImage(&atlas, Gdiplus::Rect(c.x - 48, c.y - 48, 96, 96), tile % 4 * tileSize, tile / 4 * tileSize, tileSize,
                 tileSize, UnitPixel, attributes);
 }
 void chrome(Graphics &g, float x, float y, float w, float h, float r) {
@@ -121,7 +121,7 @@ void quarterJack(Graphics &g, int x, int y, int r) {
     PointF nut[6];
     for (int i = 0; i < 6; i++)
         nut[i] = {x + r * std::cos(i * 60 * rad), y + r * std::sin(i * 60 * rad)};
-    LinearGradientBrush metal(Rect(x - r, y - r, 2 * r, 2 * r), rgb(0xefeee1), rgb(0x858780), 65.f);
+    LinearGradientBrush metal(Gdiplus::Rect(x - r, y - r, 2 * r, 2 * r), rgb(0xefeee1), rgb(0x858780), 65.f);
     Color facets[] = {rgb(0x747573), rgb(0xf4f3e8), rgb(0xa6a7a4), rgb(0x595b5c), rgb(0xe0e0d5)};
     REAL at[] = {0, .25f, .42f, .66f, 1};
     metal.SetInterpolationColors(facets, at, 5);
@@ -143,7 +143,7 @@ GraphicsState depress(Graphics &g, const Control &c, float depth) {
 }
 } // namespace
 void navigationKey(Graphics &g, int id, float depth) {
-    const Point directions[] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+    const Gdiplus::Point directions[] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
     int i = id - pageLeft;
     const auto &c = controls[id];
     const auto &corners = navigation[i].corners;
@@ -178,7 +178,7 @@ void navigationKey(Graphics &g, int id, float depth) {
     g.DrawPath(&rim, &face);
 
     const auto d = directions[i];
-    Point arrow[] = {{c.x + 5*d.X, c.y + 5*d.Y},
+    Gdiplus::Point arrow[] = {{c.x + 5*d.X, c.y + 5*d.Y},
                      {c.x - 3*d.X - 4*d.Y, c.y - 3*d.Y + 4*d.X},
                      {c.x - 3*d.X + 4*d.Y, c.y - 3*d.Y - 4*d.X}};
     SolidBrush ink(rgb(cream));
@@ -230,7 +230,7 @@ void front(Graphics &g, TextureBrush &texture) {
     rim.AddArc(1049, 321, 84, 84, 0, 90);
     rim.AddArc(463, 321, 84, 84, 90, 90);
     rim.CloseFigure();
-    LinearGradientBrush edge(Rect(463, 33, 671, 373), rgb(0x696b69), rgb(0x121314), 85.f);
+    LinearGradientBrush edge(Gdiplus::Rect(463, 33, 671, 373), rgb(0x696b69), rgb(0x121314), 85.f);
     Color bevel[] = {rgb(0x82837c), rgb(0x363739), rgb(0x1d1e20), rgb(0x252628), rgb(0x111214)};
     REAL positions[] = {0, .015f, .04f, .93f, 1};
     edge.SetInterpolationColors(bevel, positions, 5);
@@ -243,7 +243,7 @@ void front(Graphics &g, TextureBrush &texture) {
     inset.AddArc(1055, 327, 68, 68, 0, 90);
     inset.AddArc(472, 327, 68, 68, 90, 90);
     inset.CloseFigure();
-    LinearGradientBrush face(Rect(472, 43, 651, 352), rgb(0x303332), rgb(0x252727), 85.f);
+    LinearGradientBrush face(Gdiplus::Rect(472, 43, 651, 352), rgb(0x303332), rgb(0x252727), 85.f);
     g.FillPath(&face, &inset);
     g.FillPath(&texture, &inset);
     navigationPocket(g);
@@ -362,7 +362,7 @@ void xlr(Graphics &g, Jack j, bool female, bool latch = false) {
          female ? 0x444447 : 0x141416, female ? 0x323234 : 0x252527);
     SolidBrush key(rgb(0x0e0e10));
     g.FillRectangle(&key, x - 4.f, y - r + 7, 8.f, 5.f);
-    for (const Point pin : {Point(-13, 0), Point(13, 0), Point(0, 13)}) {
+    for (const Gdiplus::Point pin : {Gdiplus::Point(-13, 0), Gdiplus::Point(13, 0), Gdiplus::Point(0, 13)}) {
         float px = float(x + pin.X), py = float(y + pin.Y);
         if (female) {
             contactHole(g, px, py - 1, 4.4f);
@@ -379,7 +379,7 @@ void xlr(Graphics &g, Jack j, bool female, bool latch = false) {
 }
 void usbSocket(Graphics &g, Jack j) {
     plate(g, j.x - 20, j.y - 18, 40, 36, 1.8f, 0xd9d8d0, 0x92938f, dark);
-    Point opening[] = {{j.x - 15, j.y - 8}, {j.x - 9, j.y - 14}, {j.x + 9, j.y - 14},
+    Gdiplus::Point opening[] = {{j.x - 15, j.y - 8}, {j.x - 9, j.y - 14}, {j.x + 9, j.y - 14},
                        {j.x + 15, j.y - 8}, {j.x + 15, j.y + 13}, {j.x - 15, j.y + 13}};
     SolidBrush hollow(rgb(0x101113));
     g.FillPolygon(&hollow, opening, 6);
@@ -393,7 +393,7 @@ void network(Graphics &g, int x, int y, bool locking) {
     }
     if (!locking)
         plate(g, x - 27, y - 21, 54, 42, 2, 0xcacdc4, 0x777d74, dark);
-    Point opening[] = {{x - 20, y - 16}, {x + 20, y - 16}, {x + 20, y + 8}, {x + 12, y + 8},
+    Gdiplus::Point opening[] = {{x - 20, y - 16}, {x + 20, y - 16}, {x + 20, y + 8}, {x + 12, y + 8},
                        {x + 12, y + 12}, {x + 7, y + 12}, {x + 7, y + 17}, {x - 7, y + 17},
                        {x - 7, y + 12}, {x - 12, y + 12}, {x - 12, y + 8}, {x - 20, y + 8}};
     SolidBrush hollow(rgb(0x0b0c0e));
@@ -461,7 +461,7 @@ void rear(Graphics &g, TextureBrush &texture) {
     print(g, L"AC INPUT", 162, 295, 12);
     print(g, L"100–240 V ~ 50/60 Hz", 162, 306, 7, silver);
     plate(g, 114, 311, 97, 109, 6, 0x414542, 0x262928, 0x101212);
-    Point cut[] = {{124, 336}, {137, 320}, {188, 320}, {201, 336}, {201, 370}, {124, 370}};
+    Gdiplus::Point cut[] = {{124, 336}, {137, 320}, {188, 320}, {201, 336}, {201, 370}, {124, 370}};
     SolidBrush hollow(rgb(0x0b0d0e));
     g.FillPolygon(&hollow, cut, 6);
     for (int n = 0; n < 3; n++)
