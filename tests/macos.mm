@@ -85,8 +85,19 @@ void panel() {
     Settings state;
     state.mixer = *mixer;
     state.usbRoot = "/tmp/USB";
+    state.ethernetCable = true;
     state.view = rack->view();
     check(decodeSettings(encodeSettings(state)).usbRoot == state.usbRoot, "settings round trip");
+    check(decodeSettings(encodeSettings(state)).ethernetCable, "Ethernet cable settings round trip");
+    for (auto mode : {rackart::PanelMode::rear, rackart::PanelMode::both}) {
+        rack->mode = mode;
+        auto jack = rackart::jack(rackart::ethernetPort);
+        int y = jack.y + (mode == rackart::PanelMode::both ? rackart::rearPanelY : 0);
+        check(rack->socketAt(jack.x, y) == rackart::ethernetPort, "Ethernet right-click target");
+        rack->press(jack.x, y, *mixer);
+        check(rack->release(jack.x, y, *mixer).openSocket == rackart::ethernetPort,
+              "Ethernet left-click target");
+    }
 }
 void recorder() {
     Fixture fixture;
@@ -124,7 +135,14 @@ void osc() {
     auto rack = std::make_unique<Rack>();
     auto mixer = std::make_unique<x32::Mixer>();
     Osc osc;
-    check(osc.open(nullptr, 0, rack.get(), 0), "OSC UDP open");
+    auto syncCable = [&](unsigned short port) {
+        osc.syncCable(nullptr, 0, *rack, GetTickCount64(), port);
+    };
+    syncCable(0);
+    check(!osc.port(), "empty Ethernet jack has no listener");
+    rack->ethernetCable = true;
+    syncCable(0);
+    check(osc.port() && !osc.hasRemoteClient(GetTickCount64()), "Ethernet opens an idle listener");
     int client = socket(AF_INET, SOCK_DGRAM, 0);
     check(client >= 0, "UDP client");
     sockaddr_in address{};
@@ -149,6 +167,34 @@ void osc() {
     check(!mixer->level(0).on, "OSC changes mixer");
     auto info = exchange(oscString("/xinfo"));
     check(info.find("127.0.0.1") != std::string::npos, "OSC reports routed local address");
+    auto subscribe = oscString("/xremote");
+    check(sendto(client, subscribe.data(), subscribe.size(), 0, reinterpret_cast<sockaddr *>(&address),
+                 sizeof(address)) == ssize_t(subscribe.size()), "OSC subscribe");
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    osc.poll(*mixer, rack->consoleSetup());
+    check(osc.hasRemoteClient(GetTickCount64()) && !osc.hasRemoteClient(GetTickCount64() + 10000),
+          "Ethernet activity follows subscription lifetime");
+    auto port = osc.port();
+    rack->ethernetCable = false;
+    syncCable(port);
+    check(!osc.port() && !osc.hasRemoteClient(GetTickCount64()), "unplug releases port and subscriptions");
+    Osc other;
+    check(other.open(nullptr, 0, nullptr, port), "unplugged UDP port is reusable");
+    rack->ethernetCable = true;
+    syncCable(port);
+    check(!osc.port(), "occupied port stays unavailable");
+    other.close();
+    osc.syncCable(nullptr, 0, *rack, GetTickCount64() + 1000, port);
+    check(osc.port() == port && !osc.hasRemoteClient(GetTickCount64()), "Ethernet retries occupied port");
+    click(*rack, rackart::powerSwitch, *mixer);
+    syncCable(port);
+    check(!osc.port(), "power off closes Ethernet listener");
+    click(*rack, rackart::powerSwitch, *mixer);
+    syncCable(port);
+    check(!osc.port(), "Ethernet waits for boot");
+    rack->advancePower(GetTickCount64() + 2000);
+    syncCable(port);
+    check(osc.port() == port, "Ethernet listener resumes after boot");
     close(client);
 }
 AudioServerPlugInDriverRef testDriver{};

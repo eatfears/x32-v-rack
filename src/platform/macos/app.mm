@@ -75,6 +75,7 @@ struct App {
             monitor.start(mixer, inputs, rack.displayStrip, rtaView());
     }
     void sync() {
+        syncEthernet();
         try {
             monitor.physical.card.configure(rack.usbCable && rack.ready(), mixer);
         } catch (...) {
@@ -83,17 +84,18 @@ struct App {
         }
         if (!rack.ready()) {
             stop();
-            if (!rack.poweredOn())
-                osc.close();
         } else {
             if (monitor.active() && monitor.activeRate() != mixer.rate())
                 stop();
             start();
             if (monitor.physical.active())
                 monitor.physical.updateMix(mixer);
-            if (!osc.open(&surface, 0, &rack))
-                throw std::runtime_error("OSC UDP port 10023 unavailable.");
         }
+    }
+    void syncEthernet() {
+        const auto now = GetTickCount64();
+        osc.syncCable(&surface, 0, rack, now);
+        rack.remoteConnected = osc.hasRemoteClient(now);
     }
     void track(const std::filesystem::path &name) {
         auto next = std::make_unique<UsbPlayer>(rack.recordFolder() / name, mixer.rate());
@@ -180,6 +182,7 @@ struct App {
                 rack.mode = state.mode;
                 rack.restoreView(state.view, mixer);
                 rack.usbCable = state.usbCable;
+                rack.ethernetCable = state.ethernetCable;
                 rack.showAudioCables = state.showAudioCables;
                 std::error_code ec;
                 if (!state.usbRoot.empty() && std::filesystem::is_directory(state.usbRoot, ec))
@@ -230,6 +233,7 @@ struct App {
                 s.view = rack.view();
                 s.usbRoot = rack.presetUsb;
                 s.usbCable = rack.usbCable;
+                s.ethernetCable = rack.ethernetCable;
                 s.showAudioCables = rack.showAudioCables;
                 s.fullscreen = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
                 auto frame = window.frame;
@@ -250,6 +254,7 @@ struct App {
     void tick() {
         if (rack.advancePower(GetTickCount64()))
             sync();
+        syncEthernet();
         if (!rack.ready())
             return;
         auto previousRate = mixer.rateIndex;
@@ -380,7 +385,9 @@ struct App {
             a.save(self.window, true);
         if (action.unplugInput >= 0)
             a.monitor.physical.unplug(action.unplugInput);
-        if (action.openSocket == x32::cardIn)
+        if (action.openSocket == rackart::ethernetPort)
+            a.rack.ethernetCable = true;
+        else if (action.openSocket == x32::cardIn)
             a.rack.usbCable = true;
         else if (action.openSocket >= 0)
             [self.controller connections:@(action.openSocket)];
@@ -414,7 +421,9 @@ struct App {
             a.stopPlayback();
             a.finishRecording();
             a.rack.mountUsb({});
-        } else if (port == x32::cardIn)
+        } else if (port == rackart::ethernetPort)
+            a.rack.ethernetCable = false;
+        else if (port == x32::cardIn)
             a.rack.usbCable = false;
         else if (port >= 0)
             a.monitor.physical.unplug(port);
