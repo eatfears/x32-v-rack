@@ -158,7 +158,7 @@ x32::RtaView Rack::rtaView(const x32::Mixer& mixer, bool windowVisible) const {
 void Rack::screen(Graphics &g, const x32::Mixer &mixer, const x32::Connections& connections) {
     auto save = g.Save();
     lcd::Canvas canvas(g,stripIcons.get());
-    g.SetClip(Rect(0, 0, 800, 480));
+    g.SetClip(Gdiplus::Rect(0, 0, 800, 480));
     if (consoleLocked) {
         canvas.box(0,0,800,480,lcd::background);
         canvas.text(L"X",0,0,800,480,220,lcd::paper,true);
@@ -210,7 +210,7 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
         canvas.box(108, 182, 584, 191, lcd::paper);
         canvas.box(114, 188, 572, 179, blue);
         auto clip = g.Save();
-        g.SetClip(Rect(100, 176, 600, 204), CombineModeIntersect);
+        g.SetClip(Gdiplus::Rect(100, 176, 600, 204), CombineModeIntersect);
         canvas.ellipse(92, 164, 176, 180, light, light);
         canvas.box(168, 209, 24, 67, blue);
         canvas.box(168, 286, 24, 18, blue);

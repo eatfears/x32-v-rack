@@ -1,5 +1,5 @@
 #pragma once
-#include <windows.h>
+#include "platform/native.h"
 #include <algorithm>
 
 namespace rackart {

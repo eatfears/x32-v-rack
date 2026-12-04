@@ -5,7 +5,11 @@
 
 class UsbCard final : public x32::CardPort {
     xusb::Mapping bus;
+#ifdef _WIN32
     HANDLE owner{};
+#else
+    int owner = -1;
+#endif
     std::atomic<bool> connected{false};
     unsigned receivedGeneration{};
 public:

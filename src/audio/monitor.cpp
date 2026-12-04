@@ -1,5 +1,5 @@
 #include "monitor.h"
-#include <windows.h>
+#include "platform/native.h"
 
 void Monitor::start(const x32::Mixer& mixer, const x32::Inputs& inputs, int selected, x32::RtaView view) {
     streamRate = mixer.rate();

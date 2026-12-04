@@ -34,7 +34,7 @@ void Canvas::ellipse(int x, int y, int w, int h, DWORD fill, DWORD outline) {
 void Canvas::stripIcon(int icon, int x, int y) {
     if (!stripIcons || icon <= 0 || icon >= x32::stripIconCount) return;
     constexpr int tile = 52, columns = 11;
-    g.DrawImage(stripIcons, Rect(x+4,y,31,31), icon%columns*tile, icon/columns*tile, tile,tile,UnitPixel);
+    g.DrawImage(stripIcons, Gdiplus::Rect(x+4,y,31,31), icon%columns*tile, icon/columns*tile, tile,tile,UnitPixel);
 }
 void Canvas::check(int x, int y, const wchar_t* name, bool enabled, int width) {
     box(x, y+3, 11, 11, border);
@@ -66,7 +66,7 @@ void Canvas::spectrum(int x, int y, int w, int h, const x32::Spectrum& data, boo
         }
     }
     Bitmap bitmap(bands,rows,bands*4,PixelFormat32bppARGB,reinterpret_cast<BYTE*>(pixels.data()));
-    g.DrawImage(&bitmap, Rect(x,y,w,h), 0,0,bands,rows,UnitPixel);
+    g.DrawImage(&bitmap, Gdiplus::Rect(x,y,w,h), 0,0,bands,rows,UnitPixel);
 }
 void Canvas::panel(int x, int y, int w, int h, DWORD color, int radius) {
     GraphicsPath path;
@@ -170,7 +170,7 @@ void Canvas::status(const std::wstring &strip, const std::wstring &source, const
     text(number, 97, 2, 64, 43, 33, amber);
     panel(162, 2, 153, 43);
     auto state = g.Save();
-    g.SetClip(Rect(162, 2, 154, 21), CombineModeIntersect);
+    g.SetClip(Gdiplus::Rect(162, 2, 154, 21), CombineModeIntersect);
     panel(162, 2, 153, 43, tab);
     g.Restore(state);
     line(163, 23, 314, 23, border);

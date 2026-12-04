@@ -2,7 +2,7 @@
 #include "console/strip_icons.h"
 #include "console/scenes.h"
 #include "effects/effects.h"
-#include <windows.h>
+#include "platform/native.h"
 #include <fstream>
 #include <sstream>
 #include <iomanip>
@@ -615,11 +615,15 @@ Settings decodeSettings(const std::string& bytes) {
     return state;
 }
 SettingsFile::SettingsFile() {
+#ifdef __APPLE__
+    path = nativeSettingsPath();
+#else
     std::wstring name(32768, 0);
     auto n = GetModuleFileNameW(nullptr, name.data(), DWORD(name.size()));
     if (!n || n >= name.size()) throw std::runtime_error("Application path unavailable.");
     name.resize(n);
     path = std::filesystem::path(name).parent_path() / L"X32Rack.settings";
+#endif
 }
 bool SettingsFile::load(Settings& state) {
     if (!std::filesystem::exists(path)) return false;

@@ -6,7 +6,7 @@
 namespace {
 using namespace lcd;
 using namespace x32;
-constexpr DWORD outline = 0x8596ad;
+constexpr DWORD outlineColor = 0x8596ad;
 constexpr const wchar_t* sources[] = {L"OFF", L"LR Bus", L"LR+C/M", L"LR PFL", L"LR AFL", L"Aux 5/6", L"Aux 7/8"};
 constexpr const wchar_t* options[] = {L"Exclusive (last)", L"Solo follows Select", L"Select follows Solo",
     L"Ch Solo AFL", L"MixBus Solo AFL", L"DCA Solo AFL", L"Use Master Fader"};
@@ -156,8 +156,8 @@ void Rack::drawMonitor(lcd::Canvas& c, const x32::Mixer& m) const {
         const std::wstring suffix = path ? L" B" : L" A";
         const auto& dest = path ? m.talkDestB : m.talkDest;
         bool active = path ? m.talkActiveB : m.talkActive;
-        c.line(265, 90, 265, 389, outline, 2);
-        c.line(666, 90, 666, 389, outline, 2);
+        c.line(265, 90, 265, 389, outlineColor, 2);
+        c.line(666, 90, 666, 389, outlineColor, 2);
         c.text(L"Talk Signal A/B", 23, 94, 212, 24, 15, ink, true);
         // The GR scale increases downward.
         c.box(106, 123, 23, 90, well);

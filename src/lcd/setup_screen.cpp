@@ -27,7 +27,7 @@ static_assert(std::size(timeFields) == int(rackart::TimeField::count));
 constexpr const char* snippets[] = {"","BD","KickDrum","BassDrum","Synth BD","SD","SnareDrum","FatSnare","Piccolo SD","Tom","HighTom"};
 constexpr const char* alphabets[] = {"ABCDEFGHIJKLMNOPQRSTUVWXYZ ","abcdefghijklmnopqrstuvwxyz ","0123456789-_/+. "};
 
-wstring wide(const std::string& s) { return {s.begin(),s.end()}; }
+wstring wideText(const std::string& s) { return {s.begin(),s.end()}; }
 wstring gainText(int tenths) {
     wchar_t buffer[16];
     swprintf_s(buffer,L"%+.1f",tenths/10.);
@@ -317,8 +317,8 @@ void Rack::drawSetup(lcd::Canvas& c,const x32::Mixer& m,const SYSTEMTIME& now) c
             if (i==strip.icon) frame(c,280,y-2,95,40,amber);
         }
         for (int i=0;i<int(std::size(snippets));++i)
-            field(c,406,187+17*i,120,wide(snippets[i]),i==setupSnippet);
-        field(c,544,187,110,wide(strip.name));
+            field(c,406,187+17*i,120,wideText(snippets[i]),i==setupSnippet);
+        field(c,544,187,110,wideText(strip.name));
         knobs[0]={L"Select",x32::stripName(setupStrip),{},setupStrip/float(x32::stripCount-1)};
         knobs[1]={L"Select",{},{},hue/7.f};
         knobs[2]={L"Select",std::to_wstring(x32::stripIconNumber(strip.icon)),{},strip.icon/float(x32::stripIconCount-1)};
@@ -329,10 +329,10 @@ void Rack::drawSetup(lcd::Canvas& c,const x32::Mixer& m,const SYSTEMTIME& now) c
             c.box(20,135,759,25,border);
             c.text(L"edit name",20,135,759,25,18,ink,true,false,true);
             c.text(L"Name",270,171,130,21,16,ink,true);
-            field(c,236,198,200,wide(nameDraft.substr(0,nameCursor))+L"|"+wide(nameDraft.substr(nameCursor)));
+            field(c,236,198,200,wideText(nameDraft.substr(0,nameCursor))+L"|"+wideText(nameDraft.substr(nameCursor)));
             const std::string letters = alphabets[nameAlphabet];
             for (int i=0;i<int(letters.size());++i)
-                field(c,450+i%5*25,179+i/5*25,25,wide(letters.substr(i,1)),i==nameChar);
+                field(c,450+i%5*25,179+i/5*25,25,wideText(letters.substr(i,1)),i==nameChar);
             c.text(L"Character Set",596,169,161,22,16,ink,true);
             const wchar_t* sets[] = {L"A-Z",L"a-z",L"0-9 / ( )"};
             for (int i=0;i<3;++i) field(c,610,196+17*i,132,sets[i],i==nameAlphabet);
@@ -343,7 +343,7 @@ void Rack::drawSetup(lcd::Canvas& c,const x32::Mixer& m,const SYSTEMTIME& now) c
     } else if (tab == 1) {
         const int xs[] = {10,137,269,399,533};
         for (int i=1;i<5;++i) c.box(xs[i]-3,90,3,298,border);
-        c.text(L"Version "+wide(X32_VERSION),12,94,117,26,16,ink,true);
+        c.text(L"Version "+wideText(X32_VERSION),12,94,117,26,16,ink,true);
         title(138,128,L"Sample Rate"); title(269,127,L"Synchronization");
         title(399,132,L"Time/Date"); title(533,251,L"Bus Pre-Configuration");
         const int pendingRate = candidate(1,m.rateIndex);

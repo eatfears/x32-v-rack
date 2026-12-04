@@ -1,8 +1,6 @@
 #pragma once
 #include "rack_layout.h"
-#include <windows.h>
-#include <objidl.h>
-#include <gdiplus.h>
+#include "platform/graphics.h"
 #include <memory>
 
 namespace rackart {

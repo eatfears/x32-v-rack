@@ -1,7 +1,7 @@
 #pragma once
 #include "signal/ports.h"
 #include "wav.h"
-#include <windows.h>
+#include "platform/native.h"
 #include <atomic>
 #include <filesystem>
 

@@ -1,5 +1,5 @@
 #pragma once
-#include <winsock2.h>
+#include "platform/sockets.h"
 #include "signal/rta.h"
 #include <memory>
 #include <map>

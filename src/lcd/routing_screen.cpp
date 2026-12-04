@@ -208,7 +208,7 @@ void Rack::drawRouting(Gdiplus::Graphics& g, lcd::Canvas& canvas, const x32::Mix
         auto signalLabel = [&](int j) {
             if (j >= directOut && j < listenL) return L"DirOut " + stripName(j - directOut);
             if (j >= busOut && j < matrixOut) return L"MixBus " + channelNumber(j - busOut);
-            return aux && j == off ? std::wstring(L"Insert Point") : signalName(j);
+            return aux && j == off ? std::wstring(L"Insert Gdiplus::Point") : signalName(j);
         };
         canvas.panel(134, 101, 655, 280);
         canvas.text(L"Edit Output Assignment", 142, 84, 310, 24, 16, lcd::ink, true, true);

@@ -1,6 +1,6 @@
 #pragma once
 #include <RtAudio.h>
-#include <windows.h>
+#include "platform/native.h"
 #include <optional>
 
 struct AudioChannelNames {

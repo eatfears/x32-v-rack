@@ -14,7 +14,7 @@ constexpr const wchar_t* scopes[][6]={
 };
 constexpr const wchar_t* extensions[]={L".chn",L".efx",L".rou"};
 constexpr const char* alphabets[]={"ABCDEFGHIJKLMNOPQRSTUVWXYZ ","abcdefghijklmnopqrstuvwxyz ","0123456789-_. "};
-wstring wide(const std::string& value) {
+wstring wideText(const std::string& value) {
     if (value.empty()) return {};
     int n=MultiByteToWideChar(CP_UTF8,0,value.data(),int(value.size()),nullptr,0);
     wstring out(n,0);
@@ -33,7 +33,7 @@ int moveCaret(const std::string& value,int cursor,int steps) {
     return cursor;
 }
 fs::path filename(const std::string& name,int bank) {
-    auto stem=wide(name);
+    auto stem=wideText(name);
     if (stem.empty() || stem.back()==L'.' || stem.back()==L' ' ||
         stem.find_first_of(L"<>:\"/\\|?*")!=wstring::npos ||
         std::any_of(stem.begin(),stem.end(),[](wchar_t c){return c<32;}))
@@ -106,7 +106,7 @@ void Rack::confirmLibrary(bool yes,x32::Mixer& m) {
         case LibraryDialog::importReplace:
             if (!pendingImport) return;
             slots[focusedPreset()]=std::move(pendingImport);
-            libraryMessage=L"Imported  "+wide(slots[focusedPreset()]->name);
+            libraryMessage=L"Imported  "+wideText(slots[focusedPreset()]->name);
             libraryDialog=LibraryDialog::importUsb;
             usbAccessUntil=GetTickCount64()+450;
             break;
@@ -129,7 +129,7 @@ void Rack::confirmLibrary(bool yes,x32::Mixer& m) {
         }
         ++presetRevision;
     } catch (const std::exception& e) {
-        libraryMessage=wide(e.what());
+        libraryMessage=wideText(e.what());
         libraryDialog=LibraryDialog::error;
     }
 }
@@ -252,7 +252,7 @@ void Rack::editLibrary(int enc,int steps,bool push,x32::Mixer& m) {
         }
     } catch (const std::exception& e) {
         pendingImport.reset();
-        libraryMessage=wide(e.what());
+        libraryMessage=wideText(e.what());
         libraryDialog=LibraryDialog::error;
     }
 }
@@ -350,7 +350,7 @@ void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
         c.text(number(row),149,y,38,18,14,highlight ? ink : paper,true);
         auto& p=slots[row];
         if (!p) continue;
-        c.text(wide(p->name),192,y,200,18,14,highlight ? ink : paper,true,true);
+        c.text(wideText(p->name),192,y,200,18,14,highlight ? ink : paper,true,true);
         if (!bankIndex) {
             constexpr int bits[]={1,2,3,4,5},places[]={436,470,504,539,604};
             for (int k=0;k<5;++k) if (p->flags&(256<<bits[k]))
@@ -387,7 +387,7 @@ void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
     bool naming=libraryDialog==LibraryDialog::name || exporting;
     wstring title;
     switch (libraryDialog) {
-    case LibraryDialog::load: title=L"Load Preset "+number(t.load)+L"   "+wide(slots[t.load]->name)+L"?"; break;
+    case LibraryDialog::load: title=L"Load Preset "+number(t.load)+L"   "+wideText(slots[t.load]->name)+L"?"; break;
     case LibraryDialog::name: title=L"Save Preset "+number(t.store); break;
     case LibraryDialog::overwrite: title=L"Overwrite Preset "+number(t.store)+L"?"; break;
     case LibraryDialog::erase: title=L"Delete Preset "+number(selected)+L"?"; break;
@@ -415,7 +415,7 @@ void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
             c.text(libraryMessage,122,327,552,27,15,paper);
             knobs[0]={L"File",{},L"Select"};
         } else {
-            c.text(L"Preset "+number(exportRow)+(slots[exportRow] ? L"   "+wide(slots[exportRow]->name) : L"   (empty)"),
+            c.text(L"Preset "+number(exportRow)+(slots[exportRow] ? L"   "+wideText(slots[exportRow]->name) : L"   (empty)"),
                    122,215,552,26,17,paper);
             knobs[0]={L"Preset",number(exportRow),L"Select"};
             knobs[2]={L"Directory",usbItems.empty() ? L"/" : usbItems[usbRow].name.wstring(),L"Open"};
@@ -425,8 +425,8 @@ void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
         auto draft=presetName;
         draft.insert(presetCaret,"|");
         c.box(135,248,530,38,paper);
-        c.text(wide(draft),140,248,520,38,20,ink);
-        c.text(wide(alphabets[presetAlphabet]),123,302,550,30,17,face);
+        c.text(wideText(draft),140,248,520,38,20,ink);
+        c.text(wideText(alphabets[presetAlphabet]),123,302,550,30,17,face);
         knobs[3]={L"Cursor",std::to_wstring(presetCaret),L"Delete"};
         knobs[4]={L"Character",wstring(1,alphabets[presetAlphabet][presetLetter]),L"Insert"};
         knobs[5]={L"Character Set",presetAlphabet==0 ? L"A–Z" : presetAlphabet==1 ? L"a–z" : L"0–9",exporting ? L"Export" : L"Save"};
@@ -445,7 +445,7 @@ void Rack::openUsbFolders() {
     usbDirectory = recordingDirectory;
     libraryMessage.clear();
     try { listPresetUsb(); }
-    catch (const std::exception& e) { usbItems.clear(); libraryMessage = wide(e.what()); }
+    catch (const std::exception& e) { usbItems.clear(); libraryMessage = wideText(e.what()); }
 }
 void Rack::editUsbFolders(int enc, int steps, bool push) {
     if (push && enc == 1) {
@@ -464,7 +464,7 @@ void Rack::editUsbFolders(int enc, int steps, bool push) {
             usbDirectory = (usbDirectory/usbItems[usbRow].name).lexically_normal();
             if (usbDirectory == L".") usbDirectory.clear();
             try { listPresetUsb(); libraryMessage.clear(); }
-            catch (const std::exception& e) { usbDirectory = previous; libraryMessage = wide(e.what()); }
+            catch (const std::exception& e) { usbDirectory = previous; libraryMessage = wideText(e.what()); }
         }
     }
 }
