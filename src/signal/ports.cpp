@@ -276,57 +276,76 @@ PortLevels renderPorts(const Connections& cables, const Mixer& mix, const Inputs
         m.monitor.right = peak(block.monitorRight.data(), n, m.monitor.right);
         levels.main.left = peak(block.left.data(), n, levels.main.left);
         levels.main.right = peak(block.right.data(), n, levels.main.right);
-        for (int side = 0; side < 2; ++side) {
-            auto& dst = block.usbRecord[side];
-            if (mix.usbRecordRoutes[side].signal == usbCardOut1) {
-                auto card = signals.output(cardOut, clip);
-                if (card) std::copy_n(card, n, dst.begin());
+        // Blend at the signal boundary, before any device or recorder consumes it.
+        auto blend = [&](float* dst, const float* current, const float* before,
+                         float gain = 1.f, float oldGain = 1.f) {
+            for (unsigned j = 0; j < n; ++j) {
+                float value = current ? current[j] * gain : 0.f;
+                if (j < fade) {
+                    const float old = before ? before[j] * oldGain : 0.f;
+                    value += oldWeight[j] * (old - value);
+                }
+                dst[j] = value;
             }
-            if (trim[side] != 1.f)
-                for (unsigned j = 0; j < n; ++j) dst[j] *= trim[side];
-            m.usbRecord[side] = peak(dst.data(), n, m.usbRecord[side]);
+        };
+        auto recording = [&](const Mixer& settings, const AudioBlock& audio, int side,
+                             const PortSignals& ports, Plane& temporary) {
+            if (settings.usbRecordRoutes[side].signal == usbCardOut1)
+                return ports.output(cardOut, temporary);
+            return audio.usbRecord[side].data();
+        };
+        for (int side = 0; side < 2; ++side) {
+            Plane currentClip, oldClip, recorded;
+            auto current = recording(mix, block, side, signals, currentClip);
+            const float* old = nullptr;
+            float oldTrim = 1.f;
+            if (fade) {
+                const auto& previous = transition->previous;
+                PortSignals ports{previous, sources, live, transition->block, position + offset, fade};
+                old = recording(previous, transition->block, side, ports, oldClip);
+                oldTrim = std::pow(10.f, previous.usbTrimHalfDb[side] / 40.f);
+            }
+            blend(recorded.data(), current, old, trim[side], oldTrim);
+            block.usbRecord[side] = recorded;
+            m.usbRecord[side] = peak(recorded.data(), n, m.usbRecord[side]);
         }
         if (recorder) recorder->append(block.usbRecord[0].data(), block.usbRecord[1].data(), n);
-        if (main)
-            for (unsigned j = 0; j < n; ++j)
-                main[offset + j] = {block.left[j], block.right[j]};
+        if (main) {
+            Plane left, right;
+            blend(left.data(), block.left.data(), fade ? transition->block.left.data() : nullptr);
+            blend(right.data(), block.right.data(), fade ? transition->block.right.data() : nullptr);
+            for (unsigned j = 0; j < n; ++j) main[offset + j] = {left[j], right[j]};
+        }
         for (int p = xlrOut; p < socketCount; ++p) {
             if (captureSocket(p)) continue;
             const float* src = signals.output(p, clip);
             float gain = p >= monitorL && p <= phones ? analogVolume : 1.f;
-            float socketPeak = peak(src, n);
-            if (p == phones) socketPeak = peak(block.speakerRight.data(), n, socketPeak);
-            levels.sockets[p] = std::max(levels.sockets[p], socketPeak * gain);
-            if (usbConnected && p >= cardOut && p < p16Out) {
-                auto& plane = cardRecord[p - cardOut];
-                if (src) std::copy_n(src, n, plane.data());
-                else std::fill_n(plane.data(), n, 0.f);
-                continue;
-            }
-
-            int ch = cables.channel[p];
-            if (!output || ch < 0 || unsigned(ch + socketWidth(p)) > outputChannels) continue;
-            float* dst = output + std::size_t(ch) * frames + offset;
-            Plane oldClip;
+            Plane oldClip, rendered;
             const float* old = nullptr;
             if (fade) {
                 PortSignals previous{transition->previous, sources, live, transition->block, position + offset, fade};
                 old = previous.output(p, oldClip);
             }
-            auto write = [&](float* out, const float* current, const float* before) {
-                float oldGain = p >= monitorL && p <= phones ? oldVolume : 1.f;
-                for (unsigned j = 0; j < fade; ++j) {
-                    float a = before ? before[j] * oldGain : 0.f;
-                    float b = current ? current[j] * gain : 0.f;
-                    out[j] = std::clamp(b + oldWeight[j] * (a - b), -1.f, 1.f);
-                }
-                if (current)
-                    for (unsigned j = fade; j < n; ++j)
-                        out[j] = std::clamp(current[j] * gain, -1.f, 1.f);
+            const float oldGain = p >= monitorL && p <= phones ? oldVolume : 1.f;
+            blend(rendered.data(), src, old, gain, oldGain);
+            levels.sockets[p] = std::max(levels.sockets[p], peak(rendered.data(), n));
+            if (usbConnected && p >= cardOut && p < p16Out) {
+                cardRecord[p - cardOut] = rendered;
+                continue;
+            }
+            int ch = cables.channel[p];
+            auto write = [&](const Plane& plane, int channel) {
+                if (!output || ch < 0 || unsigned(ch + socketWidth(p)) > outputChannels) return;
+                float* dst = output + std::size_t(channel) * frames + offset;
+                for (unsigned j = 0; j < n; ++j) dst[j] = std::clamp(plane[j], -1.f, 1.f);
             };
-            write(dst, src, old);
-            if (p == phones)
-                write(dst + frames, block.speakerRight.data(), fade ? transition->block.speakerRight.data() : nullptr);
+            write(rendered, ch);
+            if (p == phones) {
+                blend(rendered.data(), block.speakerRight.data(),
+                      fade ? transition->block.speakerRight.data() : nullptr, gain, oldGain);
+                levels.sockets[p] = std::max(levels.sockets[p], peak(rendered.data(), n));
+                write(rendered, ch + 1);
+            }
         }
         if (usbConnected) card->send(cardRecord, n);
     }

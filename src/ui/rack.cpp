@@ -48,17 +48,23 @@ float displayIntensity(int setting) {
     return .1f + .9f * (setting - 1) / 99.f;
 }
 
-RectF bounds(HWND window, bool bodyZoom, PanelMode mode, bool centerZoom) {
+RectF bounds(HWND window, bool bodyZoom, PanelMode mode, float focus) {
     RECT rc{};
     GetClientRect(window, &rc);
-    if (centerZoom) {
-        float s = std::min(float(rc.right) / centerBlock.Width, float(rc.bottom) / centerBlock.Height);
-        return {(rc.right - centerBlock.Width * s) / 2 - centerBlock.X * s,
-                (rc.bottom - centerBlock.Height * s) / 2 - centerBlock.Y * s, width * s, height * s};
-    }
     float scale = std::min(rc.right / float(layoutWidth(mode, bodyZoom)), rc.bottom / layoutHeight(mode));
-    return {(rc.right - width * scale) / 2, (rc.bottom - layoutHeight(mode) * scale) / 2,
-            width * scale, height * scale};
+    float s = std::min(float(rc.right) / centerBlock.Width, float(rc.bottom) / centerBlock.Height);
+    auto blend = [focus](float a, float b) { return a + (b - a) * focus; };
+    return {blend((rc.right - width * scale) / 2, (rc.right - centerBlock.Width * s) / 2 - centerBlock.X * s),
+            blend((rc.bottom - layoutHeight(mode) * scale) / 2, (rc.bottom - centerBlock.Height * s) / 2 - centerBlock.Y * s),
+            width * blend(scale, s), height * blend(scale, s)};
+}
+RectF focusClip(HWND window, const RectF& b, float focus) {
+    RECT rc{};
+    GetClientRect(window, &rc);
+    const float s = b.Width / width;
+    return {(b.X + centerBlock.X * s) * focus, (b.Y + centerBlock.Y * s) * focus,
+            rc.right + (centerBlock.Width * s - rc.right) * focus,
+            rc.bottom + (centerBlock.Height * s - rc.bottom) * focus};
 }
 constexpr DWORD yellow = 0xffcf45;
 void led(Graphics &g, float x, float y, float w, float h, DWORD color) {
@@ -105,12 +111,17 @@ bool Rack::load() {
 }
 
 bool Rack::point(HWND window, POINT pixel, int &x, int &y) const {
-    auto b = bounds(window, bodyZoom, mode, centerZoom);
+    auto b = bounds(window, bodyZoom, mode, centerAmount);
     if (b.Width <= 0)
         return false;
+    if (centerAmount > 0.f) {
+        const auto clip = focusClip(window, b, centerAmount);
+        if (pixel.x < clip.X || pixel.x >= clip.X + clip.Width ||
+            pixel.y < clip.Y || pixel.y >= clip.Y + clip.Height) return false;
+    }
     x = int(std::floor((pixel.x - b.X) * width / b.Width));
     y = int(std::floor((pixel.y - b.Y) * height / b.Height));
-    if (centerZoom) return centerBlock.Contains(x, y);
+    if (centerAmount == 1.f) return centerBlock.Contains(x, y);
     return x >= 0 && x < width && y >= 0 &&
            (y < height || (mode == PanelMode::both && y >= rearPanelY && y < layoutHeight(mode)));
 }
@@ -621,7 +632,13 @@ bool Rack::move(int x, int y, x32::Mixer &mixer) {
 }
 Rack::ReleaseAction Rack::release(int x, int y, x32::Mixer& m) {
     move(x, y, m);
-    if (pressedDisplay && displayAt(x, y)) centerZoom = !centerZoom;
+    if (pressedDisplay && displayAt(x, y)) {
+        const auto now = GetTickCount64();
+        animateControls(now);
+        centerFrom = centerAmount;
+        centerChangedAt = now;
+        centerZoom = !centerZoom;
+    }
     if (pressedEar >= 0 && earTarget(x, y) == pressedEar)
         bodyZoom = !bodyZoom;
     ReleaseAction action;
@@ -662,6 +679,13 @@ float Rack::socketRelease() {
 
 bool Rack::animateControls(ULONGLONG now) {
     bool changed = false;
+    const float target = centerZoom ? 1.f : 0.f;
+    if (centerAmount != target && now >= centerChangedAt) {
+        const float t = std::min(1.f, float(now - centerChangedAt) / 300.f);
+        const float eased = t * t * (3.f - 2.f * t);
+        centerAmount = t == 1.f ? target : centerFrom + (target - centerFrom) * eased;
+        changed = true;
+    }
     for (auto& cap : motion) {
         if (!cap.releaseAt || now < cap.releaseAt) continue;
         float remaining = std::max(0.f, 1.f - float(now - cap.releaseAt) / 110.f);
@@ -688,33 +712,54 @@ void Rack::paint(HWND window, const x32::Mixer& mixer, const x32::Connections& c
     RECT client{};
     GetClientRect(window, &client);
     if (client.right > 0 && client.bottom > 0) {
-        Bitmap buffer(client.right, client.bottom, PixelFormat32bppPARGB);
-        Graphics g(&buffer);
+        // Bound software rasterization during motion; settled frames retain native resolution.
+        const bool moving = centerAmount != (centerZoom ? 1.f : 0.f);
+        const float rasterScale = moving ? std::min(1.f, 1600.f / client.right) : 1.f;
+        const int frameWidth = std::max(1, int(std::lround(client.right * rasterScale)));
+        const int frameHeight = std::max(1, int(std::lround(client.bottom * rasterScale)));
+        if (!frameBuffer || frameBuffer->GetWidth() != UINT(frameWidth) ||
+            frameBuffer->GetHeight() != UINT(frameHeight))
+            frameBuffer = std::make_unique<Bitmap>(frameWidth, frameHeight, PixelFormat32bppPARGB);
+        Graphics g(frameBuffer.get());
         g.Clear(Color(25, 25, 26));
-        auto b = bounds(window, bodyZoom, mode, centerZoom);
+        auto b = bounds(window, bodyZoom, mode, centerAmount);
         const auto panelState = g.Save();
-        if (centerZoom) {
-            const float s = b.Width / width;
-            g.SetClip(RectF(b.X + centerBlock.X * s, b.Y + centerBlock.Y * s,
-                            centerBlock.Width * s, centerBlock.Height * s));
-        }
+        auto visible = centerAmount > 0.f ? focusClip(window, b, centerAmount)
+                                         : RectF(0, 0, float(client.right), float(client.bottom));
+        b = {b.X * rasterScale, b.Y * rasterScale, b.Width * rasterScale, b.Height * rasterScale};
+        visible = {visible.X * rasterScale, visible.Y * rasterScale,
+                   visible.Width * rasterScale, visible.Height * rasterScale};
+        if (centerAmount > 0.f) g.SetClip(visible);
         if (mode != PanelMode::rear) paintPanel(g, b, false, mixer, connections);
-        if (!centerZoom && mode != PanelMode::front) {
+        if (centerAmount < 1.f && mode != PanelMode::front) {
             if (mode == PanelMode::both) b.Y += rearPanelY * (b.Height / height);
-            paintPanel(g, b, true, mixer, connections);
+            if (b.X < visible.X + visible.Width && b.X + b.Width > visible.X &&
+                b.Y < visible.Y + visible.Height && b.Y + b.Height > visible.Y)
+                paintPanel(g, b, true, mixer, connections);
         }
         g.Restore(panelState);
+        g.ScaleTransform(rasterScale, rasterScale);
         if (ready()) {
             const auto bar = audioLoadBounds(window);
             const int w = bar.right - bar.left, h = bar.bottom - bar.top;
             const int dpi = GetDpiForWindow(window);
             const int line = MulDiv(14, dpi, 96), font = MulDiv(10, dpi, 96);
-            const auto chars = std::max(audioBuffers[0].size(), audioBuffers[1].size());
+            const int padding = MulDiv(2, dpi, 96);
+            std::size_t chars = 0;
+            int rows = 0;
+            for (const auto& text : audioBuffers) {
+                chars = std::max(chars, text.size());
+                if (!text.empty()) ++rows;
+            }
             const int width = std::min<int>(bar.right, MulDiv(8 + 5 * int(chars), dpi, 96));
-            const int x = bar.right - width, y = bar.top - 2 * line - 2;
-            fill(g, x, y, width, 2 * line, 0x19191a);
-            for (int i = 0; i < 2; ++i)
-                label(g, audioBuffers[i], x + 2, y + i * line, width - 2, line, font, 0xc3cecb);
+            const int x = bar.right - width, y = bar.top - rows * line - padding;
+            fill(g, x, y, width, rows * line, 0x19191a);
+            int row = 0;
+            for (std::size_t i = 0; i < audioBuffers.size(); ++i) {
+                if (audioBuffers[i].empty()) continue;
+                label(g, audioBuffers[i], x + padding, y + row++ * line, width - padding, line, font,
+                      i >= 2 ? 0xf1ba58 : 0xc3cecb);
+            }
             auto color = [](int percent) -> DWORD {
                 if (percent >= 100) return 0xee6556;
                 return percent >= 80 ? 0xf1ba58 : 0x78b997;
@@ -729,7 +774,8 @@ void Rack::paint(HWND window, const x32::Mixer& mixer, const x32::Connections& c
             }
         }
         Graphics output(dc);
-        output.DrawImage(&buffer, 0, 0, client.right, client.bottom);
+        if (moving) output.SetInterpolationMode(InterpolationModeBilinear);
+        output.DrawImage(frameBuffer.get(), 0, 0, client.right, client.bottom);
     }
     if (!target) EndPaint(window, &ps);
 }
@@ -738,19 +784,21 @@ void Rack::paintPanel(Graphics& g, RectF b, bool rear, const x32::Mixer& mixer,
                      const x32::Connections& connections) {
     const bool fading = powerPhase == PowerPhase::fading;
     const bool powered = ready() || (fading && !fadingBootScreen && lcdBrightness > 0.6f);
+    const bool scaling = resizing || centerAmount != (centerZoom ? 1.f : 0.f);
     const auto saved = g.Save();
     g.TranslateTransform(b.X, b.Y);
     g.ScaleTransform(b.Width / width, b.Height / height);
-    g.SetInterpolationMode(InterpolationModeHighQualityBilinear);
+    g.SetInterpolationMode(scaling ? InterpolationModeBilinear : InterpolationModeHighQualityBilinear);
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
     // Cache engravings and hardware at the current window's physical pixel size.
-    const Gdiplus::Rect region = centerZoom ? centerBlock : Gdiplus::Rect(0, 0, width, height);
+    const bool focused = centerAmount == 1.f;
+    const Gdiplus::Rect region = focused ? centerBlock : Gdiplus::Rect(0, 0, width, height);
     const float sx = b.Width / width, sy = b.Height / height;
     const int pw = std::max(1, int(std::round(region.Width * sx)));
     const int ph = std::max(1, int(std::round(region.Height * sy)));
-    auto& plate = centerZoom ? centerPlate : plates[rear];
-    if (!plate || (!resizing && (plate->GetWidth() != UINT(pw) || plate->GetHeight() != UINT(ph)))) {
+    auto& plate = focused ? centerPlate : plates[rear];
+    if (!plate || (!scaling && (plate->GetWidth() != UINT(pw) || plate->GetHeight() != UINT(ph)))) {
         plate = std::make_unique<Bitmap>(pw, ph, PixelFormat32bppPARGB);
         Graphics art(plate.get());
         art.Clear(Color(25, 25, 26));
@@ -759,10 +807,11 @@ void Rack::paintPanel(Graphics& g, RectF b, bool rear, const x32::Mixer& mixer,
         art.SetSmoothingMode(SmoothingModeAntiAlias);
         art.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
         drawPlate(art, rear, *grain, *behringerLogo, rear ? *xUsbLogo : *x32RackLogo);
+        cacheRasterImage(*plate);
     }
     auto transform = g.Save();
     g.ResetTransform();
-    if (resizing) g.SetInterpolationMode(InterpolationModeBilinear);
+    if (scaling) g.SetInterpolationMode(InterpolationModeBilinear);
     g.DrawImage(plate.get(), int(std::round(b.X + region.X * sx)),
                 int(std::round(b.Y + region.Y * sy)), pw, ph);
     g.Restore(transform);
@@ -813,6 +862,30 @@ void Rack::paintPanel(Graphics& g, RectF b, bool rear, const x32::Mixer& mixer,
         }
     }
     if (!rear) {
+        auto cachedControl = [&](int id, std::array<float, 4> state, auto draw) {
+            const auto& c = controls[id];
+            const float logicalWidth = rotary(id) ? 112.f : c.w + 20.f;
+            const float logicalHeight = rotary(id) ? 112.f : c.h + 20.f;
+            const RectF area(c.x - logicalWidth / 2, c.y - logicalHeight / 2,
+                             logicalWidth, logicalHeight);
+            auto& cache = controlImages[id];
+            const int w = std::max(1, int(std::ceil(area.Width * sx)));
+            const int h = std::max(1, int(std::ceil(area.Height * sy)));
+            if (!cache.bitmap || cache.state != state ||
+                (!scaling && (cache.bitmap->GetWidth() != UINT(w) || cache.bitmap->GetHeight() != UINT(h)))) {
+                cache.bitmap = std::make_unique<Bitmap>(w, h, PixelFormat32bppPARGB);
+                cache.state = state;
+                Graphics art(cache.bitmap.get());
+                art.Clear(Color(0));
+                art.ScaleTransform(w / area.Width, h / area.Height);
+                art.TranslateTransform(-area.X, -area.Y);
+                art.SetSmoothingMode(SmoothingModeAntiAlias);
+                art.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+                draw(art);
+                cacheRasterImage(*cache.bitmap);
+            }
+            g.DrawImage(cache.bitmap.get(), area);
+        };
         if (powerPhase != PowerPhase::off) {
             Graphics display(lcdFrame.get());
             display.SetSmoothingMode(SmoothingModeAntiAlias);
@@ -872,7 +945,10 @@ void Rack::paintPanel(Graphics& g, RectF b, bool rear, const x32::Mixer& mixer,
             lamp(g, 406.5f, inputRow(i), 10, 4, i == 0 ? 0xff5538 : i < 3 ? yellow : 0x45ef85,
                  inputDb >= inputs[i] ? ledBrightness : 0.f);
         auto light = [&](int id, DWORD tint, bool on) {
-            keyLight(g, *grain, controls[id], tint, on ? ledBrightness : 0.f, motion[id].depth);
+            const float light = on ? ledBrightness : 0.f;
+            cachedControl(id, {float(tint), light, motion[id].depth, 0.f}, [&](Graphics& art) {
+                keyLight(art, *grain, controls[id], tint, light, motion[id].depth);
+            });
         };
         light(talkKey, 0xffab48, mixer.talkActive || mixer.talkActiveB);
         light(soloKey, 0xffad43, mixer.channel(panelStrip).solo);
@@ -881,22 +957,41 @@ void Rack::paintPanel(Graphics& g, RectF b, bool rear, const x32::Mixer& mixer,
         light(muteKey, 0xff594a, monitorMaster && panelStrip == x32::stereoStrip ? mixer.monitorMute : !mixer.level(panelStrip).on);
         bool access = usbRecording || GetTickCount64() < usbAccessUntil;
         light(usbKey, access ? 0xff5642 : 0x50e887, access || usbPlaying || page == usbKey);
-        knob(g, *materials, controls[talkLevel], 150 + 240 * mixer.talkLevel.normalized(), 0, true);
-        knob(g, *materials, controls[monitorLevel], 150 + 240 * mixer.monitorLevel.normalized(), 0, true);
+        for (auto id : {talkLevel, monitorLevel}) {
+            const float angle = 150 + 240 * (id == talkLevel ? mixer.talkLevel : mixer.monitorLevel).normalized();
+            cachedControl(id, {angle, 0.f, 0.f, 0.f}, [&](Graphics& art) {
+                knob(art, *materials, controls[id], angle, 0, true);
+            });
+        }
         for (auto id : {channelLevel, mainLevel}) {
             bool master = id == mainLevel || panelStrip == x32::stereoStrip;
             float db = master && monitorMaster ? mixer.monitorGain.db() : (master ? mixer.master : mixer.level(panelStrip)).fader.db();
-            levelRing(g, *materials, controls[id], powered ? db : -100.f, ledBrightness);
+            cachedControl(id, {powered ? db : -100.f, ledBrightness, motion[id].angle, motion[id].depth}, [&](Graphics& art) {
+                levelRing(art, *materials, controls[id], powered ? db : -100.f, ledBrightness);
+                knob(art, *materials, controls[id], motion[id].angle, motion[id].depth, false);
+            });
         }
-        for (auto id : {channelSelect, channelLevel, mainLevel, enc1, enc2, enc3, enc4, enc5, enc6})
-            knob(g, *materials, controls[id], motion[id].angle, motion[id].depth, false);
-        for (int i = 0; i < 10; ++i)
-            menuKey(g, *grain, controls[i], powered && (page == i || (i == utilityKey && utilityOpen()) || (i == muteGroupKey && muteGroupsOpen)),
-                    ledBrightness, motion[i].depth);
-        for (int i = pageLeft; i <= layerDown; ++i)
-            navigationKey(g, i, motion[i].depth);
+        for (auto id : {channelSelect, enc1, enc2, enc3, enc4, enc5, enc6}) {
+            cachedControl(id, {motion[id].angle, motion[id].depth, 0.f, 0.f}, [&](Graphics& art) {
+                knob(art, *materials, controls[id], motion[id].angle, motion[id].depth, false);
+            });
+        }
+        for (int i = 0; i < 10; ++i) {
+            const bool on = powered && (page == i || (i == utilityKey && utilityOpen()) || (i == muteGroupKey && muteGroupsOpen));
+            cachedControl(i, {float(on), ledBrightness, motion[i].depth, 0.f}, [&](Graphics& art) {
+                menuKey(art, *grain, controls[i], on, ledBrightness, motion[i].depth);
+            });
+        }
+        for (int i = pageLeft; i <= layerDown; ++i) {
+            cachedControl(i, {motion[i].depth, 0.f, 0.f, 0.f}, [&](Graphics& art) {
+                navigationKey(art, i, motion[i].depth);
+            });
+        }
         const float restingDepth = powerSwitchOn ? 0.75f : 0.f;
-        powerKey(g, *grain, restingDepth + (1.f - restingDepth) * motion[powerSwitch].depth);
+        const float powerDepth = restingDepth + (1.f - restingDepth) * motion[powerSwitch].depth;
+        cachedControl(powerSwitch, {powerDepth, 0.f, 0.f, 0.f}, [&](Graphics& art) {
+            powerKey(art, *grain, powerDepth);
+        });
         if (!presetUsb.empty()) drawUsbDrive(g);
         const bool headphones = connections.channel[x32::phones] >= 0;
         if (headphones && showAudioCables) analogCord(g, x32::phones, x32::PlugFinish::metal);

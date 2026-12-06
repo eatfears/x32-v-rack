@@ -971,15 +971,15 @@ void usbRecorderControls() {
         left.fill(.25f); right.fill(-.5f);
         for (int i=0; i<2200; ++i) {
             rec.append(left.data(),right.data(),blockSize);
-            rec.drain();
+            rec.flush();
         }
         rec.finish();
         file=rec.path;
         UsbPlayer player(file,48000);
         require(player.info.frames==2200*blockSize, "USB recording retains all frames");
         for (int i=0; i<2150; ++i) {
+            player.waitBuffered(blockSize);
             player.read(left,right,blockSize);
-            if (i%64==0) player.refill();
             require(left.back()==.25f && right.back()==-.5f, "stream stereo through ring wrap");
         }
         player.seek(0);
@@ -1901,6 +1901,7 @@ void testPanelModes(Rack& rack, HWND window, HDC dc, DWORD* pixels, int width, i
     require(!rack.zoomedToCenter(), "release outside LCD cancels zoom");
     click(rack, 750, 180, mixer);
     require(rack.zoomedToCenter(), "LCD opens center block from stacked panels");
+    rack.animateControls(GetTickCount64() + 300);
     rack.paint(window, mixer, connections, dc);
     GdiFlush();
     int cx, cy;
@@ -1924,6 +1925,7 @@ void testPanelModes(Rack& rack, HWND window, HDC dc, DWORD* pixels, int width, i
     require(rack.view().page == rackart::homeKey, "focused HOME opens page");
     click(rack, 750, 180, mixer);
     require(!rack.zoomedToCenter(), "second LCD click restores stacked panels");
+    rack.animateControls(GetTickCount64() + 300);
     stackedSocket(0, rackart::rearPanelY);
     auto indicators = [&] {
         rack.paint(window, mixer, connections, dc);

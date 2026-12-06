@@ -30,6 +30,7 @@ using HANDLE = FILE *;
 using HDC = CGContextRef;
 struct NativeSurface {
     int width = 0, height = 0;
+    int dpi = 96;
 };
 using HWND = NativeSurface *;
 struct POINT {
@@ -62,7 +63,7 @@ inline ULONGLONG GetTickCount64() {
         .count();
 }
 inline DWORD GetCurrentProcessId() { return getpid(); }
-inline int GetDpiForWindow(HWND) { return 96; }
+inline int GetDpiForWindow(HWND window) { return window->dpi; }
 inline int MulDiv(int a, int b, int c) { return a * b / c; }
 inline void GetClientRect(HWND w, RECT *r) { *r = {0, 0, w->width, w->height}; }
 inline HDC BeginPaint(HWND, PAINTSTRUCT *) { return nullptr; }

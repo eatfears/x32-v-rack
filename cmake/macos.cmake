@@ -19,15 +19,15 @@ set_source_files_properties(src/console/factory_presets.txt PROPERTIES MACOSX_PA
 set(X32_APP_ICON "${PROJECT_SOURCE_DIR}/src/resources/rack/x32-rack.icns")
 set_source_files_properties("${X32_APP_ICON}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 add_executable(X32Rack MACOSX_BUNDLE
-  src/platform/macos/app.mm src/platform/macos/connections.mm src/platform/macos/channel_names.cpp src/platform/macos/xusb_card.cpp
+  src/platform/macos/app.mm src/platform/macos/connections.mm src/platform/macos/channel_names.cpp src/audio/xusb_card.cpp
   src/audio/monitor.cpp src/audio/physical_audio.cpp ${X32_IMAGES} ${X32_APP_ICON} src/console/factory_presets.txt)
 target_compile_options(X32Rack PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
-target_link_libraries(X32Rack PRIVATE x32_panel x32_remote x32_media x32_input_files rtaudio "-framework AudioUnit" "-framework CoreAudio" "-framework CoreMIDI" "-framework AVFoundation" "-framework UniformTypeIdentifiers")
+target_link_libraries(X32Rack PRIVATE x32_panel x32_remote x32_media x32_input_files rtaudio "-framework AudioUnit" "-framework CoreAudio" "-framework CoreMIDI" "-framework AVFoundation" "-framework UniformTypeIdentifiers" "-framework QuartzCore")
 set_target_properties(X32Rack PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/src/platform/macos/Info.plist.in" MACOSX_BUNDLE_BUNDLE_NAME "X32 Rack" MACOSX_BUNDLE_GUI_IDENTIFIER "org.x32rack.emulator" MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
 install(TARGETS X32Rack BUNDLE DESTINATION .)
 
 add_library(X32Usb MODULE src/platform/macos/xusb_driver.cpp)
-target_include_directories(X32Usb PRIVATE src)
+target_include_directories(X32Usb PRIVATE src "${PROJECT_BINARY_DIR}/generated")
 target_compile_options(X32Usb PRIVATE -fblocks)
 target_link_libraries(X32Usb PRIVATE "-framework CoreAudio" "-framework CoreFoundation")
 set_target_properties(X32Usb PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION driver PREFIX "" MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/src/platform/macos/DriverInfo.plist.in")

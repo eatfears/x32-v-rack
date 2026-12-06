@@ -1,5 +1,4 @@
 #include "physical_audio.h"
-#include <cmath>
 #include <stdexcept>
 
 std::vector<AudioDevice>& PhysicalAudio::devices(bool asio) {
@@ -56,12 +55,8 @@ void PhysicalAudio::preloadDevices(HWND owner) {
         if (device.ID == saved.inputDevice || device.ID == saved.outputDevice)
             device.channelNames(owner, saved.asio);
 }
-x32::MeterLevels PhysicalAudio::meters(x32::Spectrum& spectrum) {
-    std::lock_guard<std::mutex> guard(meterMutex);
-    spectrum.updateFrom(publishedSpectrum);
-    return meterLevels;
-}
 void PhysicalAudio::start(const x32::Mixer& mixer, const x32::Inputs& inputs, int selected, x32::RtaView view) {
+    if (active()) throw std::logic_error("Audio is already running.");
     resolveDevices(setup, devices(setup.asio));
     auto& api = *drivers[setup.asio];
     RtAudio::StreamParameters in{}, out{};
@@ -80,16 +75,9 @@ void PhysicalAudio::start(const x32::Mixer& mixer, const x32::Inputs& inputs, in
     if ((in.nChannels && in.nChannels > api.getDeviceInfo(in.deviceId).inputChannels) ||
         (out.nChannels && out.nChannels > api.getDeviceInfo(out.deviceId).outputChannels))
         throw std::runtime_error("The selected audio device does not have the assigned channel.");
-    sources = &inputs;
-    mix.reset(mixer);
-    pendingMeters = activeMeters = {selected, x32::analysisTap(mixer,selected,view)};
-    history.reset();
-    analyzer.configure(mixer.rate());
-    remoteAnalyzer.configure(mixer.rate());
-    if (out.nChannels) transition = std::make_unique<x32::PortTransition>();
-    position = 0;
+    engine.prepare(mixer, inputs, setup.cables, out.nChannels, selected, view, &card);
     failed = false;
-    outputChannels = out.nChannels;
+    deviceXruns = 0;
     unsigned frames = setup.frames;
     RtAudio::StreamOptions opts{};
     opts.flags = RTAUDIO_NONINTERLEAVED;
@@ -115,76 +103,29 @@ void PhysicalAudio::stop() {
     stream = nullptr;
     streamFrames = 0;
     streamLatencyMs = 0;
-    loadMeter.reset();
-    transition.reset();
-    meterLevels = {};
-    analyzer.stop();
-    publishedSpectrum = {};
-    for (auto& peak : peaks)
-        peak.store(0);
-    lastSocketPeaks.fill(0.f);
-    left = right = 0;
+    engine.stop();
 }
 void PhysicalAudio::checkStream() {
-    if (failed || !stream->isStreamRunning()) {
+    if (failed || engine.failed() || (stream && !stream->isStreamRunning())) {
         invalidateDevices();
         stop();
         throw std::runtime_error("Audio stream stopped. Check the device connection.");
     }
 }
-void PhysicalAudio::updateMix(const x32::Mixer& mixer) {
-    std::lock_guard<std::mutex> guard(mixerMutex);
-    mix.update(mixer);
-}
-void PhysicalAudio::selectMeters(int selected, x32::RtaTap tap, x32::RtaTap remote) {
-    std::lock_guard<std::mutex> guard(mixerMutex);
-    pendingMeters = {selected,tap,remote};
+void PhysicalAudio::startInternal(const x32::Mixer& mixer, const x32::Inputs& inputs, int selected, x32::RtaView view) {
+    if (active()) throw std::logic_error("Audio is already running.");
+    engine.prepare(mixer, inputs, setup.cables, 0, selected, view, &card);
+    failed = false;
+    deviceXruns = 0;
+    engine.startInternal();
 }
 void PhysicalAudio::unplug(int port) {
-    std::lock_guard<std::mutex> guard(clipMutex);
-    if (port >= x32::xlrIn && port < x32::xlrOut && setup.cables.channel[port] >= 0) {
-        peaks[port].store(0.f, std::memory_order_relaxed);
-        lastSocketPeaks[port] = 0.f;
-    }
+    engine.unplug(port);
     setup.cables.unplug(port);
 }
-int PhysicalAudio::callback(void* out, void* in, unsigned count, double, RtAudioStreamStatus, void* self) {
+int PhysicalAudio::callback(void* out, void* in, unsigned count, double, RtAudioStreamStatus status, void* self) {
     auto& audio = *static_cast<PhysicalAudio*>(self);
-    const auto start = x32::AudioLoadMeter::Clock::now();
-    audio.process(static_cast<float*>(out), static_cast<float*>(in), count);
-    audio.loadMeter.record(count, start, x32::AudioLoadMeter::Clock::now(), audio.mix.current().rate());
+    if (status) audio.deviceXruns.fetch_add(1, std::memory_order_relaxed);
+    audio.engine.process(static_cast<float*>(out), static_cast<float*>(in), count);
     return 0;
-}
-void PhysicalAudio::process(float* output, const float* input, unsigned frames) {
-    {
-        std::unique_lock<std::mutex> guard(mixerMutex, std::try_to_lock);
-        if (guard.owns_lock()) {
-            activeMeters = pendingMeters;
-            mix.apply(position ? transition.get() : nullptr, history);
-        }
-    }
-    std::unique_lock<std::mutex> guard(clipMutex, std::try_to_lock);
-    if (!guard.owns_lock()) {
-        if (output) std::fill_n(output, std::size_t(outputChannels) * frames, 0.f);
-        position += frames;
-        return;
-    }
-    auto levels = x32::renderPorts(setup.cables, mix.current(), *sources, activeMeters.channel, position, input, output,
-                                   outputChannels, frames, nullptr, &history, transition.get(), &analyzer,
-                                   activeMeters.tap, &remoteAnalyzer, activeMeters.remote, recorder, player, &card);
-    position += frames;
-    // Keep transients from every audio block until the UI samples this port.
-    for (int p = 0; p < x32::socketCount; ++p) {
-        float pending = peaks[p].load(std::memory_order_relaxed);
-        float peak = levels.sockets[p];
-        while (peak > pending &&
-               !peaks[p].compare_exchange_weak(pending, peak, std::memory_order_relaxed)) {}
-    }
-    std::unique_lock<std::mutex> meters(meterMutex, std::try_to_lock);
-    if (meters.owns_lock()) {
-        meterLevels = levels.meters;
-        publishedSpectrum.updateFrom(analyzer.spectrum());
-    }
-    left = levels.main.left;
-    right = levels.main.right;
 }

@@ -1,4 +1,5 @@
 #include "xusb_bus.h"
+#include "audio/xusb_version.h"
 #include <objbase.h>
 #include <iasiodrv.h>
 #include <atomic>
@@ -19,7 +20,7 @@ using Clock = std::chrono::steady_clock;
 class Driver final : public IASIO {
     std::atomic<ULONG> references{1};
     xusb::Mapping bus;
-    HANDLE console{}, lease{};
+    HANDLE console{}, lease{}, versionMapping{};
     unsigned generation{}, rate{}, inputs{}, outputs{};
     long frames = 256;
     ASIOCallbacks host{};
@@ -36,19 +37,41 @@ class Driver final : public IASIO {
                bus.data->consolePid && bus.data->generation == generation;
     }
     void process() {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
         timeBeginPeriod(1);
-        auto deadline = Clock::now();
-        const auto period = std::chrono::nanoseconds(uint64_t(frames) * 1000000000 / rate);
+        const auto epoch = Clock::now();
+        std::uint64_t sample = 0;
         for (long half = 0; running; half ^= 1) {
+            auto deadline = epoch + std::chrono::duration_cast<Clock::duration>(
+                std::chrono::duration<double>(double(sample) / rate));
+            std::this_thread::sleep_until(deadline);
+            if (!running) break;
+            if (sample) {
+                const auto elapsed = std::uint64_t(std::chrono::duration<double>(Clock::now() - epoch).count() * rate);
+                // A stalled callback loses device time; it must not shift all later audio.
+                if (elapsed >= sample + frames) {
+                    sample = elapsed / frames * frames;
+                    deadline = epoch + std::chrono::duration_cast<Clock::duration>(
+                        std::chrono::duration<double>(double(sample) / rate));
+                }
+            }
+            for (auto plane : record[half]) if (plane) std::fill_n(plane, frames, 0.f);
             {
-                xusb::Lock lock(bus.mutex);
-                if (!lock.held || !online()) break;
-                bus.data->record.pop(record[half], frames);
+                xusb::Shared::Access access(*bus.data, true);
+                if (access.held) {
+                    if (!online()) break;
+                    // ASIO input is the preceding block; output starts next block.
+                    bus.data->readCapture(frames, std::int64_t(sample) - frames,
+                        [&](unsigned ch, unsigned f, float value) {
+                            if (record[half][ch]) record[half][ch][f] = value;
+                        });
+                }
             }
             ASIOTime timing{};
             {
                 std::lock_guard<std::mutex> lock(timeLock);
-                timestamp = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();
+                position = sample;
+                timestamp = std::chrono::duration_cast<std::chrono::nanoseconds>(deadline.time_since_epoch()).count();
                 timing.timeInfo.systemTime = {ULONG(timestamp >> 32), ULONG(timestamp)};
                 timing.timeInfo.samplePosition = {ULONG(position >> 32), ULONG(position)};
             }
@@ -58,15 +81,13 @@ class Driver final : public IASIO {
                 host.bufferSwitchTimeInfo(&timing, half, ASIOTrue);
             } else host.bufferSwitch(half, ASIOTrue);
             {
-                xusb::Lock lock(bus.mutex);
-                if (!lock.held || !online()) break;
-                bus.data->playback.push(playback[half], frames);
+                xusb::Shared::Access access(*bus.data, true);
+                if (access.held) {
+                    if (!online()) break;
+                    bus.data->playback.pushAt(playback[half], frames, std::int64_t(sample) + frames);
+                }
             }
-            deadline += period;
-            if (deadline < Clock::now() - period) deadline = Clock::now();
-            std::this_thread::sleep_until(deadline);
-            std::lock_guard<std::mutex> lock(timeLock);
-            position += frames;
+            sample += frames;
         }
         timeEndPeriod(1);
         if (running.exchange(false) && host.asioMessage)
@@ -106,13 +127,17 @@ public:
                (rate == 44100 || rate == 48000);
     }
     void getDriverName(char* name) override { strcpy_s(name, 32, driverName); }
-    long getDriverVersion() override { return 1; }
+    long getDriverVersion() override { return xusb::driverRevision; }
     void getErrorMessage(char* s) override { strcpy_s(s,124,"Connect the rear X-USB cable and power on X32 Rack."); }
     ASIOError getChannels(long* in, long* out) override {
         *in = inputs; *out = outputs;
         return console ? ASE_OK : ASE_NotPresent;
     }
-    ASIOError getLatencies(long* in, long* out) override { *in = *out = frames; return ASE_OK; }
+    ASIOError getLatencies(long* in, long* out) override {
+        *in = frames + xusb::bridgeLatency;
+        *out = frames;
+        return ASE_OK;
+    }
     ASIOError getBufferSize(long* low, long* high, long* preferred, long* step) override {
         *low = 64; *high = 2048; *preferred = 256; *step = -1; return ASE_OK;
     }
@@ -159,6 +184,18 @@ public:
         }
         try { memory.resize(size_t(size) * count * 2); }
         catch (...) { CloseHandle(lease); lease = nullptr; return ASE_NoMemory; }
+        versionMapping = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
+                                            sizeof(DWORD), xusb::revisionMapping);
+        auto version = versionMapping ? static_cast<DWORD*>(MapViewOfFile(versionMapping,
+            FILE_MAP_WRITE, 0, 0, sizeof(DWORD))) : nullptr;
+        if (version) {
+            *version = xusb::driverRevision;
+            UnmapViewOfFile(version);
+        } else if (versionMapping) {
+            // Diagnostics must not prevent the audio stream from opening.
+            CloseHandle(versionMapping);
+            versionMapping = nullptr;
+        }
         frames = size; host = *callbacks;
         for (long i = 0; i < count; ++i) for (int half = 0; half < 2; ++half) {
             float* plane = memory.data() + (2*i + half) * size;
@@ -173,12 +210,20 @@ public:
         if (memory.empty() || worker.joinable()) return ASE_InvalidMode;
         xusb::Lock lock(bus.mutex);
         if (!lock.held || !online()) return ASE_NotPresent;
-        bus.data->playback.clear(); bus.data->record.clear();
-        position = timestamp = 0;
-        bus.data->hostFrames = static_cast<std::uint16_t>(frames);
-        running = bus.data->streaming = true;
+        bus.startStream(true, unsigned(frames));
+        generation = bus.data->generation;
+        {
+            std::lock_guard<std::mutex> timeGuard(timeLock);
+            position = timestamp = 0;
+        }
+        running = true;
         try { worker = std::thread(&Driver::process, this); }
-        catch (...) { running = bus.data->streaming = false; return ASE_NoMemory; }
+        catch (...) {
+            running = false;
+            bus.stopStream();
+            generation = bus.data->generation;
+            return ASE_NoMemory;
+        }
         return ASE_OK;
     }
     ASIOError stop() override {
@@ -187,8 +232,8 @@ public:
         if (lease) {
             xusb::Lock lock(bus.mutex);
             if (lock.held && online()) {
-                bus.data->streaming = false;
-                bus.data->hostFrames = 0;
+                bus.stopStream();
+                generation = bus.data->generation;
             }
         }
         return ASE_OK;
@@ -196,6 +241,7 @@ public:
     ASIOError disposeBuffers() override {
         stop();
         memory.clear(); record = {}; playback = {};
+        if (versionMapping) { CloseHandle(versionMapping); versionMapping = nullptr; }
         if (lease) { CloseHandle(lease); lease = nullptr; }
         return ASE_OK;
     }

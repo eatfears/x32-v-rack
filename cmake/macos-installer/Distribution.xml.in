@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>X32 Rack</title>
+  <welcome file="Welcome.html"/>
+  <options customize="never" require-scripts="true" rootVolumeOnly="true"/>
+  <choices-outline>
+    <line choice="default"/>
+  </choices-outline>
+  <choice id="default" visible="false">
+    <pkg-ref id="org.x32rack.emulator"/>
+  </choice>
+  <pkg-ref id="org.x32rack.emulator" version="@VERSION@" onConclusion="none">X32Rack-component.pkg</pkg-ref>
+</installer-gui-script>

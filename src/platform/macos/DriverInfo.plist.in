@@ -5,6 +5,7 @@
 <key>CFBundleIdentifier</key><string>org.x32rack.xusb</string>
 <key>CFBundleName</key><string>X32 Virtual X-USB</string>
 <key>CFBundlePackageType</key><string>BNDL</string>
+<key>X32UsbDriverRevision</key><integer>@X32_USB_DRIVER_REVISION@</integer>
 <key>CFBundleVersion</key><string>@PROJECT_VERSION@</string>
 <key>CFBundleShortVersionString</key><string>@PROJECT_VERSION@</string>
 <key>CFPlugInDynamicRegistration</key><false/>

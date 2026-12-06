@@ -129,25 +129,21 @@ void usbError(HWND owner, const std::exception& e) {
     MessageBoxW(owner, error, L"USB Recorder", MB_ICONERROR);
 }
 
-void finishRecording(App& app, bool drain = true) {
+void finishRecording(App& app, bool reportError = true) {
     if (!app.recorder) return;
     app.monitor.setRecorder(nullptr);
     auto recorder = std::move(app.recorder);
     app.rack.usbRecording = false;
     std::string error;
-    if (drain) {
-        try { recorder->drain(); }
-        catch (const std::exception& e) { error = e.what(); }
-    }
-    app.rack.recordSeconds = recorder->seconds();
     try { recorder->finish(); }
     catch (const std::exception& e) { error = e.what(); }
+    app.rack.recordSeconds = recorder->seconds();
     app.rack.refreshTracks();
     app.rack.loadedTrack = recorder->path.filename();
     auto found = std::find(app.rack.tracks.begin(),app.rack.tracks.end(),app.rack.loadedTrack);
     if (found != app.rack.tracks.end()) app.rack.trackRow = int(found - app.rack.tracks.begin());
     InvalidateRect(app.front, nullptr, FALSE);
-    if (!error.empty()) usbError(app.front, std::runtime_error(error));
+    if (reportError && !error.empty()) usbError(app.front, std::runtime_error(error));
 }
 
 void stopPlayback(App& app) {
@@ -426,7 +422,7 @@ void tick(App& app) {
         app.osc.rtaTap(app.mixer, app.rack.displayStrip));
     if (app.player) {
         try {
-            app.player->refill();
+            app.player->check();
             auto pos = app.player->position();
             unsigned seconds = pos / app.player->info.rate;
             changed |= seconds != app.rack.recordSeconds;
@@ -449,7 +445,7 @@ void tick(App& app) {
     }
     if (app.recorder) {
         try {
-            app.recorder->drain();
+            app.recorder->check();
             unsigned seconds = app.recorder->seconds();
             changed |= seconds != app.rack.recordSeconds;
             app.rack.recordSeconds = seconds;

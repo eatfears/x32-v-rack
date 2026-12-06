@@ -1,0 +1,16 @@
+#!/bin/sh
+
+# An offline target will load the new driver when it next boots.
+if [ "${3:-/}" != / ]; then
+    echo "X32 Rack: CoreAudio restart skipped for offline target: $3"
+    exit 0
+fi
+
+# launchd starts CoreAudio again with the newly installed HAL plug-in.
+if /usr/bin/pgrep -x coreaudiod >/dev/null; then
+    if ! /usr/bin/killall -KILL coreaudiod; then
+        echo "X32 Rack: Could not restart CoreAudio. Restart the audio service or macOS before using X-USB." >&2
+        exit 1
+    fi
+fi
+exit 0

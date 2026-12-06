@@ -1,6 +1,7 @@
 #pragma once
 #include "platform/sockets.h"
 #include "signal/rta.h"
+#include "console/control.h"
 #include <memory>
 #include <map>
 #include <fstream>
@@ -8,7 +9,6 @@
 #include <string_view>
 #include <vector>
 
-class Rack;
 namespace x32 { struct ConsoleSetup; struct MeterLevels; }
 std::string oscReply(std::string_view packet, x32::Mixer& mixer, bool& changed,
                      x32::ConsoleSetup* setup = nullptr, const char* networkAddress = "127.0.0.1");
@@ -16,9 +16,9 @@ std::string oscReply(std::string_view packet, x32::Mixer& mixer, bool& changed,
 class Osc {
 public:
     Osc();
-    bool open(HWND receiver, UINT message, Rack* console = nullptr, unsigned short port = 10023);
+    bool open(HWND receiver, UINT message, x32::ConsoleControl* console = nullptr, unsigned short port = 10023);
     unsigned short port() const;
-    void syncCable(HWND receiver, UINT message, Rack& console, ULONGLONG now, unsigned short port = 10023);
+    void syncCable(HWND receiver, UINT message, x32::ConsoleControl& console, ULONGLONG now, unsigned short port = 10023);
     bool hasRemoteClient(ULONGLONG now) const;
     x32::RtaTap rtaTap(const x32::Mixer&, int selected) const;
     void close();
@@ -29,7 +29,7 @@ public:
 private:
     struct State;
     std::unique_ptr<State> state;
-    Rack* rack = nullptr;
+    x32::ConsoleControl* control = nullptr;
     int rtaSource = -1;
     struct MeterSubscription {
         sockaddr_in peer;

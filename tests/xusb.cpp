@@ -1,4 +1,5 @@
 #include "audio/xusb_card.h"
+#include "audio/audio_engine.h"
 #include "audio/xusb_registration.h"
 #include "audio/xusb_install_files.h"
 #include <objbase.h>
@@ -13,20 +14,35 @@ namespace {
 void require(bool ok, const char* message) {
     if (!ok) throw std::runtime_error(message);
 }
-constexpr int frames = 256;
+int frames = 256;
 std::vector<ASIOBufferInfo> buffers;
-std::atomic<bool> matched{}, reset{};
+std::atomic<bool> matched{}, reset{}, latencyMatched{}, latencyWrong{};
+IASIO* activeDriver{};
+long reportedLatency{};
 int inputs, outputs;
 float marker(int channel) { return (channel + 1) / 64.f; }
 void switchBuffer(long half, ASIOBool) {
+    ASIOSamples pos{};
+    ASIOTimeStamp stamp{};
+    activeDriver->getSamplePosition(&pos, &stamp);
+    const auto sample = std::int64_t((std::uint64_t(pos.hi) << 32) | pos.lo);
     bool ok = true;
     for (auto& b : buffers) {
         float* p = static_cast<float*>(b.buffers[half]);
         if (b.isInput) {
             long source = b.channelNum ^ 1;
             float expected = source < outputs ? marker(source) : 0.f;
-            ok &= std::all_of(p, p + frames, [=](float v){return v == expected;});
-        } else std::fill_n(p, frames, marker(b.channelNum));
+            for (int f = 0; f < frames; ++f) {
+                const bool impulse = sample + f >= reportedLatency &&
+                    (sample + f - reportedLatency) % 4096 == 13;
+                ok &= p[f] == (impulse ? -expected : expected);
+                if (p[f] < 0.f) {
+                    if (impulse && p[f] == -expected) latencyMatched = true;
+                    else latencyWrong = true;
+                }
+            }
+        } else for (int f = 0; f < frames; ++f)
+            p[f] = marker(b.channelNum) * ((sample + f) % 4096 == 13 ? -1.f : 1.f);
     }
     if (ok) matched = true;
 }
@@ -47,6 +63,7 @@ void checkHost(const std::filesystem::path& exe, int mode) {
     factory->Release();
     if (mode < 0) require(!driver->init(nullptr), "disconnected card opened");
     else {
+        frames = 64 << mode;
         require(driver->init(nullptr), "init");
         long nIn{}, nOut{};
         driver->getChannels(&nIn,&nOut);
@@ -66,10 +83,16 @@ void checkHost(const std::filesystem::path& exe, int mode) {
         }
         ASIOCallbacks cb{switchBuffer,nullptr,message,nullptr};
         require(driver->createBuffers(buffers.data(),long(buffers.size()),frames,&cb) == ASE_OK, "buffers");
+        long inputLatency{}, outputLatency{};
+        require(driver->getLatencies(&inputLatency, &outputLatency) == ASE_OK &&
+                inputLatency == frames + xusb::bridgeLatency && outputLatency == frames,
+                "ASIO includes bridge and adapter buffering in reported latency");
+        reportedLatency = inputLatency + outputLatency;
+        activeDriver = driver;
         require(driver->start() == ASE_OK, "ASIO start");
         auto until = GetTickCount64() + 5000;
-        while (!matched && GetTickCount64() < until) Sleep(2);
-        require(matched, "32-channel round trip");
+        while ((!matched || !latencyMatched) && GetTickCount64() < until) Sleep(2);
+        require(matched && latencyMatched && !latencyWrong, "32-channel round trip with exact reported latency");
         HANDLE done = OpenEventW(EVENT_MODIFY_STATE,FALSE,L"Local\\X32Rack.XUSB.TestRoundtrip");
         require(done && SetEvent(done), "notify console");
         CloseHandle(done);
@@ -109,7 +132,7 @@ void exercise(const std::filesystem::path& exe) {
     x32::Mixer mix;
     x32::Inputs sources;
     x32::Connections physical;
-    x32::ProcessingHistory history;
+    AudioEngine engine;
     for (int i = 0; i < 32; ++i) mix.userOut[i] = 129 + (i ^ 1);
     for (int i = 0; i < 4; ++i) mix.digital[i] = x32::Bank(int(x32::Bank::userOut1)+i);
     HANDLE roundtrip = CreateEventW(nullptr,TRUE,FALSE,L"Local\\X32Rack.XUSB.TestRoundtrip");
@@ -117,33 +140,31 @@ void exercise(const std::filesystem::path& exe) {
     for (int mode = -1; mode < 6; ++mode) {
         ResetEvent(roundtrip);
         if (mode >= 0) {
+            frames = 64 << mode;
             mix.cardMode = mode;
             mix.rateIndex = mode % 2;
             mix.playback = mode % 2;
             card.configure(true,mix);
+            engine.prepare(mix, sources, physical, 0, 0, x32::RtaView::hidden, &card);
+            engine.startInternal();
         }
         auto command = L"\"" + exe.wstring() + L"\" --host " + std::to_wstring(mode);
         STARTUPINFOW startup{sizeof(startup)};
         PROCESS_INFORMATION proc{};
         require(CreateProcessW(exe.c_str(),command.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&proc), "launch host");
         CloseHandle(proc.hThread);
-        size_t position = 0;
         auto until = GetTickCount64() + 8000;
         while (WaitForSingleObject(proc.hProcess,1) == WAIT_TIMEOUT && GetTickCount64() < until) {
             const auto stream = card.stream();
-            if (const unsigned waiting = stream.playback) {
-                require(stream.rate == mix.rate() && stream.hostFrames == frames, "USB buffer diagnostics");
-                auto level = x32::renderPorts(physical,mix,sources,0,position,nullptr,nullptr,0,waiting,nullptr,
-                    &history,nullptr,nullptr,{},nullptr,{},nullptr,nullptr,&card);
-                require(level.meters.inputs[0] == (mix.playback ? marker(0) : 0.f), "Record / Play input patch");
-                position += waiting;
-            }
+            if (stream.rate) require(stream.rate == mix.rate() && stream.hostFrames == frames, "USB buffer diagnostics");
+            require(!engine.failed(), "real audio engine remains active during ASIO roundtrip");
             if (WaitForSingleObject(roundtrip,0) == WAIT_OBJECT_0) {
                 if (mode % 2) card.disconnect();
                 else { mix.cardMode = 5; card.configure(true,mix); }
                 ResetEvent(roundtrip);
             }
         }
+        engine.stop();
         DWORD status{};
         GetExitCodeProcess(proc.hProcess,&status);
         CloseHandle(proc.hProcess);

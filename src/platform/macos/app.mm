@@ -9,6 +9,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <Cocoa/Cocoa.h>
 #import <CoreMIDI/CoreMIDI.h>
+#import <QuartzCore/QuartzCore.h>
 #include <cmath>
 #include <utility>
 
@@ -19,12 +20,13 @@ struct App {
     SettingsFile settings;
     x32::ShowStore show{settings.showFolder()};
     Rack rack;
-    Monitor monitor;
     Osc osc;
     NativeSurface surface;
     decltype(Settings::files) files{};
     std::unique_ptr<UsbRecorder> recorder;
     std::unique_ptr<UsbPlayer> player;
+    // Destroy the audio owner before the feeds and source clips it borrows.
+    Monitor monitor;
     unsigned savedShow = 0, savedLibrary = 0;
     std::future<void> showWriter;
     bool saveSettings = true, saveShow = true, saveLibrary = true, editing = false, audioFailed = false;
@@ -49,11 +51,6 @@ struct App {
         auto old = std::move(recorder);
         rack.usbRecording = false;
         std::string error;
-        try {
-            old->drain();
-        } catch (const std::exception &e) {
-            error = e.what();
-        }
         try {
             old->finish();
         } catch (const std::exception &e) {
@@ -266,18 +263,30 @@ struct App {
         if (!editing)
             monitor.fill(mixer, inputs, rack.displayStrip, rtaView(), osc.rtaTap(mixer, rack.displayStrip));
         if (recorder) {
-            recorder->drain();
-            rack.recordSeconds = recorder->seconds();
+            try {
+                recorder->check();
+                rack.recordSeconds = recorder->seconds();
+            } catch (const std::exception& e) {
+                std::string message = e.what();
+                try { finishRecording(); }
+                catch (const std::exception& finalError) { message = finalError.what(); }
+                nativeError(std::runtime_error(message));
+            }
         }
         if (player) {
-            player->refill();
-            rack.recordSeconds = player->position() / mixer.rate();
-            if (player->position() == player->info.frames) {
-                auto tracks = rack.tracks;
-                auto it = std::find(tracks.begin(), tracks.end(), rack.loadedTrack);
+            try {
+                player->check();
+                rack.recordSeconds = player->position() / mixer.rate();
+                if (player->position() == player->info.frames) {
+                    auto tracks = rack.tracks;
+                    auto it = std::find(tracks.begin(), tracks.end(), rack.loadedTrack);
+                    stopPlayback();
+                    if (mixer.playbackFolder && it != tracks.end() && ++it != tracks.end())
+                        track(*it);
+                }
+            } catch (const std::exception& e) {
                 stopPlayback();
-                if (mixer.playbackFolder && it != tracks.end() && ++it != tracks.end())
-                    track(*it);
+                nativeError(e);
             }
         }
         rack.meters = monitor.meters(rack.spectrum);
@@ -313,9 +322,12 @@ struct App {
 @property NSWindow *window;
 @property X32View *view;
 @property NSTimer *timer;
+@property CADisplayLink *displayLink API_AVAILABLE(macos(14.0));
+@property BOOL framePending;
 - (void)changed;
 - (void)connections:(id)sender;
 - (void)tick:(id)sender;
+- (void)refreshFrame:(id)sender;
 - (void)fitRackWindow;
 - (void)cycle:(id)sender;
 @end
@@ -329,7 +341,11 @@ struct App {
 - (void)updateSurface {
     CGFloat scale = self.window.backingScaleFactor;
     self.controller->app->surface = {int(self.bounds.size.width * scale),
-                                     int(self.bounds.size.height * scale)};
+                                     int(self.bounds.size.height * scale), int(std::lround(96 * scale))};
+}
+- (void)viewDidChangeBackingProperties {
+    [super viewDidChangeBackingProperties];
+    self.needsDisplay = YES;
 }
 - (void)viewWillStartLiveResize {
     [super viewWillStartLiveResize];
@@ -595,8 +611,11 @@ struct App {
     auto alert = [NSAlert new];
     alert.messageText = @"Virtual X-USB";
     alert.informativeText =
-        @"Install X32Usb.driver using the included installer package, then restart macOS. Select X-USB "
-        @"(Virtual) in your DAW and connect the rear USB cable on the console.";
+        @"Save your work and close your DAW and X32 Rack before installing the included package. "
+        @"The installer restarts CoreAudio, briefly interrupting audio in all apps. "
+        @"Reopen X32 Rack and your DAW, select X-USB (Virtual) and connect the rear USB cable on the console.\n\n"
+        @"If an older driver is still loaded, close audio apps and run sudo killall -9 coreaudiod "
+        @"in Terminal, then reopen the apps. Restarting macOS is a fallback.";
     [alert runModal];
 }
 - (void)tick:(id)sender {
@@ -605,15 +624,28 @@ struct App {
         return;
     try {
         app->tick();
-        app->rack.animateControls(GetTickCount64());
         [self midi];
         if (GetTickCount64() >= app->nextSave) {
             app->nextSave = GetTickCount64() + 1000;
             app->save(self.window, false);
         }
-        self.view.needsDisplay = YES;
+        self.framePending = YES;
+        if (@available(macOS 14.0, *)) {
+            if (self.displayLink) return;
+        }
+        [self refreshFrame:sender];
     } catch (const std::exception &e) {
         [self failed:e];
+    }
+}
+- (void)refreshFrame:(id)sender {
+    (void)sender;
+    if (!app || app->editing || !(self.window.occlusionState & NSWindowOcclusionStateVisible))
+        return;
+    const bool animated = app->rack.animateControls(GetTickCount64());
+    if (animated || self.framePending) {
+        self.framePending = NO;
+        self.view.needsDisplay = YES;
     }
 }
 - (void)midi {
@@ -751,12 +783,16 @@ struct App {
               }
             });
         app->rack.beginBoot();
-        self.timer = [NSTimer timerWithTimeInterval:1. / 36
+        self.timer = [NSTimer timerWithTimeInterval:1. / 60
                                              target:self
                                            selector:@selector(tick:)
                                            userInfo:nil
                                             repeats:YES];
         [[NSRunLoop mainRunLoop] addTimer:self.timer forMode:NSRunLoopCommonModes];
+        if (@available(macOS 14.0, *)) {
+            self.displayLink = [self.view displayLinkWithTarget:self selector:@selector(refreshFrame:)];
+            [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+        }
         if (saved.fullscreen)
             [self.window toggleFullScreen:nil];
     } catch (const std::exception &e) {
@@ -779,6 +815,7 @@ struct App {
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
     (void)sender;
     [self.timer invalidate];
+    if (@available(macOS 14.0, *)) [self.displayLink invalidate];
     if (app) {
         try {
             app->stop();

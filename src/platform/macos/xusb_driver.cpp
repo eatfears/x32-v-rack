@@ -1,4 +1,5 @@
 #include "audio/xusb_bus.h"
+#include "audio/xusb_version.h"
 #include <CoreAudio/AudioHardware.h>
 #include <CoreAudio/AudioServerPlugIn.h>
 #include <CoreFoundation/CFPlugInCOM.h>
@@ -63,22 +64,26 @@ void changed(AudioObjectID object, std::initializer_list<AudioObjectPropertySele
     }
 }
 void monitor(void *) {
-    if (!bus.data && !bus.open(true))
+    if (!bus.data)
         return;
     unsigned hz = rate, in = inputChannels, out = outputChannels;
+    bool connected = false;
     {
         xusb::Lock lock(bus.mutex, true);
-        if (!lock.held || !consoleOnline())
+        if (!lock.held)
             return;
         auto &state = *bus.data;
-        if ((state.rate != 44100 && state.rate != 48000) || state.inputs < 1 || state.inputs > 32 ||
-            state.outputs < 1 || state.outputs > 32)
-            return;
-        hz = state.rate;
-        in = state.inputs;
-        out = state.outputs;
+        connected = consoleOnline() && (state.rate == 44100 || state.rate == 48000) &&
+                    state.inputs >= 1 && state.inputs <= 32 && state.outputs >= 1 && state.outputs <= 32;
+        if (connected) {
+            hz = state.rate;
+            in = state.inputs;
+            out = state.outputs;
+        } else if (state.streaming) {
+            bus.stopStream();
+        }
     }
-    if (hz != rate || in != inputChannels || out != outputChannels)
+    if (connected && (hz != rate || in != inputChannels || out != outputChannels))
         request(hz, in, out);
 }
 template <class T> std::vector<BYTE> bytes(const T &value) {
@@ -86,6 +91,7 @@ template <class T> std::vector<BYTE> bytes(const T &value) {
     return {p, p + sizeof(value)};
 }
 std::vector<BYTE> ids(std::initializer_list<AudioObjectID> values) {
+    if (!values.size()) return {};
     const auto *p = reinterpret_cast<const BYTE *>(values.begin());
     return {p, p + values.size() * sizeof(AudioObjectID)};
 }
@@ -153,6 +159,13 @@ std::vector<BYTE> property(AudioObjectID id, const AudioObjectPropertyAddress &a
         }
     if (id == device)
         switch (selector) {
+        case kAudioObjectPropertyCustomPropertyInfoList:
+            return bytes(AudioServerPlugInCustomPropertyInfo{xusb::revisionProperty,
+                kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone});
+        case xusb::revisionProperty: {
+            const int revision = xusb::driverRevision;
+            return bytes(retain ? CFNumberCreate(nullptr, kCFNumberIntType, &revision) : CFNumberRef(nullptr));
+        }
         case kAudioDevicePropertyDeviceUID:
             return text(CFSTR("org.x32rack.xusb.device"));
         case kAudioDevicePropertyModelUID:
@@ -172,7 +185,7 @@ std::vector<BYTE> property(AudioObjectID id, const AudioObjectPropertyAddress &a
         case kAudioDevicePropertyIsHidden:
             return bytes(UInt32(0));
         case kAudioDevicePropertyLatency:
-            return bytes(UInt32(2048));
+            return bytes(UInt32(isInput ? xusb::bridgeLatency : 0));
         case kAudioDevicePropertySafetyOffset:
             return bytes(UInt32(0));
         case kAudioDevicePropertyStreams:
@@ -229,39 +242,36 @@ std::vector<BYTE> property(AudioObjectID id, const AudioObjectPropertyAddress &a
 OSStatus start(AudioServerPlugInDriverRef, AudioObjectID id, UInt32) {
     if (id != device)
         return kAudioHardwareBadObjectError;
+    xusb::Lock lock(bus.mutex);
+    if (!lock.held)
+        return kAudioHardwareIllegalOperationError;
     if (clients.fetch_add(1) == 0) {
+        bus.data->recoverUsers(xusb::processAlive);
+        bus.data->hostPid = getpid();
         epoch = mach_absolute_time();
         ++seed;
-        if (bus.data) {
-            xusb::Lock lock(bus.mutex);
-            if (lock.held) {
-                bus.data->playback.clear();
-                bus.data->record.clear();
-                bus.data->hostFrames = 0;
-                bus.data->streaming = consoleOnline();
-            }
-        }
+        if (consoleOnline() && bus.data->rate == rate && bus.data->inputs == inputChannels &&
+            bus.data->outputs == outputChannels)
+            bus.startStream(true);
     }
     return noErr;
 }
 OSStatus stop(AudioServerPlugInDriverRef, AudioObjectID id, UInt32) {
     if (id != device)
         return kAudioHardwareBadObjectError;
+    xusb::Lock lock(bus.mutex);
+    if (!lock.held)
+        return kAudioHardwareIllegalOperationError;
     auto n = clients.load();
-    while (n && !clients.compare_exchange_weak(n, n - 1)) {
-    }
-    if (n == 1 && bus.data) {
-        xusb::Lock lock(bus.mutex);
-        if (lock.held)
-            bus.data->streaming = false;
-    }
+    if (n && clients.fetch_sub(1) == 1)
+        bus.stopStream();
     return noErr;
 }
 OSStatus io(AudioServerPlugInDriverRef, AudioObjectID id, AudioObjectID stream, UInt32, UInt32 operation,
-            UInt32 frames, const AudioServerPlugInIOCycleInfo *, void *main, void *) {
+            UInt32 frames, const AudioServerPlugInIOCycleInfo *cycle, void *main, void *) {
     if (id != device || (stream != inputStream && stream != outputStream))
         return kAudioHardwareBadObjectError;
-    if (!main || frames > xusb::capacity)
+    if (!main || !cycle || frames > xusb::capacity)
         return kAudioHardwareIllegalOperationError;
     auto data = static_cast<float *>(main);
     unsigned n = channels(stream);
@@ -274,42 +284,26 @@ OSStatus io(AudioServerPlugInDriverRef, AudioObjectID id, AudioObjectID stream, 
         return noErr;
     if (!bus.data)
         return noErr;
-    xusb::Lock lock(bus.mutex, true);
-    if (!lock.held)
-        return noErr;
     auto &state = *bus.data;
+    if (!clients.load()) return noErr;
+    if (!state.streaming && !state.tryStartStream(getpid(), &clients)) return noErr;
+    xusb::Shared::Access access(state, true);
+    if (!access.held || !clients.load()) return noErr;
     if (!consoleOnline() || state.rate != rate || state.inputs != inputChannels ||
-        state.outputs != outputChannels) {
-        state.streaming = false;
-        return noErr;
-    }
-    // The console can reconnect while a DAW keeps this device open.
-    state.streaming = clients.load() > 0;
-    if (!state.streaming)
-        return noErr;
+        state.outputs != outputChannels) return noErr;
     // Copy interleaved HAL buffers directly into the planar shared rings.
     state.hostFrames = static_cast<std::uint16_t>(frames);
     auto &ring = read ? state.record : state.playback;
-    if (ring.first >= xusb::capacity || ring.count > xusb::capacity) {
+    if (ring.available() > xusb::capacity) {
         ring.clear();
         return noErr;
     }
     if (read) {
-        unsigned available = std::min(frames, ring.count);
-        for (unsigned f = 0; f < available; ++f)
-            for (unsigned c = 0; c < n; ++c)
-                data[f * n + c] = ring.data[c][(ring.first + f) % xusb::capacity];
-        ring.first = (ring.first + available) % xusb::capacity;
-        ring.count -= available;
+        state.readCapture(frames, std::int64_t(cycle->mInputTime.mSampleTime),
+                    [&](unsigned ch, unsigned f, float value) { if (ch < n) data[f * n + ch] = value; });
     } else {
-        unsigned discard = ring.count + frames > xusb::capacity ? ring.count + frames - xusb::capacity : 0;
-        ring.first = (ring.first + discard) % xusb::capacity;
-        ring.count -= discard;
-        unsigned end = (ring.first + ring.count) % xusb::capacity;
-        for (unsigned f = 0; f < frames; ++f)
-            for (unsigned c = 0; c < xusb::channels; ++c)
-                ring.data[c][(end + f) % xusb::capacity] = c < n ? data[f * n + c] : 0.f;
-        ring.count += frames;
+        ring.writeAt(frames, std::int64_t(cycle->mOutputTime.mSampleTime),
+                     [&](unsigned ch, unsigned f) { return ch < n ? data[f * n + ch] : 0.f; });
     }
     return noErr;
 }
@@ -337,7 +331,9 @@ struct InterfaceSetup {
         };
         interface.Initialize = [](AudioServerPlugInDriverRef, AudioServerPlugInHostRef h) -> OSStatus {
             host = h;
-            bus.open(true);
+            // Publish the mapping before HAL can start I/O. Retrying open from
+            // the timer would race readers of the pointer and lock descriptor.
+            if (!bus.open(true)) return kAudioHardwareUnspecifiedError;
             epoch = mach_absolute_time();
             timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
                                            dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0));
@@ -443,6 +439,9 @@ struct InterfaceSetup {
             if (!out && !expected.empty())
                 return kAudioHardwareIllegalOperationError;
             auto data = property(id, *a, qsize, q, true, found);
+            // A configuration change can alter the property between the two reads.
+            if (data.size() != expected.size())
+                return kAudioHardwareBadPropertySizeError;
             if (!data.empty())
                 std::memcpy(out, data.data(), data.size());
             *written = UInt32(data.size());

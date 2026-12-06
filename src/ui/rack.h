@@ -3,6 +3,7 @@
 #include "lcd/home.h"
 #include "audio/audio_load.h"
 #include "console/scenes.h"
+#include "console/control.h"
 #include "console/library.h"
 #include "platform/graphics.h"
 #include <chrono>
@@ -10,9 +11,13 @@
 #include <optional>
 #include <string>
 
-class Rack : private rackart::PanelView {
+class Rack : private rackart::PanelView, public x32::ConsoleControl {
 public:
     bool load();
+    x32::ConsoleStatus remoteStatus() const override {
+        return {ethernetCable, poweredOn(), ready(), displayStrip, page, tab,
+                locked(), muteGroupsOpen, utilityOpen()};
+    }
     bool poweredOn() const { return acConnected && powerSwitchOn; }
     bool ready() const { return powerPhase == PowerPhase::running; }
     void beginBoot();
@@ -27,7 +32,7 @@ public:
     bool resizing = false;
     bool zoomedToBody() const { return bodyZoom; }
     bool zoomedToCenter() const { return centerZoom; }
-    void leaveCenter() { centerZoom = false; }
+    void leaveCenter() { centerZoom = false; centerAmount = centerFrom = 0.f; }
     const rackart::PanelView& view() const { return *this; }
     x32::ConsoleSetup& consoleSetup() { return setup; }
     void restoreView(const rackart::PanelView&, const x32::Mixer&);
@@ -50,31 +55,31 @@ public:
     void home();
     void syncSource(const x32::Mixer &mixer);
     void previewStrip(int strip);
-    void select(int strip, x32::Mixer&, bool followSolo = true);
+    void select(int strip, x32::Mixer&, bool followSolo = true) override;
     int panelStrip = 0, displayStrip = 0;
     x32::MeterLevels meters{};
     x32::Spectrum spectrum;
     x32::AudioLoadReading audioLoad{};
-    std::array<std::wstring, 2> audioBuffers{};
+    std::array<std::wstring, 4> audioBuffers{};
     static RECT audioLoadBounds(HWND window);
     bool onMeters() const { return page == rackart::metersKey; }
-    const x32::Show& scenes() const { return show; }
-    int sceneSelection() const { return sceneRow; }
-    void selectScene(int row);
-    bool goScene(int row,x32::Mixer&);
-    void rememberSceneMix(int row,const x32::Mixer&);
-    bool undoScene(int stepsBack,x32::Mixer&);
-    void storeScene(int row,std::string name,std::string notes,const x32::Mixer&);
-    bool renameScene(int row,std::string name,std::string notes);
-    bool copyScene(int from,int to);
-    bool deleteScene(int row);
-    bool setShowMask(int field,int value);
-    void setShowName(std::string name);
-    void setSceneSafes(int row,int mask);
+    const x32::Show& scenes() const override { return show; }
+    int sceneSelection() const override { return sceneRow; }
+    void selectScene(int row) override;
+    bool goScene(int row,x32::Mixer&) override;
+    void rememberSceneMix(int row,const x32::Mixer&) override;
+    bool undoScene(int stepsBack,x32::Mixer&) override;
+    void storeScene(int row,std::string name,std::string notes,const x32::Mixer&) override;
+    bool renameScene(int row,std::string name,std::string notes) override;
+    bool copyScene(int from,int to) override;
+    bool deleteScene(int row) override;
+    bool setShowMask(int field,int value) override;
+    void setShowName(std::string name) override;
+    void setSceneSafes(int row,int mask) override;
     bool locked() const { return consoleLocked; }
     bool utilityOpen() const { return channelUtility || libraryOrigin || usbFoldersOpen || routingUtility || sceneUtility; }
     void restartForRateChange(x32::Mixer&);
-    unsigned sceneRevision() const { return showRevision; }
+    unsigned sceneRevision() const override { return showRevision; }
     void restoreShow(x32::Show, bool restoreCurrent);
     enum class SceneFile { none, saveLive, loadScene, saveScene, loadShow, saveShow };
     SceneFile takeSceneFile();
@@ -82,8 +87,8 @@ public:
     void receiveSceneMidi(unsigned message, x32::Mixer&);
     std::array<unsigned,2> takeSceneMidi();
     bool onRta() const { return onMeters() && tab == 4; }
-    const x32::PresetLibrary& library() const { return presets; }
-    unsigned libraryRevision() const { return presetRevision; }
+    const x32::PresetLibrary& library() const override { return presets; }
+    unsigned libraryRevision() const override { return presetRevision; }
     void restoreLibrary(x32::PresetLibrary bank) { presets=std::move(bank); ++presetRevision; }
     std::filesystem::path presetUsb;
     enum class UsbAction { none, mount, record, stop, play, playSelected, rewind, forward };
@@ -122,6 +127,8 @@ public:
 private:
     std::chrono::steady_clock::time_point lastSocketRefresh{};
     bool centerZoom = false, pressedDisplay = false;
+    float centerAmount = 0.f, centerFrom = 0.f;
+    ULONGLONG centerChangedAt = 0;
     bool displayAt(int x, int y) const;
     enum class PowerPhase { booting, running, fading, off };
     PowerPhase powerPhase = PowerPhase::running;
@@ -138,12 +145,17 @@ private:
     int latchAt(int x, int y) const;
     void paintPanel(Gdiplus::Graphics&, Gdiplus::RectF bounds, bool rear,
                     const x32::Mixer&, const x32::Connections&);
-    std::unique_ptr<Gdiplus::Bitmap> lcdFrame, materials, stripIcons;
+    std::unique_ptr<Gdiplus::Bitmap> frameBuffer, lcdFrame, materials, stripIcons;
     x32::HomePage homePage;
     std::unique_ptr<Gdiplus::Bitmap> behringerLogo, x32RackLogo, xUsbLogo;
     std::unique_ptr<Gdiplus::TextureBrush> grain;
     std::array<std::unique_ptr<Gdiplus::Bitmap>, 2> plates;
     std::unique_ptr<Gdiplus::Bitmap> centerPlate;
+    struct ControlImage {
+        std::unique_ptr<Gdiplus::Bitmap> bitmap;
+        std::array<float, 4> state{};
+    };
+    std::array<ControlImage, std::size(rackart::controls)> controlImages;
     std::wstring notice;
     x32::PresetLibrary presets=x32::factoryLibrary();
     unsigned presetRevision=0;

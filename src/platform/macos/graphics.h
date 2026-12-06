@@ -119,9 +119,21 @@ class Bitmap {
             CGContextScaleCTM(context, 1, -1);
         }
     }
-    Bitmap(int width, int height, int stride, int, BYTE *pixels) : Bitmap(width, height, 0) {
-        if (context)
-            std::memcpy(CGBitmapContextGetData(context), pixels, size_t(stride) * height);
+    Bitmap(int width, int height, int stride, int format, BYTE *pixels) : Bitmap(width, height, 0) {
+        if (!context) return;
+        auto dest = static_cast<BYTE *>(CGBitmapContextGetData(context));
+        const auto destStride = CGBitmapContextGetBytesPerRow(context);
+        for (int y = 0; y < height; ++y) {
+            const auto source = pixels + std::ptrdiff_t(y) * stride;
+            auto row = dest + size_t(y) * destStride;
+            std::memcpy(row, source, size_t(width) * 4);
+            if (format == PixelFormat32bppARGB) {
+                // CoreGraphics stores premultiplied BGRA; GDI+ ARGB input has straight alpha.
+                for (int x = 0; x < width; ++x)
+                    for (int channel = 0; channel < 3; ++channel)
+                        row[x * 4 + channel] = (unsigned(source[x * 4 + channel]) * source[x * 4 + 3] + 127) / 255;
+            }
+        }
     }
     explicit Bitmap(const std::filesystem::path &);
     ~Bitmap() {
@@ -135,6 +147,9 @@ class Bitmap {
     UINT GetHeight() const { return h; }
     int GetLastStatus() const { return context || loaded ? Ok : 1; }
     CGImageRef image() const { return loaded ? CGImageRetain(loaded) : CGBitmapContextCreateImage(context); }
+    void cacheImage() {
+        if (!loaded && context) loaded = CGBitmapContextCreateImage(context);
+    }
 };
 class Brush {
   public:
@@ -285,8 +300,13 @@ class Graphics {
     void fill(Brush *b, CGPathRef path) {
         CGContextSaveGState(c);
         CGContextAddPath(c, path);
-        CGContextClip(c);
-        b->paint(c, CGPathGetBoundingBox(path));
+        if (auto solid = dynamic_cast<SolidBrush *>(b)) {
+            solid->color.fill(c);
+            CGContextFillPath(c);
+        } else {
+            CGContextClip(c);
+            b->paint(c, CGPathGetBoundingBox(path));
+        }
         CGContextRestoreGState(c);
     }
 
@@ -317,7 +337,10 @@ class Graphics {
         CGContextConcatCTM(c, CGAffineTransformInvert(CGContextGetCTM(c)));
         CGContextConcatCTM(c, base);
     }
-    void SetInterpolationMode(int) { CGContextSetInterpolationQuality(c, kCGInterpolationHigh); }
+    void SetInterpolationMode(int mode) {
+        CGContextSetInterpolationQuality(c, mode == InterpolationModeBilinear ? kCGInterpolationLow
+                                                                           : kCGInterpolationHigh);
+    }
     void SetSmoothingMode(int) { CGContextSetShouldAntialias(c, true); }
     void SetTextRenderingHint(int n) { hint = n; }
     int GetTextRenderingHint() const { return hint; }
@@ -397,7 +420,9 @@ class Graphics {
         auto all = b->image();
         if (!all)
             return;
-        auto image = CGImageCreateWithImageInRect(all, CGRectMake(x, y, w, h));
+        auto image = x == 0 && y == 0 && w == b->w && h == b->h
+                         ? CGImageRetain(all)
+                         : CGImageCreateWithImageInRect(all, CGRectMake(x, y, w, h));
         CGImageRelease(all);
         if (!image)
             return;

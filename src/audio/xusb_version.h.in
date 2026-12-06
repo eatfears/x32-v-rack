@@ -1,0 +1,9 @@
+#pragma once
+#include <cstdint>
+
+namespace xusb {
+// Increase when the bundled driver must replace an older installation.
+inline constexpr unsigned driverRevision = @X32_USB_DRIVER_REVISION@;
+inline constexpr std::uint32_t revisionProperty = 0x78333272; // 'x32r' (CFNumber property list)
+inline constexpr wchar_t revisionMapping[] = L"Local\\X32Rack.XUSB.DriverVersion";
+}

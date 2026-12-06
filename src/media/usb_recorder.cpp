@@ -11,15 +11,27 @@ UsbPlayer::UsbPlayer(std::ifstream stream, unsigned rate)
     if (info.rate != rate)
         throw std::runtime_error("WAV sample rate must match the console.");
     refill();
+    worker.start([this] { refill(); });
+}
+
+UsbPlayer::~UsbPlayer() { worker.stop(); }
+
+void UsbPlayer::waitBuffered(unsigned frames) {
+    if (frames > capacity) throw std::invalid_argument("Requested playback exceeds the PCM buffer.");
+    worker.waitFor([&] {
+        return loaded.load() - consumed.load() >= frames || loaded.load() == info.frames;
+    });
 }
 
 void UsbPlayer::seek(unsigned frame) {
+    worker.stop();
     frame = std::min(frame, info.frames);
     file.clear();
     file.seekg(info.dataPos + std::int64_t(frame) * info.channels * 2);
     consumed.store(frame);
     loaded.store(frame);
     refill();
+    worker.start([this] { refill(); });
 }
 
 void UsbPlayer::refill() {
@@ -59,7 +71,10 @@ UsbRecorder::UsbRecorder(const std::filesystem::path& folder, unsigned sampleRat
         if (GetLastError() != ERROR_FILE_EXISTS) throw std::runtime_error("Could not create a WAV file on the USB drive.");
     }
     if (file == INVALID_HANDLE_VALUE) throw std::runtime_error("No free recording names on the USB drive.");
-    try { header(); }
+    try {
+        header();
+        worker.start([this] { drain(); });
+    }
     catch (...) {
         CloseHandle(file);
         DeleteFileW(path.c_str());
@@ -120,18 +135,26 @@ void UsbRecorder::drain() {
     if (overrun.load()) throw std::runtime_error("Recording stopped. USB recorder buffer overflow.");
 }
 
+void UsbRecorder::flush() {
+    const auto submitted = head.load(std::memory_order_acquire);
+    worker.waitFor([&] { return std::int32_t(tail.load(std::memory_order_acquire) - submitted) >= 0; });
+}
+
 void UsbRecorder::finish() {
     if (file == INVALID_HANDLE_VALUE) return;
+    worker.stop();
     LARGE_INTEGER end{};
-    end.QuadPart = 44ull + bytesWritten;
+    end.QuadPart = 44ull + bytesWritten.load();
     if (!SetFilePointerEx(file, end, nullptr, FILE_BEGIN) || !SetEndOfFile(file))
         throw std::runtime_error("Could not finalize the file on the USB drive.");
     header();
     if (!FlushFileBuffers(file)) throw std::runtime_error("Could not save the WAV file to the USB drive.");
     CloseHandle(file);
     file = INVALID_HANDLE_VALUE;
+    worker.check();
 }
 
 UsbRecorder::~UsbRecorder() {
+    try { finish(); } catch (...) {}
     if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
 }

@@ -2,12 +2,11 @@
 #ifdef _WIN32
 #include <ws2tcpip.h>
 #endif
-#include "ui/rack.h"
+#include "console/control.h"
 #include <sstream>
 #include <type_traits>
 #include <tuple>
 #include "signal/ports.h"
-#include "ui/rack_layout.h"
 #include "console/strip_icons.h"
 #include "effects/effects.h"
 #include <array>
@@ -795,7 +794,7 @@ std::string stringValue(std::string_view path,std::string_view value) {
 bool validLabel(std::string_view s,size_t limit) {
     return s.size()<=limit && s.find_first_of("\r\n")==s.npos;
 }
-std::string sceneCommand(Rack& rack,x32::Mixer& mix,std::string_view path,
+std::string sceneCommand(x32::ConsoleControl& control,x32::Mixer& mix,std::string_view path,
                          std::string_view tags,std::string_view body,bool& changed) {
     std::string_view kind,name,note;
     int row;
@@ -811,19 +810,19 @@ std::string sceneCommand(Rack& rack,x32::Mixer& mix,std::string_view path,
             // Edit 4.4 appends two zero fields to the scene load command.
             int a=0,b=0;
             if (tags==",siii" && (!takeInt(body,a) || !takeInt(body,b) || a || b)) return {};
-            if (body.empty()) ok=rack.goScene(row,mix);
+            if (body.empty()) ok=control.goScene(row,mix);
         } else if ((path=="/save" || path=="/rename") && (tags==",sis" || tags==",siss" || tags==",sissi")) {
             if (!takeString(body,name) || (tags!=",sis" && !takeString(body,note)) ||
                 !validEnd(tags==",sissi") || !validLabel(name,32) || !validLabel(note,64)) return {};
-            auto notes=tags==",sis" ? rack.scenes().slots[row].notes : std::string(note);
+            auto notes=tags==",sis" ? control.scenes().slots[row].notes : std::string(note);
             if (path=="/save") {
-                rack.storeScene(row,std::string(name),std::move(notes),mix);
+                control.storeScene(row,std::string(name),std::move(notes),mix);
                 ok=true;
-            } else ok=rack.renameScene(row,std::string(name),std::move(notes));
-        } else if (path=="/delete" && (tags==",si" || tags==",sii") && validEnd(tags==",sii")) ok=rack.deleteScene(row);
+            } else ok=control.renameScene(row,std::string(name),std::move(notes));
+        } else if (path=="/delete" && (tags==",si" || tags==",sii") && validEnd(tags==",sii")) ok=control.deleteScene(row);
         else if (path=="/copy" && (tags==",sii" || tags==",siii")) {
             int dest;
-            if (takeInt(body,dest) && validEnd(tags==",siii") && dest>=0 && dest<100) ok=rack.copyScene(row,dest);
+            if (takeInt(body,dest) && validEnd(tags==",siii") && dest>=0 && dest<100) ok=control.copyScene(row,dest);
         }
     }
     changed|=ok;
@@ -833,7 +832,7 @@ std::string sceneCommand(Rack& rack,x32::Mixer& mix,std::string_view path,
     reply.append(reinterpret_cast<const char*>(&status),4);
     return reply;
 }
-std::string showParameter(Rack& rack,x32::Mixer& mix,std::string_view path,
+std::string showParameter(x32::ConsoleControl& control,x32::Mixer& mix,std::string_view path,
                           std::string_view tags,std::string_view body,bool query,bool& changed) {
     int value=0;
     std::string_view label;
@@ -847,20 +846,20 @@ std::string showParameter(Rack& rack,x32::Mixer& mix,std::string_view path,
         if (!query) {
             if (tags!=",i" || value<0 || value>=100) return {};
             if (path=="/-action/goscene") {
-                if (!rack.goScene(value,mix)) return {};
-            } else rack.selectScene(value);
+                if (!control.goScene(value,mix)) return {};
+            } else control.selectScene(value);
             changed=true;
         } else if (path=="/-action/goscene") return {};
-        return scalar(path,",i",path=="/-action/goscene" ? value : rack.sceneSelection());
+        return scalar(path,",i",path=="/-action/goscene" ? value : control.sceneSelection());
     }
     constexpr std::string_view prefix="/-show/showfile/";
     if (path.substr(0,prefix.size())!=prefix) return {};
     auto key=path.substr(prefix.size());
-    const auto& show=rack.scenes();
+    const auto& show=control.scenes();
     if (key=="show/name") {
         if (!query) {
             if (tags!=",s" || !validLabel(label,64)) return {};
-            rack.setShowName(std::string(label));
+            control.setShowName(std::string(label));
         }
         changed|=!query;
         return stringValue(path,show.name);
@@ -868,7 +867,7 @@ std::string showParameter(Rack& rack,x32::Mixer& mix,std::string_view path,
     constexpr std::string_view fields[]={"show/inputs","show/mxsends","show/mxbuses","show/console",
         "show/chan16","show/chan32","show/return","show/buses","show/lrmtxdca","show/effects"};
     for (int i=0;i<int(std::size(fields));++i) if (key==fields[i]) {
-        if (!query && (tags!=",i" || !rack.setShowMask(i,value))) return {};
+        if (!query && (tags!=",i" || !control.setShowMask(i,value))) return {};
         changed|=!query;
         return scalar(path,",i",i<4 ? show.parameters[i] : show.channels[i-4]);
     }
@@ -884,14 +883,14 @@ std::string showParameter(Rack& rack,x32::Mixer& mix,std::string_view path,
             if (value & (256>>i)) mask|=1<<i;
             if (slot.safes & (1<<i)) wire|=256>>i;
         }
-        if (!query) { rack.setSceneSafes(row,mask); changed=true; wire=value & 510; }
+        if (!query) { control.setSceneSafes(row,mask); changed=true; wire=value & 510; }
         return scalar(path,",i",wire);
     }
     if (suffix=="hasdata" && query) return scalar(path,",i",bool(slot.mix));
     if (suffix!="name" && suffix!="notes") return {};
     if (!query) {
         if (tags!=",s" || !validLabel(label,suffix=="name" ? 32 : 64) ||
-            !rack.renameScene(row,suffix=="name" ? std::string(label) : slot.name,
+            !control.renameScene(row,suffix=="name" ? std::string(label) : slot.name,
                               suffix=="notes" ? std::string(label) : slot.notes)) return {};
         changed=true;
     }
@@ -923,21 +922,22 @@ struct Osc::State {
         extraDirty=remoteDirty=true;
         return true;
     }
-    void updateExtra(const x32::Mixer&,const x32::ConsoleSetup&,const Rack*,int);
+    void updateExtra(const x32::Mixer&,const x32::ConsoleSetup&,const x32::ConsoleControl*,int);
 };
 
-void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,const Rack* rack,int requestedSource) {
+void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,const x32::ConsoleControl* control,int requestedSource) {
     using namespace x32;
-    const int strip=rack ? rack->displayStrip : 0;
-    const int row=rack ? rack->sceneSelection() : 0;
-    const int page=rack ? (rack->locked() ? -1 : rack->view().page) : 0;
-    const int pageTab=rack ? rack->view().tab : 0;
-    const bool groups=rack && rack->view().muteGroupsOpen;
-    const bool utils=rack && rack->utilityOpen();
+    const auto status = control ? control->remoteStatus() : ConsoleStatus{};
+    const int strip=status.selected;
+    const int row=control ? control->sceneSelection() : 0;
+    const int page=status.locked ? -1 : status.page;
+    const int pageTab=status.tab;
+    const bool groups=status.muteGroups;
+    const bool utils=status.utility;
     int wireSource=requestedSource<0 ? strip : requestedSource;
     if (requestedSource<0 && !m.rta.eqPre) wireSource+=98;
-    bool newShow=!showReady || (rack && showRevision!=rack->sceneRevision());
-    bool newLibrary=rack && (library.empty() || libraryRevision!=rack->libraryRevision());
+    bool newShow=!showReady || (control && showRevision!=control->sceneRevision());
+    bool newLibrary=control && (library.empty() || libraryRevision!=control->libraryRevision());
     if (!extraDirty && !newShow && !newLibrary && source==wireSource && selected==strip &&
         scene==row && screen==page && tab==pageTab && muteGroups==groups && utility==utils) return;
     source=wireSource; selected=strip; scene=row; screen=page; tab=pageTab; muteGroups=groups; utility=utils;
@@ -962,15 +962,15 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
     if (newShow) {
         static const Show emptyShow;
         show.clear();
-        indexLines(show,showIndex(rack ? rack->scenes() : emptyShow),"/-show/showfile/");
-        showRevision=rack ? rack->sceneRevision() : 0;
+        indexLines(show,showIndex(control ? control->scenes() : emptyShow),"/-show/showfile/");
+        showRevision=control ? control->sceneRevision() : 0;
         showReady=true;
     }
     if (newLibrary) {
         library.clear();
         constexpr const char* bankNames[]={"ch","fx","r"};
         for (int bank=0;bank<3;++bank) for (int i=0;i<100;++i) {
-            const auto& preset=rack->library()[bank][i];
+            const auto& preset=control->library()[bank][i];
             auto base=std::string("/-libs/")+bankNames[bank]+"/"+number(i+1,3);
             library[base+"/pos"]=scalar(base+"/pos",",i",i+1);
             library[base+"/name"]=stringPacket(base+"/name",preset ? preset->name : "");
@@ -980,7 +980,7 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
                 library[path]=scalar(path,",i",item.second);
             }
         }
-        libraryRevision=rack->libraryRevision();
+        libraryRevision=control->libraryRevision();
     }
     bool anySolo=false;
     for (int id=0;id<stripCount;++id) {
@@ -1085,17 +1085,18 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
 
 Osc::Osc() : state(std::make_unique<State>()) {}
 
-void Osc::syncCable(HWND receiver, UINT message, Rack& console, ULONGLONG now, unsigned short port) {
-    if (!console.ethernetCable || !console.poweredOn()) {
+void Osc::syncCable(HWND receiver, UINT message, x32::ConsoleControl& console, ULONGLONG now, unsigned short port) {
+    const auto status = console.remoteStatus();
+    if (!status.ethernetConnected || !status.powered) {
         if (socketHandle != INVALID_SOCKET) close();
         retryAt = 0;
-    } else if (console.ready() && socketHandle == INVALID_SOCKET && now >= retryAt) {
+    } else if (status.ready && socketHandle == INVALID_SOCKET && now >= retryAt) {
         retryAt = open(receiver, message, &console, port) ? 0 : now + 1000;
     }
 }
 
-bool Osc::open(HWND receiver, UINT message, Rack* console, unsigned short port) {
-    rack=console;
+bool Osc::open(HWND receiver, UINT message, x32::ConsoleControl* console, unsigned short port) {
+    control=console;
     if (socketHandle != INVALID_SOCKET) return true;
     wchar_t tracePath[MAX_PATH]{};
     auto length = GetEnvironmentVariableW(L"X32_OSC_TRACE", tracePath, MAX_PATH);
@@ -1309,10 +1310,10 @@ std::string Osc::request(std::string_view packet,x32::Mixer& mixer,x32::ConsoleS
             !inet_ntop(AF_INET, &local.sin_addr, ip, sizeof(ip))) return {};
         return oscReply(packet, mixer, changed, &setup, ip);
     }
-    if (rack && address=="/-stat/selidx" && !query) {
+    if (control && address=="/-stat/selidx" && !query) {
         int id;
         if (tags!=",i" || !takeInt(body,id) || !body.empty() || id<0 || id>=x32::stripCount) return {};
-        rack->select(id,mixer);
+        control->select(id,mixer);
         changed=true;
         return scalar(address,",i",id);
     }
@@ -1324,23 +1325,23 @@ std::string Osc::request(std::string_view packet,x32::Mixer& mixer,x32::ConsoleS
         if (parsed.ec!=std::errc{} || parsed.ptr!=digits.data()+2 || id<1 || id>x32::stripCount ||
             tags!=",i" || !takeInt(body,on) || !body.empty() || (on!=0 && on!=1)) return {};
         mixer.setSolo(id-1,on!=0);
-        if (rack && on && mixer.soloOptions[x32::selectFollowsSolo]) rack->select(id-1,mixer,false);
+        if (control && on && mixer.soloOptions[x32::selectFollowsSolo]) control->select(id-1,mixer,false);
         changed=true;
         return scalar(address,",i",on);
     }
-    if (rack && (address=="/-action/undopt" || address=="/-action/doundo")) {
+    if (control && (address=="/-action/undopt" || address=="/-action/doundo")) {
         int value;
         if (tags!=",i" || !takeInt(body,value) || !body.empty() || value!=1) return {};
-        if (address=="/-action/undopt") rack->rememberSceneMix(rack->sceneSelection(),mixer);
-        else if (!rack->undoScene(0,mixer)) return {};
+        if (address=="/-action/undopt") control->rememberSceneMix(control->sceneSelection(),mixer);
+        else if (!control->undoScene(0,mixer)) return {};
         changed=true;
         return scalar(address,",i",value);
     }
-    if (rack && (address=="/load" || address=="/save" || address=="/copy" ||
+    if (control && (address=="/load" || address=="/save" || address=="/copy" ||
                  address=="/rename" || address=="/delete"))
-        return sceneCommand(*rack,mixer,address,tags,body,changed);
-    if (rack && (address.substr(0,7)=="/-show/" || address=="/-action/goscene"))
-        return showParameter(*rack,mixer,address,tags,body,query,changed);
+        return sceneCommand(*control,mixer,address,tags,body,changed);
+    if (control && (address.substr(0,7)=="/-show/" || address=="/-action/goscene"))
+        return showParameter(*control,mixer,address,tags,body,query,changed);
     if (address=="/-action/setrtasrc" && tags==",i" && body.size()==4) {
         uint32_t bits;
         std::memcpy(&bits,body.data(),4);
@@ -1354,7 +1355,7 @@ std::string Osc::request(std::string_view packet,x32::Mixer& mixer,x32::ConsoleS
     if ((address=="/node" && tags==",s") || (address=="/showdump" && query)) {
         state->observe(mixer,setup);
         if (address=="/showdump") {
-            state->updateExtra(mixer,setup,rack,rtaSource);
+            state->updateExtra(mixer,setup,control,rtaSource);
             auto it=std::find_if(state->dumps.begin(),state->dumps.end(),[&](const auto& d){return samePeer(d.peer,peer);});
             if (it==state->dumps.end()) {
                 if (state->dumps.size()>=128) return {};
@@ -1373,16 +1374,16 @@ std::string Osc::request(std::string_view packet,x32::Mixer& mixer,x32::ConsoleS
         if (!command.empty() && command.front()=='/') command.remove_prefix(1);
         if (command.empty() || command.size()>96 || command.find_first_of(" \t\r\n")!=command.npos) return {};
         std::string path="/"+std::string(command);
-        if (rack && command.substr(0,6)=="-libs/") {
+        if (control && command.substr(0,6)=="-libs/") {
             constexpr std::string_view banks[]={"-libs/ch/","-libs/fx/","-libs/r/"};
             for (int bank=0;bank<3;++bank) {
                 int slot=indexedField(command,banks[bank],3,"");
                 if (slot>=1 && slot<=100)
-                    return nodePacket(path+" "+x32::presetSlotFields(rack->library()[bank][slot-1].get(),slot-1));
+                    return nodePacket(path+" "+x32::presetSlotFields(control->library()[bank][slot-1].get(),slot-1));
             }
         }
         if (command.substr(0,6)=="-show/") {
-            state->updateExtra(mixer,setup,rack,rtaSource);
+            state->updateExtra(mixer,setup,control,rtaSource);
             auto it=state->show.find(path);
             if (it!=state->show.end()) return it->second;
             // Direct reads include empty slots; /showdump only transmits occupied ones.
@@ -1408,7 +1409,7 @@ std::string Osc::request(std::string_view packet,x32::Mixer& mixer,x32::ConsoleS
     if (wrote) changed|=state->observe(mixer,setup);
     if (!query || !reply.empty() || address=="/xremote") return reply;
     state->observe(mixer,setup);
-    state->updateExtra(mixer,setup,rack,rtaSource);
+    state->updateExtra(mixer,setup,control,rtaSource);
     for (auto list:{&state->extra,&state->library}) {
         auto it=list->find(address);
         if (it!=list->end()) return it->second;
@@ -1572,7 +1573,7 @@ void Osc::remoteRequest(std::string_view packet, const sockaddr_in& peer, x32::M
     remotes.erase(std::remove_if(remotes.begin(), remotes.end(), [&](const auto& c) { return now >= c.expires; }), remotes.end());
     if (remotes.empty()) {
         state->observe(mixer,setup);
-        state->updateExtra(mixer,setup,rack,rtaSource);
+        state->updateExtra(mixer,setup,control,rtaSource);
         state->previousExtra=state->extra;
         state->previousShow=state->show;
         state->previousLibrary=state->library;
@@ -1602,7 +1603,7 @@ void Osc::sendChanges(x32::Mixer& mixer, x32::ConsoleSetup& setup) {
     if (remotes.empty() || now < nextChanges) { flushUpdates(); return; }
     nextChanges = now + 50;
     state->observe(mixer,setup);
-    state->updateExtra(mixer,setup,rack,rtaSource);
+    state->updateExtra(mixer,setup,control,rtaSource);
     if (!state->remoteDirty) { flushUpdates(); return; }
     state->remoteDirty=false;
     auto queue=[&](const std::string& key,const std::string& packet) {
@@ -1841,7 +1842,7 @@ void Osc::sendMeters(const x32::MeterLevels& levels,x32::Stereo main,x32::Mixer&
         std::string frame;
         if (s.bank==-2) {
             state->observe(mixer,setup);
-            state->updateExtra(mixer,setup,rack,rtaSource);
+            state->updateExtra(mixer,setup,control,rtaSource);
             std::string values;
             for (const auto& field:s.fields) {
                 std::string_view packet;

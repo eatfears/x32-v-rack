@@ -5,6 +5,7 @@
 #import <ImageIO/ImageIO.h>
 #include <fstream>
 #include <map>
+#include <tuple>
 
 namespace {
 NSString *string(const wchar_t *text, size_t count) {
@@ -99,7 +100,8 @@ Bitmap::Bitmap(const std::filesystem::path &path) {
         auto url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path.c_str()]];
         auto source = CGImageSourceCreateWithURL((__bridge CFURLRef)url, nullptr);
         if (source) {
-            loaded = CGImageSourceCreateImageAtIndex(source, 0, nullptr);
+            NSDictionary *options = @{(id)kCGImageSourceShouldCacheImmediately : @YES};
+            loaded = CGImageSourceCreateImageAtIndex(source, 0, (__bridge CFDictionaryRef)options);
             CFRelease(source);
         }
         if (loaded) {
@@ -115,25 +117,42 @@ void Graphics::DrawString(const wchar_t *text, int count, Font *font, RectF rect
             count = int(wcslen(text));
         if (!count)
             return;
-        NSString *family = string(font->family.c_str(), font->family.size());
-        NSFont *nsfont = [NSFont fontWithName:family size:font->size] ?: [NSFont systemFontOfSize:font->size];
-        NSFontTraitMask traits = 0;
-        if (font->style & FontStyleBold)
-            traits |= NSBoldFontMask;
-        if (font->style & FontStyleItalic)
-            traits |= NSItalicFontMask;
-        nsfont = [[NSFontManager sharedFontManager] convertFont:nsfont toHaveTrait:traits];
-        auto v = brush->color.value;
-        NSColor *color = [NSColor colorWithSRGBRed:((v >> 16) & 255) / 255.
-                                             green:((v >> 8) & 255) / 255.
-                                              blue:(v & 255) / 255.
-                                             alpha:(v >> 24) / 255.];
-        auto attr = [[NSAttributedString alloc]
-            initWithString:string(text, count)
-                attributes:@{NSFontAttributeName : nsfont, NSForegroundColorAttributeName : color}];
-        auto line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)attr);
-        CGFloat ascent, descent;
-        double width = CTLineGetTypographicBounds(line, &ascent, &descent, nullptr);
+        struct TextLine {
+            CTLineRef line = nullptr;
+            CGFloat ascent = 0, descent = 0;
+            double width = 0;
+            uint64_t used = 0;
+            ~TextLine() { if (line) CFRelease(line); }
+        };
+        using Key = std::tuple<std::wstring, std::wstring, float, int>;
+        static thread_local std::map<Key, std::unique_ptr<TextLine>> lines;
+        static thread_local uint64_t sequence = 0;
+        const Key key{std::wstring(text, count), font->family, font->size, font->style};
+        auto found = lines.find(key);
+        if (found == lines.end()) {
+            if (lines.size() >= 512) {
+                auto oldest = std::min_element(lines.begin(), lines.end(), [](const auto& a, const auto& b) {
+                    return a.second->used < b.second->used;
+                });
+                lines.erase(oldest);
+            }
+            NSString *family = string(font->family.c_str(), font->family.size());
+            NSFont *nsfont = [NSFont fontWithName:family size:font->size] ?: [NSFont systemFontOfSize:font->size];
+            NSFontTraitMask traits = 0;
+            if (font->style & FontStyleBold) traits |= NSBoldFontMask;
+            if (font->style & FontStyleItalic) traits |= NSItalicFontMask;
+            nsfont = [[NSFontManager sharedFontManager] convertFont:nsfont toHaveTrait:traits];
+            auto attr = [[NSAttributedString alloc] initWithString:string(text, count)
+                attributes:@{NSFontAttributeName : nsfont, (id)kCTForegroundColorFromContextAttributeName : @YES}];
+            auto entry = std::make_unique<TextLine>();
+            entry->line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)attr);
+            entry->width = CTLineGetTypographicBounds(entry->line, &entry->ascent, &entry->descent, nullptr);
+            found = lines.emplace(key, std::move(entry)).first;
+        }
+        auto& entry = *found->second;
+        entry.used = ++sequence;
+        const auto ascent = entry.ascent, descent = entry.descent;
+        const auto width = entry.width;
         float x = rect.X;
         if (format->alignment == StringAlignmentCenter)
             x += (rect.Width - width) / 2;
@@ -150,9 +169,9 @@ void Graphics::DrawString(const wchar_t *text, int count, Font *font, RectF rect
         CGContextScaleCTM(c, 1, -1);
         CGContextSetTextMatrix(c, CGAffineTransformIdentity);
         CGContextSetTextPosition(c, 0, 0);
-        CTLineDraw(line, c);
+        brush->color.fill(c);
+        CTLineDraw(entry.line, c);
         CGContextRestoreGState(c);
-        CFRelease(line);
     }
 }
 } // namespace Gdiplus

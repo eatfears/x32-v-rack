@@ -320,6 +320,66 @@ void liveMixChanges() {
           "mute fades from the current channel gain");
 }
 
+void digitalTransitions() {
+    using namespace x32;
+    struct Card : CardPort {
+        std::vector<float> written;
+        bool receive(CardPlanes& planes, unsigned frames) override {
+            for (auto& plane : planes) std::fill_n(plane.begin(), frames, 0.f);
+            return true;
+        }
+        void send(const CardPlanes& planes, unsigned frames) override {
+            written.insert(written.end(), planes[0].begin(), planes[0].begin() + frames);
+        }
+    };
+    struct Recording : UsbRecordFeed {
+        std::vector<float> written;
+        void append(const float* left, const float*, unsigned frames) noexcept override {
+            written.insert(written.end(), left, left + frames);
+        }
+    };
+    for (int rate : {0, 1}) for (bool rawRepatch : {false, true}) {
+        Mixer mix;
+        mix.rateIndex = rate;
+        mix.setPan(0, -50);
+        mix.digital[0] = rawRepatch ? Bank::local1 : Bank::out1;
+        mix.xlrBanks[0] = rawRepatch ? Bank::local1 : Bank::out1;
+        mix.outputs[0].signal = mainL;
+        mix.usbRecordRoutes[0].signal = rawRepatch ? usbCardOut1 : mainL;
+        Inputs inputs;
+        inputs.local[0] = {.4f};
+        if (rawRepatch) inputs.local[8] = {-.2f};
+        Connections cables;
+        cables.channel[xlrOut] = 0;
+        ProcessingHistory history;
+        history.reset();
+        auto transition = std::make_unique<PortTransition>();
+        renderPorts(cables, mix, inputs, 0, 0, nullptr, nullptr, 0, blockSize,
+                    nullptr, &history, transition.get());
+        auto previous = mix;
+        if (rawRepatch) mix.digital[0] = mix.xlrBanks[0] = Bank::local9;
+        else mix.level(0).on = false;
+        transition->start(previous, mix, history);
+        Card card;
+        Recording recorder;
+        std::vector<float> physical;
+        std::size_t position = blockSize;
+        for (unsigned frames : {17u, 119u, 37u, 93u}) {
+            std::vector<float> out(frames);
+            renderPorts(cables, mix, inputs, 0, position, nullptr, out.data(), 1, frames,
+                        nullptr, &history, transition.get(), nullptr, {}, nullptr, {}, &recorder, nullptr, &card);
+            physical.insert(physical.end(), out.begin(), out.end());
+            position += frames;
+        }
+        check(physical.size() == card.written.size() && physical.size() == recorder.written.size(),
+              "all consumers receive the complete transition");
+        for (std::size_t j = 0; j < physical.size(); ++j)
+            check(near(physical[j], card.written[j]) && near(physical[j], recorder.written[j]),
+                  "physical output, X-USB and recording share mute and repatch smoothing at both rates");
+        check(near(physical.front(), .4f) && near(physical.back(), rawRepatch ? -.2f : 0.f),
+              "digital transitions preserve the old endpoint and reach the new endpoint");
+    }
+}
 void liveDelayChange(bool outputDelay) {
     using namespace x32;
     Inputs inputs;
@@ -1092,6 +1152,7 @@ int main() {
         physicalPorts();
         liveMixSelection();
         liveMixChanges();
+        digitalTransitions();
         liveDelayChange(false);
         liveDelayChange(true);
         outputRouting();

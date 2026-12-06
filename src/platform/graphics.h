@@ -6,3 +6,10 @@
 #else
 #include "macos/graphics.h"
 #endif
+
+// Retain the native image of a finished raster cache until the bitmap is replaced.
+inline void cacheRasterImage(Gdiplus::Bitmap& bitmap) {
+#ifndef _WIN32
+    bitmap.cacheImage();
+#endif
+}
