@@ -71,7 +71,7 @@ struct App {
         finishRecording();
     }
     void start() {
-        if (rack.ready() && !editing && !audioFailed && !monitor.active())
+        if (rack.ready() && !audioFailed && !monitor.active())
             monitor.start(mixer, inputs, rack.displayStrip, rtaView());
     }
     void sync() {
@@ -95,7 +95,7 @@ struct App {
     void syncEthernet() {
         const auto now = GetTickCount64();
         osc.syncCable(&surface, 0, rack, now);
-        oscReader.watch(editing || !rack.ready() ? INVALID_SOCKET : osc.nativeSocket(), [this] {
+        oscReader.watch(rack.ready() ? osc.nativeSocket() : INVALID_SOCKET, [this] {
             try {
                 pollRemote();
             } catch (const std::exception& e) {
@@ -273,8 +273,7 @@ struct App {
         syncEthernet();
         if (!rack.ready())
             return;
-        if (!editing)
-            monitor.fill(mixer, inputs, rack.displayStrip, rtaView(), osc.rtaTap(mixer, rack.displayStrip));
+        monitor.fill(mixer, inputs, rack.displayStrip, rtaView(), osc.rtaTap(mixer, rack.displayStrip));
         if (recorder) {
             try {
                 recorder->check();
@@ -549,7 +548,6 @@ struct App {
         return;
     try {
         app->editing = true;
-        app->oscReader.reset();
         int port = [sender isKindOfClass:NSNumber.class]
                        ? [sender intValue]
                        : inputPortForSource(app->mixer.input(app->rack.displayStrip));
@@ -638,8 +636,6 @@ struct App {
 }
 - (void)tick:(id)sender {
     (void)sender;
-    if (app->editing)
-        return;
     try {
         app->tick();
         [self midi];
@@ -658,7 +654,7 @@ struct App {
 }
 - (void)refreshFrame:(id)sender {
     (void)sender;
-    if (!app || app->editing || !(self.window.occlusionState & NSWindowOcclusionStateVisible))
+    if (!app || !(self.window.occlusionState & NSWindowOcclusionStateVisible))
         return;
     const bool animated = app->rack.animateControls(GetTickCount64());
     if (animated || self.framePending) {

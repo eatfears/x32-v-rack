@@ -1,8 +1,7 @@
 #include "audio/physical_audio.h"
 #include "dialogs.h"
-#include "ui/input_files.h"
+#include "ui/connection_edits.h"
 #import <Cocoa/Cocoa.h>
-#include <map>
 namespace {
 constexpr int usbPair = x32::socketCount, lastPort = usbPair + 5;
 struct Group {
@@ -19,13 +18,6 @@ constexpr Group groups[] = {{x32::xlrIn, "Local inputs"},
                             {x32::cardOut, "Card outputs (debug)"},
                             {x32::p16Out, "Ultranet"},
                             {usbPair, "USB and FX returns"}};
-struct Editor {
-    PhysicalAudio &audio;
-    PortSetup staged;
-    decltype(Settings::files) files;
-    std::map<int, ClipPair> clips;
-    int port;
-};
 NSTextField *label(NSView *parent, NSString *text, NSRect frame) {
     auto field = [NSTextField labelWithString:text];
     field.frame = frame;
@@ -43,7 +35,7 @@ void add(NSPopUpButton *p, NSString *name, NSInteger tag) { nativePopupItem(p, n
 } // namespace
 @interface X32Connections : NSObject {
   @public
-    std::unique_ptr<Editor> editor;
+    std::unique_ptr<ConnectionEdits> editor;
 }
 @property NSPopUpButton *inputDevice;
 @property NSPopUpButton *outputDevice;
@@ -62,18 +54,11 @@ void add(NSPopUpButton *p, NSString *name, NSInteger tag) { nativePopupItem(p, n
     auto &e = *editor;
     bool input = sender == self.inputDevice;
     auto id = unsigned([(NSPopUpButton *)sender selectedItem].tag);
-    auto &current = input ? e.staged.inputDevice : e.staged.outputDevice;
-    if (current == id)
-        return;
-    current = id;
-    auto &name = input ? e.staged.inputName : e.staged.outputName;
-    name.clear();
+    std::string name;
     for (const auto &d : e.audio.devices(false))
         if (d.ID == id)
             name = d.name;
-    for (int p = 0; p < x32::socketCount; ++p)
-        if (x32::captureSocket(p) == input)
-            e.staged.cables.unplug(p);
+    e.selectDevice(input, id, name);
     [self refresh];
 }
 - (void)groupChanged:(id)sender {
@@ -110,10 +95,7 @@ void add(NSPopUpButton *p, NSString *name, NSInteger tag) { nativePopupItem(p, n
         auto path = nativeChoose(false, @"wav");
         if (path.empty())
             return;
-        int slot = fileSlotForPort(editor->port);
-        auto clips = readInput(slot, path);
-        editor->files[slot] = path;
-        editor->clips[slot] = std::move(clips);
+        editor->setFile(std::move(path));
         [self refresh];
     } catch (const std::exception &e) {
         nativeError(e);
@@ -121,9 +103,7 @@ void add(NSPopUpButton *p, NSString *name, NSInteger tag) { nativePopupItem(p, n
 }
 - (void)clearFile:(id)sender {
     (void)sender;
-    int slot = fileSlotForPort(editor->port);
-    editor->files[slot].clear();
-    editor->clips[slot] = {};
+    editor->setFile({});
     [self refresh];
 }
 - (void)refresh {
@@ -199,7 +179,7 @@ bool editConnections(HWND, PhysicalAudio &audio, int port, decltype(Settings::fi
                      x32::Inputs &inputs, const std::function<void()>& stopAudio) {
     X32Connections *__attribute__((objc_precise_lifetime)) controller = [X32Connections new];
     controller->editor =
-        std::make_unique<Editor>(Editor{audio, audio.setup, files, {}, std::clamp(port, 0, lastPort - 1)});
+        std::make_unique<ConnectionEdits>(ConnectionEdits{audio, audio.setup, std::clamp(port, 0, lastPort - 1), files, inputs});
     auto &e = *controller->editor;
     e.staged.asio = false;
     audio.invalidateDevices();
@@ -254,12 +234,6 @@ bool editConnections(HWND, PhysicalAudio &audio, int port, decltype(Settings::fi
     if ([alert runModal] != NSAlertFirstButtonReturn)
         return false;
     e.staged.frames = unsigned(frames.selectedItem.tag);
-    const bool live = e.clips.empty() && audio.canUpdateConnections(e.staged);
-    if (!live) stopAudio();
-    for (auto &[slot, clips] : e.clips)
-        assignInput(inputs, slot, std::move(clips));
-    files = std::move(e.files);
-    audio.setup = std::move(e.staged);
-    if (live) audio.updateConnections();
+    e.apply(files, stopAudio);
     return true;
 }

@@ -13,8 +13,8 @@ public:
     UsbCard card;
     PortSetup setup;
     std::vector<AudioDevice>& devices(bool asio);
+    std::vector<AudioDevice>* cachedDevices(bool asio);
     static void resolveDevices(PortSetup& config, const std::vector<AudioDevice>& devices);
-    void preloadDevices(HWND owner);
     void invalidateDevices() { devicesStale.fill(true); }
     x32::MeterLevels meters(x32::Spectrum& spectrum) { return engine.meters(spectrum); }
     void start(const x32::Mixer&, const x32::Inputs&, int selected, x32::RtaView);
@@ -43,7 +43,7 @@ private:
     std::array<std::vector<AudioDevice>, 2> deviceLists;
     std::array<bool, 2> devicesStale{true, true};
     RtAudio* stream{};
-    unsigned streamFrames{}, streamOutputs{};
+    unsigned streamFrames{}, streamInputs{}, streamOutputs{};
     double streamLatencyMs{};
     std::atomic<bool> failed{false};
     std::atomic<std::uint64_t> deviceXruns{0};

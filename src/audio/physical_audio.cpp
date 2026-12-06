@@ -1,9 +1,13 @@
 #include "physical_audio.h"
 #include <stdexcept>
 
+std::vector<AudioDevice>* PhysicalAudio::cachedDevices(bool asio) {
+    if (!devicesStale[asio] || (stream && stream == drivers[asio].get())) return &deviceLists[asio];
+    return nullptr;
+}
 std::vector<AudioDevice>& PhysicalAudio::devices(bool asio) {
+    if (auto* cached = cachedDevices(asio)) return *cached;
     auto& list = deviceLists[asio];
-    if (!devicesStale[asio] || (stream && stream == drivers[asio].get())) return list;
     auto& d = drivers[asio];
     // Rebuild only an idle adapter; the active stream retains its driver and IDs.
     d.reset();
@@ -28,7 +32,7 @@ std::vector<AudioDevice>& PhysicalAudio::devices(bool asio) {
             available.push_back({std::move(info)});
     }
     list = std::move(available);
-    devicesStale[asio] = list.empty();
+    devicesStale[asio] = false;
     return list;
 }
 void PhysicalAudio::resolveDevices(PortSetup& config, const std::vector<AudioDevice>& devices) {
@@ -45,15 +49,6 @@ void PhysicalAudio::resolveDevices(PortSetup& config, const std::vector<AudioDev
     };
     config.inputDevice = resolve(config.inputName, config.inputDevice, true);
     config.outputDevice = resolve(config.outputName, config.outputDevice, false);
-}
-void PhysicalAudio::preloadDevices(HWND owner) {
-    if (active()) return;
-    auto& available = devices(setup.asio);
-    auto saved = setup;
-    resolveDevices(saved, available);
-    for (auto& device : available)
-        if (device.ID == saved.inputDevice || device.ID == saved.outputDevice)
-            device.channelNames(owner, saved.asio);
 }
 void PhysicalAudio::start(const x32::Mixer& mixer, const x32::Inputs& inputs, int selected, x32::RtaView view) {
     if (active()) throw std::logic_error("Audio is already running.");
@@ -77,12 +72,16 @@ void PhysicalAudio::start(const x32::Mixer& mixer, const x32::Inputs& inputs, in
         invalidateDevices();
         throw std::runtime_error("Saved audio device unavailable. Check connections in F4.");
     }
-    if ((in.nChannels && in.nChannels > api.getDeviceInfo(in.deviceId).inputChannels) ||
-        (out.nChannels && out.nChannels > api.getDeviceInfo(out.deviceId).outputChannels))
+    const unsigned inputsAvailable = in.nChannels ? api.getDeviceInfo(in.deviceId).inputChannels : 0;
+    const unsigned outputsAvailable = out.nChannels ? api.getDeviceInfo(out.deviceId).outputChannels : 0;
+    if (in.nChannels > inputsAvailable || out.nChannels > outputsAvailable)
         throw std::runtime_error("The selected audio device does not have the assigned channel.");
-    // Keep every output available for cable changes without reopening the device.
-    if (out.nChannels) out.nChannels = api.getDeviceInfo(out.deviceId).outputChannels;
+    // Keep each active direction available for cable changes without reopening the device.
+    in.nChannels = inputsAvailable;
+    out.nChannels = outputsAvailable;
+    card.setClockSource(xusb::ConsoleTimeline::ClockSource::device);
     engine.prepare(mixer, inputs, setup.cables, out.nChannels, selected, view, &card);
+    streamInputs = in.nChannels;
     streamOutputs = out.nChannels;
     failed = false;
     deviceXruns = 0;
@@ -109,7 +108,7 @@ void PhysicalAudio::start(const x32::Mixer& mixer, const x32::Inputs& inputs, in
 void PhysicalAudio::stop() {
     if (stream && stream->isStreamOpen()) stream->closeStream();
     stream = nullptr;
-    streamFrames = streamOutputs = 0;
+    streamFrames = streamInputs = streamOutputs = 0;
     streamLatencyMs = 0;
     engine.stop();
 }
@@ -122,6 +121,7 @@ void PhysicalAudio::checkStream() {
 }
 void PhysicalAudio::startInternal(const x32::Mixer& mixer, const x32::Inputs& inputs, int selected, x32::RtaView view) {
     if (active()) throw std::logic_error("Audio is already running.");
+    card.setClockSource(xusb::ConsoleTimeline::ClockSource::system);
     engine.prepare(mixer, inputs, setup.cables, 0, selected, view, &card);
     failed = false;
     deviceXruns = 0;
@@ -143,10 +143,8 @@ bool PhysicalAudio::canUpdateConnections(const PortSetup& next) const {
         next.inputDevice != setup.inputDevice || next.outputDevice != setup.outputDevice)
         return false;
     for (int p = 0; p < x32::socketCount; ++p) {
-        if (x32::captureSocket(p)) {
-            if (next.cables.channel[p] != setup.cables.channel[p]) return false;
-        } else if (next.cables.channel[p] >= 0 &&
-                   unsigned(next.cables.channel[p] + x32::socketWidth(p)) > streamOutputs) {
+        const auto channels = x32::captureSocket(p) ? streamInputs : streamOutputs;
+        if (next.cables.channel[p] >= 0 && unsigned(next.cables.channel[p] + x32::socketWidth(p)) > channels) {
             return false;
         }
     }

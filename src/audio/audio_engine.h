@@ -2,7 +2,6 @@
 #include "signal/ports.h"
 #include "audio_load.h"
 #include <atomic>
-#include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -39,8 +38,6 @@ private:
     x32::Connections cables, pendingCables;
     std::mutex mixerMutex, meterMutex;
     std::thread audioThread;
-    std::mutex wakeMutex;
-    std::condition_variable wake;
     std::atomic<bool> stopWorker{false}, renderFailed{false};
     x32::MeterLevels meterLevels{};
     x32::ProcessingHistory history;

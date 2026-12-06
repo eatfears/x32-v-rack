@@ -5,8 +5,11 @@
 #include "console/scenes.h"
 #include "console/control.h"
 #include "console/library.h"
-#include "platform/graphics.h"
+#include "panel_bitmap.h"
 #include <chrono>
+#ifdef _WIN32
+#include <future>
+#endif
 #include <memory>
 #include <optional>
 #include <string>
@@ -147,17 +150,22 @@ private:
     int latchAt(int x, int y) const;
     void paintPanel(Gdiplus::Graphics&, Gdiplus::RectF bounds, bool rear,
                     const x32::Mixer&, const x32::Connections&);
-    std::unique_ptr<Gdiplus::Bitmap> frameBuffer, lcdFrame, materials, stripIcons;
+    std::unique_ptr<rackart::PanelBitmap> frameBuffer, lcdFrame;
+    std::unique_ptr<Gdiplus::Bitmap> materials, stripIcons;
     x32::HomePage homePage;
     std::unique_ptr<Gdiplus::Bitmap> behringerLogo, x32RackLogo, xUsbLogo;
     std::unique_ptr<Gdiplus::TextureBrush> grain;
-    std::array<std::unique_ptr<Gdiplus::Bitmap>, 2> plates;
-    std::unique_ptr<Gdiplus::Bitmap> centerPlate;
+    std::array<std::unique_ptr<rackart::PanelBitmap>, 2> plates;
+    std::unique_ptr<rackart::PanelBitmap> centerPlate;
+#ifdef _WIN32
+    std::future<std::unique_ptr<rackart::PanelBitmap>> pendingCenterPlate;
+    void prepareCenterPlate(HWND window);
+#endif
     struct ControlImage {
-        std::unique_ptr<Gdiplus::Bitmap> bitmap;
+        std::unique_ptr<rackart::PanelBitmap> bitmap;
         std::array<float, 4> state{};
     };
-    std::array<ControlImage, std::size(rackart::controls)> controlImages;
+    std::array<ControlImage, std::size(rackart::controls)> controlImages, centerControlImages;
     std::wstring notice;
     x32::PresetLibrary presets=x32::factoryLibrary();
     unsigned presetRevision=0;

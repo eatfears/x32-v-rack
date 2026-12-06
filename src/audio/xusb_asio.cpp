@@ -1,5 +1,6 @@
 #include "xusb_bus.h"
 #include "audio/xusb_version.h"
+#include "platform/audio_thread.h"
 #include <objbase.h>
 #include <iasiodrv.h>
 #include <atomic>
@@ -9,7 +10,6 @@
 #include <mutex>
 #include <thread>
 #include <vector>
-#include <mmsystem.h>
 
 namespace {
 constexpr CLSID driverId{0xaeeaf803,0x6974,0x40b8,{0xab,0x49,0x36,0x95,0xcb,0x56,0xbf,0xe7}};
@@ -37,20 +37,20 @@ class Driver final : public IASIO {
                bus.data->consolePid && bus.data->generation == generation;
     }
     void process() {
-        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
-        timeBeginPeriod(1);
+        AudioThreadClock clock;
         const auto epoch = Clock::now();
         std::uint64_t sample = 0;
         for (long half = 0; running; half ^= 1) {
             auto deadline = epoch + std::chrono::duration_cast<Clock::duration>(
                 std::chrono::duration<double>(double(sample) / rate));
-            std::this_thread::sleep_until(deadline);
+            clock.waitUntil(deadline);
             if (!running) break;
             if (sample) {
                 const auto elapsed = std::uint64_t(std::chrono::duration<double>(Clock::now() - epoch).count() * rate);
-                // A stalled callback loses device time; it must not shift all later audio.
-                if (elapsed >= sample + frames) {
-                    sample = elapsed / frames * frames;
+                // A short late wake can still deliver its timestamped output within
+                // the bridge headroom. Bound catch-up after a genuine host stall.
+                if (elapsed >= sample + frames + xusb::playbackBuffer) {
+                    sample = (elapsed - xusb::playbackBuffer) / frames * frames;
                     deadline = epoch + std::chrono::duration_cast<Clock::duration>(
                         std::chrono::duration<double>(double(sample) / rate));
                 }
@@ -89,7 +89,6 @@ class Driver final : public IASIO {
             }
             sample += frames;
         }
-        timeEndPeriod(1);
         if (running.exchange(false) && host.asioMessage)
             host.asioMessage(kAsioResetRequest, 0, nullptr, nullptr);
     }

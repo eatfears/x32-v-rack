@@ -63,6 +63,14 @@ struct App {
     std::atomic<bool> refreshPending{false};
 };
 
+struct ConnectionEditorScope {
+    App& app;
+    explicit ConnectionEditorScope(App& owner) : app(owner) { app.editingConnections = true; }
+    ~ConnectionEditorScope() {
+        app.editingConnections = false;
+    }
+};
+
 void CALLBACK requestPanelRefresh(UINT, UINT, DWORD_PTR context, DWORD_PTR, DWORD_PTR) {
     auto& app = *reinterpret_cast<App*>(context);
     if (!app.refreshPending.exchange(true) && !PostMessageW(app.front, panelRefresh, 0, 0))
@@ -155,7 +163,7 @@ void stopPlayback(App& app) {
 }
 
 void startAudio(App& app) {
-    if (!app.rack.ready() || app.editingConnections || app.monitor.active()) return;
+    if (!app.rack.ready() || app.monitor.active()) return;
     const auto view = rtaView(app);
     app.monitor.start(app.mixer, app.inputs, app.rack.displayStrip, view);
     app.monitor.fill(app.mixer, app.inputs, app.rack.displayStrip, view);
@@ -418,7 +426,7 @@ void tick(App& app) {
         app.rack.usbAccessUntil = 0;
         changed = true;
     }
-    if (!app.editingConnections) app.monitor.fill(app.mixer, app.inputs, app.rack.displayStrip, rtaView(app),
+    app.monitor.fill(app.mixer, app.inputs, app.rack.displayStrip, rtaView(app),
         app.osc.rtaTap(app.mixer, app.rack.displayStrip));
     if (app.player) {
         try {
@@ -553,7 +561,6 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
         app->panelTimer = timeSetEvent(12, 1, requestPanelRefresh, reinterpret_cast<DWORD_PTR>(app),
                                        TIME_PERIODIC | TIME_KILL_SYNCHRONOUS);
         if (!app->panelTimer) SetTimer(window, 2, 12, nullptr);
-        SetTimer(window, 3, 1, nullptr);
         return 0;
     case panelRefresh:
         tick(*app);
@@ -562,10 +569,6 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
     case WM_TIMER:
         if (w == 1) updateTooltip(*app);
         else if (w == 2) tick(*app);
-        else if (w == 3) {
-            KillTimer(window, 3);
-            if (!app->editingConnections) app->monitor.physical.preloadDevices(window);
-        }
         return 0;
     case WM_DEVICECHANGE:
         if (w == DBT_DEVNODES_CHANGED || w == DBT_DEVICEARRIVAL || w == DBT_DEVICEREMOVECOMPLETE)
@@ -792,16 +795,15 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
                           MF_BYCOMMAND | (app->rack.showAudioCables ? MF_CHECKED : MF_UNCHECKED));
             InvalidateRect(window, nullptr, FALSE);
         } else if (LOWORD(w) == ID_CABLES) {
-            app->editingConnections = true;
-            refreshAudioLoad(*app);
+            if (app->editingConnections) return 0;
             int port = l ? int(l) - 1 : inputPortForSource(app->mixer.input(app->rack.displayStrip));
             const auto previous = app->monitor.physical.setup.cables;
+            ConnectionEditorScope editing(*app);
             if (editConnections(window, app->monitor.physical, port, app->files, app->inputs, [&] { stopAudio(*app); })) {
                 for (int p = x32::xlrIn; p < x32::xlrOut; ++p)
                     if (previous.channel[p] != app->monitor.physical.setup.cables.channel[p])
                         app->rack.signal[p] = {};
             }
-            app->editingConnections = false;
             syncPanel(*app);
             startAudio(*app);
         } else if (LOWORD(w) == ID_CYCLE_PANELS) {

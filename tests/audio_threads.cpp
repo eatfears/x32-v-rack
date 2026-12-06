@@ -116,6 +116,14 @@ void exercise() {
     monitor->physical.card.configure(true, *mixer);
     xusb::Mapping daw;
     check(daw.open(false), "open idle DAW mapping");
+#ifdef _WIN32
+    // Keep the mock host's lease for the same lifetime as its DAW mapping.
+    struct HostLease {
+        HANDLE marker = CreateEventW(nullptr, TRUE, FALSE, xusb::clientName);
+        ~HostLease() { if (marker) CloseHandle(marker); }
+    } lease;
+    check(lease.marker != nullptr, "create mock ASIO host lease");
+#endif
     {
         xusb::Lock lock(daw.mutex);
         daw.data->startStream(true, 64);
@@ -146,6 +154,7 @@ void exercise() {
         {
             xusb::Lock lock(daw.mutex);
             daw.data->startStream(true, 64);
+            daw.data->readCapture(64, -64, [](unsigned, unsigned, float) {});
         }
         monitor->physical.card.receive(*diagnosticsPlanes, 64);
         check(monitor->bufferReadout()[2].empty(), "normal USB synchronization does not show a warning");
@@ -208,8 +217,14 @@ void exercise() {
     check(!feed.onUi && !feed.overlapping, "all DSP uses one non-UI owner without overlapping callbacks");
 }
 }
-int main() {
+#ifdef _WIN32
+int testWindowsConnections();
+#endif
+int main(int argc, char** argv) {
     try {
+#ifdef _WIN32
+        if (argc == 2 && std::string(argv[1]) == "--connections") return testWindowsConnections();
+#endif
         liveOutputPatch();
         exercise();
         std::cout << "Audio ownership, feed lifetime, concurrent controls and restart passed\n";

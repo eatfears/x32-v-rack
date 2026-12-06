@@ -1901,6 +1901,29 @@ void testPanelModes(Rack& rack, HWND window, HDC dc, DWORD* pixels, int width, i
     require(!rack.zoomedToCenter(), "release outside LCD cancels zoom");
     click(rack, 750, 180, mixer);
     require(rack.zoomedToCenter(), "LCD opens center block from stacked panels");
+    rack.animateControls(GetTickCount64() + 150);
+    auto movingLcd = [&] {
+        rack.paint(window, mixer, connections, dc);
+        GdiFlush();
+        unsigned hash = 2166136261u;
+        int samples = 0;
+        for (int y = 0; y < height; y += 9) {
+            for (int x = 0; x < width; x += 9) {
+                int px, py;
+                if (rack.point(window, {x, y}, px, py) && px >= 580 && px < 925 && py >= 130 && py < 280) {
+                    hash = (hash ^ pixels[y * width + x]) * 16777619u;
+                    ++samples;
+                }
+            }
+        }
+        require(samples > 100 && (pixels[0] & 0xffffff) == 0x19191a, "moving LCD and clipped surround");
+        return hash;
+    };
+    auto homePixels = movingLcd();
+    const auto& setupKey = rackart::controls[rackart::setupKey];
+    click(rack, setupKey.x, setupKey.y, mixer);
+    require(movingLcd() != homePixels, "moving LCD shows live page changes at its hit-test position");
+    rack.home();
     rack.animateControls(GetTickCount64() + 300);
     rack.paint(window, mixer, connections, dc);
     GdiFlush();
@@ -2330,6 +2353,7 @@ void testSinglePanels(Rack& rack, HWND window, HDC dc, DWORD* pixels, const BITM
     }
     click(rack, rackart::controls[rackart::monitorKey].x, rackart::controls[rackart::monitorKey].y, mixer);
     click(rack, 700, 190, mixer);
+    rack.animateControls(GetTickCount64() + 300);
     for (int tab = 0; tab < 4; ++tab) {
         require(rack.view().tab == tab, "four monitor pages");
         rack.paint(window, mixer, connections, dc);
@@ -2338,6 +2362,7 @@ void testSinglePanels(Rack& rack, HWND window, HDC dc, DWORD* pixels, const BITM
         click(rack, 1094, 354, mixer);
     }
     click(rack, 700, 190, mixer);
+    rack.animateControls(GetTickCount64() + 300);
     click(rack, rackart::controls[rackart::routingKey].x, rackart::controls[rackart::routingKey].y, mixer);
     for (int tab = 0; tab < 9; ++tab) {
         require(rack.view().tab == tab, "nine routing pages");
@@ -2573,7 +2598,41 @@ void testSinglePanels(Rack& rack, HWND window, HDC dc, DWORD* pixels, const BITM
     require(redArc != pixels[arcPixel], "unplugged XLR output arc recovers from clipping");
     require(hashes.size() == 5, "five distinct meter screens");
 }
-void renderScreens(const std::filesystem::path& preview, int width, int height, bool modesOnly) {
+void benchmarkLcdZoom(Rack& rack, HWND window, HDC dc) {
+    x32::Mixer mixer;
+    x32::Connections connections;
+    RECT client{};
+    GetClientRect(window, &client);
+    for (auto mode : {rackart::PanelMode::front, rackart::PanelMode::both}) {
+        rack.mode = mode;
+        rack.paint(window, mixer, connections, dc);
+        for (bool opening : {true, false}) {
+            rack.press(750, 180, mixer);
+            rack.release(750, 180, mixer);
+            require(rack.zoomedToCenter() == opening, "LCD transition direction");
+            auto start = GetTickCount64();
+            std::vector<double> times;
+            for (int step = 1; step <= 60; ++step) {
+                rack.animateControls(start + step * 5);
+                auto before = std::chrono::steady_clock::now();
+                rack.paint(window, mixer, connections, dc);
+                GdiFlush();
+                times.push_back(std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - before).count());
+            }
+            auto settled = times.back();
+            times.pop_back();
+            std::sort(times.begin(), times.end());
+            std::cout << client.right << 'x' << client.bottom << ' '
+                      << (mode == rackart::PanelMode::both ? "both" : "front")
+                      << (opening ? " open" : " close") << " median=" << times[29]
+                      << " ms p95=" << times[56] << " ms settled=" << settled << " ms\n";
+        }
+    }
+}
+
+void renderScreens(const std::filesystem::path& preview, int width, int height, bool modesOnly,
+                   bool benchmark = false) {
     HWND window = CreateWindowW(L"STATIC", L"", WS_POPUP, 0, 0, width, height, nullptr, nullptr,
                                 GetModuleHandleW(nullptr), nullptr);
     require(window != nullptr, "create offscreen panel");
@@ -2592,7 +2651,8 @@ void renderScreens(const std::filesystem::path& preview, int width, int height, 
     auto previous = SelectObject(dc, bitmap);
     Rack rack;
     require(rack.load(), "LCD resource");
-    if (modesOnly) testPanelModes(rack, window, dc, pixels, width, height);
+    if (benchmark) benchmarkLcdZoom(rack, window, dc);
+    else if (modesOnly) testPanelModes(rack, window, dc, pixels, width, height);
     else testSinglePanels(rack, window, dc, pixels, header, preview, width, height);
     SelectObject(dc, previous);
     DeleteObject(bitmap);
@@ -2606,6 +2666,12 @@ int main(int argc, char** argv) {
     Gdiplus::GdiplusStartupInput startup;
     if (Gdiplus::GdiplusStartup(&token, &startup, nullptr) != Gdiplus::Ok) return 1;
     try {
+        if (argc == 2 && std::string(argv[1]) == "--render-benchmark") {
+            renderScreens({}, 1920, 1080, false, true);
+            renderScreens({}, 3840, 2160, false, true);
+            Gdiplus::GdiplusShutdown(token);
+            return 0;
+        }
         if (argc==3 && std::string(argv[1])=="--scene-file") {
             auto imported=x32::importScn(x32::readSceneFile(argv[2]));
             auto again=x32::importScn(x32::exportScn(imported));

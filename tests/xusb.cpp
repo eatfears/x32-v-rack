@@ -17,6 +17,9 @@ void require(bool ok, const char* message) {
 int frames = 256;
 std::vector<ASIOBufferInfo> buffers;
 std::atomic<bool> matched{}, reset{}, latencyMatched{}, latencyWrong{};
+std::atomic<unsigned long long> incorrectBlocks{}, skippedFrames{};
+std::int64_t nextHostSample{};
+constexpr unsigned timingSeconds = 60;
 IASIO* activeDriver{};
 long reportedLatency{};
 int inputs, outputs;
@@ -26,6 +29,8 @@ void switchBuffer(long half, ASIOBool) {
     ASIOTimeStamp stamp{};
     activeDriver->getSamplePosition(&pos, &stamp);
     const auto sample = std::int64_t((std::uint64_t(pos.hi) << 32) | pos.lo);
+    if (sample > nextHostSample) skippedFrames += sample - nextHostSample;
+    nextHostSample = sample + frames;
     bool ok = true;
     for (auto& b : buffers) {
         float* p = static_cast<float*>(b.buffers[half]);
@@ -45,12 +50,13 @@ void switchBuffer(long half, ASIOBool) {
             p[f] = marker(b.channelNum) * ((sample + f) % 4096 == 13 ? -1.f : 1.f);
     }
     if (ok) matched = true;
+    else ++incorrectBlocks;
 }
 long message(long selector, long, void*, double*) {
     if (selector == kAsioResetRequest) reset = true;
     return 0;
 }
-void checkHost(const std::filesystem::path& exe, int mode) {
+void checkHost(const std::filesystem::path& exe, int mode, int timingFrames) {
     HMODULE dll = LoadLibraryW((exe.parent_path() / L"X32UsbAsio.dll").c_str());
     require(dll != nullptr, "LoadLibrary");
     auto factoryFn = reinterpret_cast<decltype(&DllGetClassObject)>(GetProcAddress(dll,"DllGetClassObject"));
@@ -63,7 +69,7 @@ void checkHost(const std::filesystem::path& exe, int mode) {
     factory->Release();
     if (mode < 0) require(!driver->init(nullptr), "disconnected card opened");
     else {
-        frames = 64 << mode;
+        frames = timingFrames ? timingFrames : 64 << mode;
         require(driver->init(nullptr), "init");
         long nIn{}, nOut{};
         driver->getChannels(&nIn,&nOut);
@@ -90,12 +96,40 @@ void checkHost(const std::filesystem::path& exe, int mode) {
         reportedLatency = inputLatency + outputLatency;
         activeDriver = driver;
         require(driver->start() == ASE_OK, "ASIO start");
-        auto until = GetTickCount64() + 5000;
-        while ((!matched || !latencyMatched) && GetTickCount64() < until) Sleep(2);
-        require(matched && latencyMatched && !latencyWrong, "32-channel round trip with exact reported latency");
+        if (timingFrames) {
+            xusb::Mapping bus;
+            require(bus.open(false), "open timing counters");
+            Sleep(500);
+            const auto out = bus.data->playback.missing.load(), in = bus.data->record.missing.load();
+            const auto before = bus.data->playback.end.load();
+            const auto bad = incorrectBlocks.load(), skipped = skippedFrames.load();
+            unsigned maxOut = 0, maxIn = 0;
+            const auto end = GetTickCount64() + timingSeconds * 1000;
+            while (GetTickCount64() < end) {
+                maxOut = std::max(maxOut, bus.data->playback.available());
+                maxIn = std::max(maxIn, bus.data->record.available());
+                Sleep(10);
+            }
+            require(bus.data->playback.end.load() - before > std::int64_t((timingSeconds - 1) * rate) &&
+                    bus.data->record.end.load() > before, "both endpoints advance during timing measurement");
+            std::printf("%d frames, %.0f Hz, %u seconds: LOST out/in %llu/%llu smp, peak queues out/in %u/%u smp, "
+                        "ASIO skipped %llu smp, incorrect loopback blocks %llu\n", frames, rate, timingSeconds,
+                        static_cast<unsigned long long>(bus.data->playback.missing.load() - out),
+                        static_cast<unsigned long long>(bus.data->record.missing.load() - in), maxOut, maxIn,
+                        skippedFrames.load() - skipped, incorrectBlocks.load() - bad);
+        }
+        if (!timingFrames) {
+            const auto until = GetTickCount64() + 5000;
+            while ((!matched || !latencyMatched) && GetTickCount64() < until) Sleep(2);
+            if (!matched || !latencyMatched || latencyWrong)
+                std::fprintf(stderr, "%d frames: matching block=%d, matching impulse=%d, misplaced impulse=%d\n",
+                             frames, int(matched.load()), int(latencyMatched.load()), int(latencyWrong.load()));
+            require(matched && latencyMatched && !latencyWrong, "32-channel round trip with exact reported latency");
+        }
         HANDLE done = OpenEventW(EVENT_MODIFY_STATE,FALSE,L"Local\\X32Rack.XUSB.TestRoundtrip");
         require(done && SetEvent(done), "notify console");
         CloseHandle(done);
+        const auto until = GetTickCount64() + 5000;
         while (!reset && GetTickCount64() < until) Sleep(2);
         require(reset, "host reset on reconfiguration or disconnect");
         driver->stop();
@@ -105,7 +139,7 @@ void checkHost(const std::filesystem::path& exe, int mode) {
     FreeLibrary(dll);
 }
 
-void exercise(const std::filesystem::path& exe) {
+void exercise(const std::filesystem::path& exe, int timingFrames) {
     namespace fs = std::filesystem;
     const auto source = exe.parent_path() / xusb::driverFile;
     const auto folder = fs::temp_directory_path() / (L"X32-driver-update-" + std::to_wstring(GetCurrentProcessId())
@@ -129,6 +163,7 @@ void exercise(const std::filesystem::path& exe) {
     fs::remove(folder);
 
     UsbCard card;
+    card.setClockSource(xusb::ConsoleTimeline::ClockSource::system);
     x32::Mixer mix;
     x32::Inputs sources;
     x32::Connections physical;
@@ -137,10 +172,10 @@ void exercise(const std::filesystem::path& exe) {
     for (int i = 0; i < 4; ++i) mix.digital[i] = x32::Bank(int(x32::Bank::userOut1)+i);
     HANDLE roundtrip = CreateEventW(nullptr,TRUE,FALSE,L"Local\\X32Rack.XUSB.TestRoundtrip");
     require(roundtrip != nullptr, "test event");
-    for (int mode = -1; mode < 6; ++mode) {
+    for (int mode = timingFrames ? 0 : -1; mode < (timingFrames ? 1 : 6); ++mode) {
         ResetEvent(roundtrip);
         if (mode >= 0) {
-            frames = 64 << mode;
+            frames = timingFrames ? timingFrames : 64 << mode;
             mix.cardMode = mode;
             mix.rateIndex = mode % 2;
             mix.playback = mode % 2;
@@ -148,12 +183,12 @@ void exercise(const std::filesystem::path& exe) {
             engine.prepare(mix, sources, physical, 0, 0, x32::RtaView::hidden, &card);
             engine.startInternal();
         }
-        auto command = L"\"" + exe.wstring() + L"\" --host " + std::to_wstring(mode);
+        auto command = L"\"" + exe.wstring() + L"\" --host " + std::to_wstring(mode) + L" " + std::to_wstring(timingFrames);
         STARTUPINFOW startup{sizeof(startup)};
         PROCESS_INFORMATION proc{};
         require(CreateProcessW(exe.c_str(),command.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&proc), "launch host");
         CloseHandle(proc.hThread);
-        auto until = GetTickCount64() + 8000;
+        auto until = GetTickCount64() + (timingFrames ? (timingSeconds + 10) * 1000 : 8000);
         while (WaitForSingleObject(proc.hProcess,1) == WAIT_TIMEOUT && GetTickCount64() < until) {
             const auto stream = card.stream();
             if (stream.rate) require(stream.rate == mix.rate() && stream.hostFrames == frames, "USB buffer diagnostics");
@@ -177,8 +212,8 @@ void exercise(const std::filesystem::path& exe) {
 int wmain(int argc, wchar_t** argv) {
     try {
         auto exe = std::filesystem::absolute(argv[0]);
-        if (argc == 3) checkHost(exe,_wtoi(argv[2]));
-        else exercise(exe);
+        if (argc == 4 && std::wstring(argv[1]) == L"--host") checkHost(exe, _wtoi(argv[2]), _wtoi(argv[3]));
+        else exercise(exe, argc == 3 && std::wstring(argv[1]) == L"--timing" ? _wtoi(argv[2]) : 0);
     } catch (const std::exception& e) { std::fprintf(stderr,"%s\n",e.what()); return 1; }
     return 0;
 }

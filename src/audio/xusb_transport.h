@@ -59,12 +59,15 @@ struct TimedRing {
         else if (!available()) advance(begin, start);
         for (auto t = start; t < finish; ++t) {
             auto& slot = slots[index(t)];
-            // Sequential consistency makes the validation span all sample loads,
-            // including on ARM. No non-atomic payload is read concurrently.
-            slot.sequence.fetch_add(1);
-            slot.time.store(t);
-            for (unsigned ch = 0; ch < channels; ++ch) slot.samples[ch].store(read(ch, unsigned(t - sample)));
-            slot.sequence.fetch_add(1);
+            // A single producer owns this slot. If a reader sees any new payload,
+            // the paired fences also make the odd sequence visible to validation.
+            const auto sequence = slot.sequence.load(std::memory_order_relaxed);
+            slot.sequence.store(sequence + 1, std::memory_order_relaxed);
+            std::atomic_thread_fence(std::memory_order_release);
+            slot.time.store(t, std::memory_order_relaxed);
+            for (unsigned ch = 0; ch < channels; ++ch)
+                slot.samples[ch].store(read(ch, unsigned(t - sample)), std::memory_order_relaxed);
+            slot.sequence.store(sequence + 2, std::memory_order_release);
         }
         advance(end, finish);
         primed = true;
@@ -73,10 +76,11 @@ struct TimedRing {
     bool frameAt(std::int64_t time, std::array<float, channels>& frame) const {
         if (time < end.load() - capacity) return false;
         const auto& slot = slots[index(time)];
-        const auto sequence = slot.sequence.load();
-        if ((sequence & 1) || slot.time.load() != time) return false;
-        for (unsigned ch = 0; ch < channels; ++ch) frame[ch] = slot.samples[ch].load();
-        return slot.sequence.load() == sequence;
+        const auto sequence = slot.sequence.load(std::memory_order_acquire);
+        if ((sequence & 1) || slot.time.load(std::memory_order_relaxed) != time) return false;
+        for (unsigned ch = 0; ch < channels; ++ch) frame[ch] = slot.samples[ch].load(std::memory_order_relaxed);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        return slot.sequence.load(std::memory_order_relaxed) == sequence;
     }
     template<class Pointers> void pushAt(const Pointers& src, unsigned frames, std::int64_t sample) {
         writeAt(frames, sample, [&](unsigned ch, unsigned f) { return src[ch] ? src[ch][f] : 0.f; });
@@ -203,6 +207,13 @@ struct Shared {
 // playback headroom within the bridge budget instead of reading future packets.
 class ConsoleTimeline {
 public:
+    enum class ClockSource { device, system };
+    void setClockSource(ClockSource source) {
+        if (clockSource != source) {
+            clockSource = source;
+            reset();
+        }
+    }
     void reset() {
         ready = captureReady = false;
         syncJumps = 0;
@@ -214,6 +225,13 @@ public:
         const bool continuing = ready && generation == state.generation;
         if (!continuing) {
             reset();
+            // Stream creation can precede the first host callback by several
+            // periods. Only USB waits for its epoch; the console DSP keeps running.
+            if (clockSource == ClockSource::system && !state.playback.primed &&
+                state.record.deadline == TimedRing::invalid) {
+                for (auto plane : destination) if (plane) std::fill_n(plane, frames, 0.f);
+                return 0;
+            }
             next = double(state.cursor() - playbackBuffer);
         }
         auto sample = next;
@@ -238,37 +256,7 @@ public:
             captureReady = false;
             speed = 1.;
         }
-        // Observe queue depth only when the host advances, at the same phase of
-        // its block cycle. Measuring every console block mistakes the host's
-        // normal packet sawtooth for clock drift, especially at large buffers.
-        double error = 0.;
-        bool observation = false;
-        if (state.playback.available() && state.playback.end != observedPlayback) {
-            observedPlayback = state.playback.end;
-            error = double(state.playback.end.load()) - sample - state.hostFrames - playbackBuffer;
-            observation = true;
-        } else if (observedPlayback == std::numeric_limits<std::int64_t>::min() &&
-                   state.record.deadline != std::numeric_limits<std::int64_t>::min() &&
-                   state.record.deadline != observedCapture) {
-            if (observedCapture == std::numeric_limits<std::int64_t>::min())
-                captureOffset = double(state.record.deadline.load()) - sample;
-            observedCapture = state.record.deadline;
-            error = double(state.record.deadline.load()) - sample - captureOffset;
-            observation = true;
-        }
-        if (observation) {
-            constexpr double deadband = playbackBuffer / 4;
-            targetSpeed = error > deadband ? 1.002 : (error < -deadband ? .998 : 1.);
-        }
-        // Limit slew as well as ratio: callback jitter must not modulate pitch.
-        const double slew = frames * 1e-7;
-        speed += std::clamp(targetSpeed - speed, -slew, slew);
-        // After a real stall there may be no interpolation headroom left.
-        // Re-establish the direct timeline; clock control resumes once packets
-        // again arrive before their capture deadline.
-        if (state.record.deadline != std::numeric_limits<std::int64_t>::min() &&
-            sample <= double(state.record.deadline - bridgeLatency) + ClockResampler::radius)
-            speed = targetSpeed = 1.;
+        if (clockSource == ClockSource::device) adjustForDeviceClock(state, sample, frames);
         const auto windowBegin = std::int64_t(std::floor(sample)) - ClockResampler::radius;
         const auto windowEnd = std::int64_t(std::ceil(sample + frames * speed)) + ClockResampler::radius;
         if (windowEnd - windowBegin > capacity) throw std::length_error("X-USB render block exceeds transport capacity");
@@ -294,12 +282,13 @@ public:
                     if (destination[ch]) destination[ch][f] = playbackAt(ch, base);
             } else {
                 const auto weights = ClockResampler::kernel(fraction);
-                for (unsigned ch = 0; ch < channels; ++ch) {
-                    float value = 0;
-                    for (int i = 0; i < ClockResampler::taps; ++i)
-                        value += weights[i] * playbackAt(ch, base + i - ClockResampler::radius + 1);
-                    if (destination[ch]) destination[ch][f] = value;
+                std::array<float, channels> frame{};
+                for (int i = 0; i < ClockResampler::taps; ++i) {
+                    const auto& tap = (*playbackWindow)[TimedRing::index(base + i - ClockResampler::radius + 1)];
+                    for (unsigned ch = 0; ch < channels; ++ch) frame[ch] += weights[i] * tap[ch];
                 }
+                for (unsigned ch = 0; ch < channels; ++ch)
+                    if (destination[ch]) destination[ch][f] = frame[ch];
             }
         }
         next = sample + frames * speed;
@@ -312,6 +301,7 @@ public:
         return ready && generation == streamGeneration ? syncJumps : 0;
     }
     template<class Pointers> void send(Shared& state, const Pointers& source, unsigned frames) {
+        if (!ready) return;
         if (!captureReady) {
             captureNext = std::int64_t(std::ceil(blockStart)) + bridgeLatency;
             previous.fill({});
@@ -356,6 +346,40 @@ public:
         captureReady = true;
     }
 private:
+    ClockSource clockSource = ClockSource::device;
+    void adjustForDeviceClock(const Shared& state, double sample, unsigned frames) {
+        // Observe queue depth only when the host advances, at the same phase of
+        // its block cycle. Measuring every console block mistakes the host's
+        // normal packet sawtooth for clock drift, especially at large buffers.
+        double error = 0.;
+        bool observation = false;
+        if (state.playback.available() && state.playback.end != observedPlayback) {
+            observedPlayback = state.playback.end;
+            error = double(state.playback.end.load()) - sample - state.hostFrames - playbackBuffer;
+            observation = true;
+        } else if (observedPlayback == std::numeric_limits<std::int64_t>::min() &&
+                   state.record.deadline != std::numeric_limits<std::int64_t>::min() &&
+                   state.record.deadline != observedCapture) {
+            if (observedCapture == std::numeric_limits<std::int64_t>::min())
+                captureOffset = double(state.record.deadline.load()) - sample;
+            observedCapture = state.record.deadline;
+            error = double(state.record.deadline.load()) - sample - captureOffset;
+            observation = true;
+        }
+        if (observation) {
+            constexpr double deadband = playbackBuffer / 4;
+            targetSpeed = error > deadband ? 1.002 : (error < -deadband ? .998 : 1.);
+        }
+        // Limit slew as well as ratio: callback jitter must not modulate pitch.
+        const double slew = frames * 1e-7;
+        speed += std::clamp(targetSpeed - speed, -slew, slew);
+        // After a real stall there may be no interpolation headroom left.
+        // Re-establish the direct timeline; clock control resumes once packets
+        // again arrive before their capture deadline.
+        if (state.record.deadline != std::numeric_limits<std::int64_t>::min() &&
+            sample <= double(state.record.deadline - bridgeLatency) + ClockResampler::radius)
+            speed = targetSpeed = 1.;
+    }
     float playbackAt(unsigned ch, std::int64_t sample) const {
         return (*playbackWindow)[TimedRing::index(sample)][ch];
     }

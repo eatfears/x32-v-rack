@@ -17,6 +17,7 @@ class UsbCard final : public x32::CardPort {
     std::atomic<unsigned> publishedGeneration{0};
     bool receivedBlock{}; // Owned by the sole audio-rendering thread.
 public:
+    void setClockSource(xusb::ConsoleTimeline::ClockSource source) { timeline.setClockSource(source); }
     struct StreamReading {
         unsigned rate{}, hostFrames{}, playback{}, record{}, pending{};
         bool busy{};

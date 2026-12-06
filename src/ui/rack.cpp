@@ -97,7 +97,7 @@ std::unique_ptr<Bitmap> loadImage(int id) {
 } // namespace
 
 bool Rack::load() {
-    lcdFrame = std::make_unique<Bitmap>(800, 480, PixelFormat32bppPARGB);
+    lcdFrame = std::make_unique<PanelBitmap>(800, 480);
     fxPanels = loadImage(ID_FX_PANELS);
     fxControlFaces = loadImage(ID_FX_CONTROL_FACES);
     stripIcons = loadImage(ID_STRIP_ICONS);
@@ -105,7 +105,7 @@ bool Rack::load() {
     behringerLogo = loadImage(ID_BEHRINGER_LOGO);
     x32RackLogo = loadImage(ID_X32_RACK_LOGO);
     xUsbLogo = loadImage(ID_X_USB_LOGO);
-    if (lcdFrame->GetLastStatus() != Ok || !fxPanels || !fxControlFaces || !stripIcons || !materials || !behringerLogo || !x32RackLogo || !xUsbLogo) return false;
+    if (lcdFrame->get()->GetLastStatus() != Ok || !fxPanels || !fxControlFaces || !stripIcons || !materials || !behringerLogo || !x32RackLogo || !xUsbLogo) return false;
     grain = surfaceGrain(*materials);
     return grain->GetLastStatus() == Ok;
 }
@@ -681,8 +681,58 @@ float Rack::socketRelease() {
     return 1.f - std::exp(-elapsed.count() / 20.f);
 }
 
+namespace {
+void renderPlate(PanelBitmap& bitmap, const Gdiplus::Rect& region, bool rear, TextureBrush& texture,
+                 Bitmap& brand, Bitmap& model) {
+    Graphics art(bitmap.get());
+    art.Clear(Color(25, 25, 26));
+    art.ScaleTransform(float(bitmap.width()) / region.Width, float(bitmap.height()) / region.Height);
+    art.TranslateTransform(float(-region.X), float(-region.Y));
+    art.SetSmoothingMode(SmoothingModeAntiAlias);
+    art.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+    drawPlate(art, rear, texture, brand, model);
+    cacheRasterImage(*bitmap.get());
+}
+}
+
+#ifdef _WIN32
+void Rack::prepareCenterPlate(HWND window) {
+    if (pendingCenterPlate.valid()) return;
+    const auto b = bounds(window, bodyZoom, mode, 1.f);
+    const int w = std::max(1, int(std::lround(centerBlock.Width * (b.Width / width))));
+    const int h = std::max(1, int(std::lround(centerBlock.Height * (b.Height / height))));
+    if (centerPlate && centerPlate->width() == UINT(w) && centerPlate->height() == UINT(h)) return;
+    // Each thread owns its GDI+ resources. Create the DIB's memory DC on the UI thread.
+    auto texture = surfaceGrain(*materials);
+    auto copy = [](Bitmap& source) {
+        return std::unique_ptr<Bitmap>(source.Clone(0, 0, int(source.GetWidth()), int(source.GetHeight()),
+                                                     PixelFormat32bppPARGB));
+    };
+    auto brand = copy(*behringerLogo);
+    auto model = copy(*x32RackLogo);
+    if (texture->GetLastStatus() != Ok || !brand || !model) return;
+    auto plate = std::make_unique<PanelBitmap>(w, h);
+    try {
+        pendingCenterPlate = std::async(std::launch::async,
+            [plate = std::move(plate), texture = std::move(texture), brand = std::move(brand),
+             model = std::move(model)]() mutable {
+                renderPlate(*plate, centerBlock, false, *texture, *brand, *model);
+                return std::move(plate);
+            });
+    } catch (const std::system_error&) {
+        // The normal paint path can build the plate synchronously.
+    }
+}
+#endif
+
 bool Rack::animateControls(ULONGLONG now) {
     bool changed = false;
+#ifdef _WIN32
+    if (pendingCenterPlate.valid() && pendingCenterPlate.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        centerPlate = pendingCenterPlate.get();
+        changed = centerZoom;
+    }
+#endif
     const float target = centerZoom ? 1.f : 0.f;
     if (centerAmount != target && now >= centerChangedAt) {
         const float t = std::min(1.f, float(now - centerChangedAt) / 300.f);
@@ -718,13 +768,16 @@ void Rack::paint(HWND window, const x32::Mixer& mixer, const x32::Connections& c
     if (client.right > 0 && client.bottom > 0) {
         // Bound software rasterization during motion; settled frames retain native resolution.
         const bool moving = centerAmount != (centerZoom ? 1.f : 0.f);
+#ifdef _WIN32
+        if (centerZoom && !resizing && (moving || plates[0])) prepareCenterPlate(window);
+#endif
         const float rasterScale = moving ? std::min(1.f, 1600.f / client.right) : 1.f;
         const int frameWidth = std::max(1, int(std::lround(client.right * rasterScale)));
         const int frameHeight = std::max(1, int(std::lround(client.bottom * rasterScale)));
-        if (!frameBuffer || frameBuffer->GetWidth() != UINT(frameWidth) ||
-            frameBuffer->GetHeight() != UINT(frameHeight))
-            frameBuffer = std::make_unique<Bitmap>(frameWidth, frameHeight, PixelFormat32bppPARGB);
-        Graphics g(frameBuffer.get());
+        if (!frameBuffer || frameBuffer->width() != UINT(frameWidth) ||
+            frameBuffer->height() != UINT(frameHeight))
+            frameBuffer = std::make_unique<PanelBitmap>(frameWidth, frameHeight);
+        Graphics g(frameBuffer->get());
         g.Clear(Color(25, 25, 26));
         auto b = bounds(window, bodyZoom, mode, centerAmount);
         const auto panelState = g.Save();
@@ -733,7 +786,10 @@ void Rack::paint(HWND window, const x32::Mixer& mixer, const x32::Connections& c
         b = {b.X * rasterScale, b.Y * rasterScale, b.Width * rasterScale, b.Height * rasterScale};
         visible = {visible.X * rasterScale, visible.Y * rasterScale,
                    visible.Width * rasterScale, visible.Height * rasterScale};
-        if (centerAmount > 0.f) g.SetClip(visible);
+        if (centerAmount > 0.f) {
+            g.SetClip(visible);
+            frameBuffer->setClip(visible);
+        }
         if (mode != PanelMode::rear) paintPanel(g, b, false, mixer, connections);
         if (centerAmount < 1.f && mode != PanelMode::front) {
             if (mode == PanelMode::both) b.Y += rearPanelY * (b.Height / height);
@@ -741,6 +797,7 @@ void Rack::paint(HWND window, const x32::Mixer& mixer, const x32::Connections& c
                 b.Y < visible.Y + visible.Height && b.Y + b.Height > visible.Y)
                 paintPanel(g, b, true, mixer, connections);
         }
+        frameBuffer->clearClip();
         g.Restore(panelState);
         g.ScaleTransform(rasterScale, rasterScale);
         if (ready()) {
@@ -777,9 +834,7 @@ void Rack::paint(HWND window, const x32::Mixer& mixer, const x32::Connections& c
                      audioLoad.peak >= 80 ? color(audioLoad.peak) : 0xc3dfce);
             }
         }
-        Graphics output(dc);
-        if (moving) output.SetInterpolationMode(InterpolationModeBilinear);
-        output.DrawImage(frameBuffer.get(), 0, 0, client.right, client.bottom);
+        frameBuffer->present(g, dc, client.right, client.bottom, moving);
     }
     if (!target) EndPaint(window, &ps);
 }
@@ -797,27 +852,29 @@ void Rack::paintPanel(Graphics& g, RectF b, bool rear, const x32::Mixer& mixer,
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
     // Cache engravings and hardware at the current window's physical pixel size.
     const bool focused = centerAmount == 1.f;
-    const Gdiplus::Rect region = focused ? centerBlock : Gdiplus::Rect(0, 0, width, height);
+    bool useCenterPlate = focused;
+    bool scalePlate = scaling;
+#ifdef _WIN32
+    // Present the endpoint on time even when its native-resolution artwork is still rendering.
+    if (focused && pendingCenterPlate.valid()) {
+        scalePlate = true;
+        if (!centerPlate && plates[0]) useCenterPlate = false;
+    }
+#endif
+    const Gdiplus::Rect region = useCenterPlate ? centerBlock : Gdiplus::Rect(0, 0, width, height);
     const float sx = b.Width / width, sy = b.Height / height;
     const int pw = std::max(1, int(std::round(region.Width * sx)));
     const int ph = std::max(1, int(std::round(region.Height * sy)));
-    auto& plate = focused ? centerPlate : plates[rear];
-    if (!plate || (!scaling && (plate->GetWidth() != UINT(pw) || plate->GetHeight() != UINT(ph)))) {
-        plate = std::make_unique<Bitmap>(pw, ph, PixelFormat32bppPARGB);
-        Graphics art(plate.get());
-        art.Clear(Color(25, 25, 26));
-        art.ScaleTransform(float(pw) / region.Width, float(ph) / region.Height);
-        art.TranslateTransform(float(-region.X), float(-region.Y));
-        art.SetSmoothingMode(SmoothingModeAntiAlias);
-        art.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-        drawPlate(art, rear, *grain, *behringerLogo, rear ? *xUsbLogo : *x32RackLogo);
-        cacheRasterImage(*plate);
+    auto& plate = useCenterPlate ? centerPlate : plates[rear];
+    if (!plate || (!scalePlate && (plate->width() != UINT(pw) || plate->height() != UINT(ph)))) {
+        plate = std::make_unique<PanelBitmap>(pw, ph);
+        renderPlate(*plate, region, rear, *grain, *behringerLogo, rear ? *xUsbLogo : *x32RackLogo);
     }
     auto transform = g.Save();
     g.ResetTransform();
     if (scaling) g.SetInterpolationMode(InterpolationModeBilinear);
-    g.DrawImage(plate.get(), int(std::round(b.X + region.X * sx)),
-                int(std::round(b.Y + region.Y * sy)), pw, ph);
+    frameBuffer->draw(g, *plate, RectF(std::round(b.X + region.X * sx), std::round(b.Y + region.Y * sy),
+                                       float(pw), float(ph)), PanelBitmap::Transfer::opaque);
     g.Restore(transform);
     if (rear) {
         if (pressedLatch >= 0) drawInputLatch(g, jack(pressedLatch), true);
@@ -872,26 +929,28 @@ void Rack::paintPanel(Graphics& g, RectF b, bool rear, const x32::Mixer& mixer,
             const float logicalHeight = rotary(id) ? 112.f : c.h + 20.f;
             const RectF area(c.x - logicalWidth / 2, c.y - logicalHeight / 2,
                              logicalWidth, logicalHeight);
-            auto& cache = controlImages[id];
+            if (focused && (area.X >= centerBlock.X + centerBlock.Width || area.X + area.Width <= centerBlock.X ||
+                            area.Y >= centerBlock.Y + centerBlock.Height || area.Y + area.Height <= centerBlock.Y)) return;
+            auto& cache = (focused ? centerControlImages : controlImages)[id];
             const int w = std::max(1, int(std::ceil(area.Width * sx)));
             const int h = std::max(1, int(std::ceil(area.Height * sy)));
             if (!cache.bitmap || cache.state != state ||
-                (!scaling && (cache.bitmap->GetWidth() != UINT(w) || cache.bitmap->GetHeight() != UINT(h)))) {
-                cache.bitmap = std::make_unique<Bitmap>(w, h, PixelFormat32bppPARGB);
+                (!scaling && (cache.bitmap->width() != UINT(w) || cache.bitmap->height() != UINT(h)))) {
+                cache.bitmap = std::make_unique<PanelBitmap>(w, h);
                 cache.state = state;
-                Graphics art(cache.bitmap.get());
+                Graphics art(cache.bitmap->get());
                 art.Clear(Color(0));
                 art.ScaleTransform(w / area.Width, h / area.Height);
                 art.TranslateTransform(-area.X, -area.Y);
                 art.SetSmoothingMode(SmoothingModeAntiAlias);
                 art.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
                 draw(art);
-                cacheRasterImage(*cache.bitmap);
+                cacheRasterImage(*cache.bitmap->get());
             }
-            g.DrawImage(cache.bitmap.get(), area);
+            frameBuffer->draw(g, *cache.bitmap, area, PanelBitmap::Transfer::alpha);
         };
         if (powerPhase != PowerPhase::off) {
-            Graphics display(lcdFrame.get());
+            Graphics display(lcdFrame->get());
             display.SetSmoothingMode(SmoothingModeAntiAlias);
             display.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
             if (powerPhase == PowerPhase::booting || (fading && fadingBootScreen)) {
@@ -904,7 +963,9 @@ void Rack::paintPanel(Graphics& g, RectF b, bool rear, const x32::Mixer& mixer,
             }
         }
         if (powerPhase != PowerPhase::off) {
-            g.DrawImage(lcdFrame.get(),displayArea,0,0,800,480,UnitPixel);
+            frameBuffer->draw(g, *lcdFrame, RectF(float(displayArea.X), float(displayArea.Y),
+                                                  float(displayArea.Width), float(displayArea.Height)),
+                              scaling ? PanelBitmap::Transfer::opaque : PanelBitmap::Transfer::filtered);
             const float backlight = displayIntensity(setup.display[1]);
             if (fading || backlight < 1.f) {
                 SolidBrush dim(Color(BYTE(std::lround(255 * (1.f - lcdBrightness * backlight))), 16, 18, 18));

@@ -193,7 +193,8 @@ void testConsoleClock(unsigned hostFrames, bool asio, unsigned phase) {
         require(false, "independent console and DAW block clocks do not produce periodic gaps");
     }
 }
-void testClockDrift(unsigned hostFrames, bool asio, double drift, bool playback = true, bool recover = false, unsigned jitterStep = 7) {
+void testClockDrift(unsigned hostFrames, bool asio, double drift, bool playback = true, bool recover = false,
+                    unsigned jitterStep = 7, unsigned deviceFrames = 64) {
     auto state = std::make_unique<xusb::Shared>();
     state->startStream(true, hostFrames);
     xusb::ConsoleTimeline console;
@@ -209,8 +210,10 @@ void testClockDrift(unsigned hostFrames, bool asio, double drift, bool playback 
     // Twelve seconds at +/-1000 ppm moves more than two playback budgets.
     // An integer trim, repeat, FIFO, or uncorrected clock must fail this test.
     while (host < 12 * 48000) {
-        const auto jitter = (rendered / 64 % 5) * jitterStep;
-        if (double(host) <= rendered * (1. + drift) + jitter) {
+        // All 64-frame DSP slices of one physical callback arrive together.
+        const auto deviceTime = rendered / deviceFrames * deviceFrames;
+        const auto jitter = (deviceTime / deviceFrames % 5) * jitterStep;
+        if (double(host) <= deviceTime * (1. + drift) + jitter) {
             state->readCapture(hostFrames, host - hostFrames, [&](unsigned ch, unsigned f, float value) {
                 if (host < 48000) return;
                 if (ch == 0 && playback) {
@@ -229,6 +232,10 @@ void testClockDrift(unsigned hostFrames, bool asio, double drift, bool playback 
                     return ch == 0 ? float(std::sin((host + f) * omega)) : (ch == 1 ? .5f : 0.f);
                 });
             host += hostFrames;
+            if (host > 48000 && !recover)
+                require(state->playback.available() <= hostFrames + xusb::bridgeLatency + deviceFrames &&
+                        state->record.available() <= hostFrames + xusb::bridgeLatency + deviceFrames,
+                        "queues stay bounded throughout steady playback and capture");
         } else {
             // One console stall must recover its headroom even with a faster
             // host; running along the missed deadline causes repeated resyncs.
@@ -265,6 +272,38 @@ void testClockDrift(unsigned hostFrames, bool asio, double drift, bool playback 
             "clock correction keeps the playback queue bounded");
     require(console.resyncCount(state->generation) == (recover ? 1u : 0u),
             "one stall recovers without repeated resyncs during subsequent clock drift");
+}
+void testSystemClock(unsigned frames) {
+    auto state = std::make_unique<xusb::Shared>();
+    state->startStream(true, frames);
+    xusb::ConsoleTimeline console;
+    console.setClockSource(xusb::ConsoleTimeline::ClockSource::system);
+    std::array<float, 128> pcm{};
+    xusb::Planes planes{};
+    planes[0] = pcm.data();
+    for (unsigned i = 0; i < 32; ++i) {
+        console.receive(*state, planes, 128);
+        console.send(*state, planes, 128);
+    }
+    require(!state->record.primed, "a delayed host startup cannot run ahead of USB sample zero");
+    unsigned host = 0;
+    for (unsigned now = 0; now < 48000; now += 128) {
+        // The two workers share one system clock, but the host occasionally
+        // publishes a period late and catches up on the next wake.
+        while (host <= now && (now % 1024 != 512 || host < now)) {
+            state->readCapture(frames, std::int64_t(host) - frames, [&](unsigned ch, unsigned f, float value) {
+                const int source = int(host + f) - 2 * int(frames) - int(xusb::bridgeLatency);
+                if (!ch && source >= 0) require(value == float(source + 1), "system-clock loopback is sample-exact");
+            });
+            state->playback.writeAt(frames, std::int64_t(host) + frames,
+                [&](unsigned ch, unsigned f) { return ch ? 0.f : float(host + f + 1); });
+            host += frames;
+        }
+        console.receive(*state, planes, 128);
+        console.send(*state, planes, 128);
+    }
+    require(!state->playback.missing && !state->record.missing && !console.resyncCount(state->generation),
+            "system wake jitter within headroom causes no loss or timeline jumps");
 }
 // Exercise the shared transport with both HAL sample times and ASIO block times.
 // A sample carries its source timestamp, so a delayed FIFO cannot pass the test.
@@ -324,6 +363,7 @@ int main(int argc, char** argv) {
         testRing();
         testResyncDiagnostics();
         testMissingAudioDiagnostics();
+        for (auto frames : {64u, 128u, 256u, 512u, 1024u, 2048u}) testSystemClock(frames);
         for (auto frames : {64u, 128u, 256u, 512u, 1024u, 2048u})
             for (bool asio : {false, true})
                 for (bool catchUp : {false, true}) testTransport(frames, asio, catchUp);
@@ -334,6 +374,9 @@ int main(int argc, char** argv) {
             for (bool asio : {false, true})
                 for (double drift : {-.001, .001}) testClockDrift(frames, asio, drift);
         for (double drift : {-.001, .001}) testClockDrift(2048, false, drift, false);
+        for (auto frames : {64u, 128u})
+            for (bool asio : {false, true})
+                for (double drift : {-.001, .001}) testClockDrift(frames, asio, drift, true, false, 16, 128);
         for (bool asio : {false, true})
             for (double drift : {-.001, .001}) testClockDrift(128, asio, drift, true, false, 24);
         for (auto frames : {64u, 128u, 256u})

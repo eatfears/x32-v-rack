@@ -21,7 +21,7 @@ void AudioEngine::prepare(const x32::Mixer& mixer, const x32::Inputs& inputs,
 void AudioEngine::startInternal() {
     if (internalActive()) throw std::logic_error("Audio is already running.");
     audioThread = std::thread([this] {
-        AudioThreadPriority priority;
+        AudioThreadClock clock;
         try {
             using Clock = std::chrono::steady_clock;
             const auto rate = mix.current().rate();
@@ -42,8 +42,7 @@ void AudioEngine::startInternal() {
                     if (renderFailed) break;
                     clockFrames += 128;
                 } else {
-                    std::unique_lock<std::mutex> guard(wakeMutex);
-                    wake.wait_until(guard, deadline, [this] { return stopWorker.load(); });
+                    clock.waitUntil(deadline);
                 }
             }
         } catch (...) {
@@ -53,7 +52,6 @@ void AudioEngine::startInternal() {
 }
 void AudioEngine::stop() {
     stopWorker = true;
-    wake.notify_all();
     if (audioThread.joinable()) audioThread.join();
     loadMeter.reset();
     transition.reset();

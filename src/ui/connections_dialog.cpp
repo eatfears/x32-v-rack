@@ -4,8 +4,7 @@
 #include "tooltips.h"
 #include "file_dialog.h"
 #include "media/wav.h"
-#include "input_files.h"
-#include <map>
+#include "connection_edits.h"
 
 namespace {
 constexpr int usbPair = x32::socketCount, lastPort = usbPair + 5;
@@ -18,13 +17,7 @@ constexpr PortGroup groups[] = {
     {x32::p16Out, L"Ultranet"}, {usbPair, L"USB and FX returns"}
 };
 
-struct Editor {
-    PhysicalAudio& audio;
-    PortSetup staged;
-    int port;
-    decltype(Settings::files) files;
-    const x32::Inputs& inputs;
-    std::map<int, ClipPair> pending;
+struct Editor : ConnectionEdits {
     std::vector<AudioDevice>* devices{};
 };
 
@@ -48,22 +41,24 @@ std::wstring deviceName(const std::string& str) {
     MultiByteToWideChar(page, 0, str.data(), int(str.size()), result.data(), count);
     return result;
 }
-void showDevices(HWND w, Editor& e) {
+void showDevices(HWND w, Editor& e, bool discover = false) {
     auto& cfg = e.staged;
-    e.devices = &e.audio.devices(cfg.asio);
-    e.audio.resolveDevices(cfg, *e.devices);
+    e.devices = discover ? &e.audio.devices(cfg.asio) : e.audio.cachedDevices(cfg.asio);
+    if (e.devices) e.audio.resolveDevices(cfg, *e.devices);
     for (int id : {ID_RECORD_DEVICE, ID_RENDER_DEVICE}) {
         bool input = id == ID_RECORD_DEVICE;
         unsigned selected = input ? cfg.inputDevice : cfg.outputDevice;
         SendDlgItemMessageW(w, id, CB_RESETCONTENT, 0, 0);
         add(w, id, L"None", 0, true);
-        for (const auto& dev : *e.devices) {
-            if (!cfg.asio && !(input ? dev.inputChannels : dev.outputChannels)) continue;
-            add(w, id, deviceName(dev.name), dev.ID, dev.ID == selected);
+        if (e.devices) {
+            for (const auto& dev : *e.devices) {
+                if (!cfg.asio && !(input ? dev.inputChannels : dev.outputChannels)) continue;
+                add(w, id, deviceName(dev.name), dev.ID, dev.ID == selected);
+            }
         }
         const auto& saved = input ? cfg.inputName : cfg.outputName;
         if (!saved.empty() && value(w, id) == 0)
-            add(w, id, L"Unavailable: " + deviceName(saved), selected, true);
+            add(w, id, (e.devices ? L"Unavailable: " : L"") + deviceName(saved), selected, true);
     }
     SetDlgItemTextW(w, ID_RECORD_LABEL, cfg.asio ? L"ASIO driver" : L"Recording device");
     EnableWindow(GetDlgItem(w, ID_RENDER_DEVICE), !cfg.asio);
@@ -90,6 +85,7 @@ void showSockets(HWND w, const Editor& e) {
     SendDlgItemMessageW(w, ID_SOCKET, LB_SETCURSEL, e.port - groups[group].first, 0);
 }
 AudioDevice* selectedDevice(const Editor& e) {
+    if (!e.devices) return nullptr;
     bool input = x32::captureSocket(e.port);
     auto id = input ? e.staged.inputDevice : e.staged.outputDevice;
     for (auto& dev : *e.devices)
@@ -141,11 +137,13 @@ void showChannels(HWND w, Editor& e) {
     int selected = e.staged.cables.channel[e.port];
     const auto& cables = e.staged.cables;
     auto* dev = selectedDevice(e);
-    const auto* names = dev ? &dev->channelNames(w, e.staged.asio) : nullptr;
+    const auto* names = dev && dev->names ? &*dev->names : nullptr;
     auto channelLabel = [&](int ch) {
         auto label = std::to_wstring(ch + 1);
-        const auto& channels = input ? names->inputs : names->outputs;
-        if (size_t(ch) < channels.size() && !channels[ch].empty()) label += L". " + deviceName(channels[ch]);
+        if (names) {
+            const auto& channels = input ? names->inputs : names->outputs;
+            if (size_t(ch) < channels.size() && !channels[ch].empty()) label += L". " + deviceName(channels[ch]);
+        }
         return label;
     };
     for (int ch = 0; ch + x32::socketWidth(e.port) <= count; ++ch) {
@@ -163,10 +161,12 @@ void showChannels(HWND w, Editor& e) {
             if (!input && !current && cables.outputInUse(ch, 2)) label += L" (in use)";
             add(w, ID_CHANNEL_PAIR, label, ch, current);
         }
-        EnableWindow(GetDlgItem(w, ID_CHANNEL_PAIR), SendDlgItemMessageW(w, ID_CHANNEL_PAIR, CB_GETCOUNT, 0, 0) > 1);
+        const bool savedDevice = !(input ? e.staged.inputName : e.staged.outputName).empty();
+        EnableWindow(GetDlgItem(w, ID_CHANNEL_PAIR), (!e.devices && savedDevice) ||
+                     SendDlgItemMessageW(w, ID_CHANNEL_PAIR, CB_GETCOUNT, 0, 0) > 1);
     }
     if (selected >= 0 && value(w, ID_DEVICE_CHANNEL) < 0)
-        add(w, ID_DEVICE_CHANNEL, L"Channel unavailable", selected, true);
+        add(w, ID_DEVICE_CHANNEL, e.devices ? L"Channel unavailable" : std::to_wstring(selected + 1), selected, true);
 }
 INT_PTR CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     auto* e = reinterpret_cast<Editor*>(GetWindowLongPtrW(w, DWLP_USER));
@@ -218,14 +218,12 @@ INT_PTR CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 try {
                     path = chooseFile(w, false);
                     if (path.empty()) return TRUE;
-                    e->pending[slot] = readInput(slot, path);
+                    e->setFile(std::move(path));
                 } catch (const std::exception& ex) {
                     MessageBoxW(w, deviceName(ex.what()).c_str(), L"Input WAV", MB_ICONERROR);
                     return TRUE;
                 }
-                if (e->port < usbPair) e->staged.cables.channel[e->port] = -1;
-            } else e->pending[slot] = {};
-            e->files[slot] = std::move(path);
+            } else e->setFile({});
             showSockets(w, *e);
             showChannels(w, *e);
             return TRUE;
@@ -234,6 +232,24 @@ INT_PTR CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             auto row = SendDlgItemMessageW(w, ID_SOCKET, LB_GETCURSEL, 0, 0);
             if (row != LB_ERR) e->port = groups[groupFor(e->port)].first + int(row);
             showChannels(w, *e);
+            return TRUE;
+        }
+        const bool deviceList = id == ID_RECORD_DEVICE || id == ID_RENDER_DEVICE;
+        const bool channelList = id == ID_DEVICE_CHANNEL || id == ID_CHANNEL_PAIR;
+        if (HIWORD(wp) == CBN_DROPDOWN && (deviceList || channelList)) {
+            const auto& saved = x32::captureSocket(e->port) ? e->staged.inputName : e->staged.outputName;
+            bool refreshChannels = (deviceList || !saved.empty()) &&
+                                   (!e->devices || !e->audio.cachedDevices(e->staged.asio));
+            if (refreshChannels) showDevices(w, *e, true);
+            if (channelList) {
+                auto* dev = selectedDevice(*e);
+                const bool asioRunning = e->staged.asio && e->audio.setup.asio && e->audio.hardwareActive();
+                if (dev && !dev->names && !asioRunning) {
+                    dev->channelNames(w, e->staged.asio);
+                    refreshChannels = true;
+                }
+            }
+            if (refreshChannels) showChannels(w, *e);
             return TRUE;
         }
         if (HIWORD(wp) != CBN_SELCHANGE) return FALSE;
@@ -248,14 +264,11 @@ INT_PTR CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             bool input = id == ID_RECORD_DEVICE;
             if (device && device == (input ? cfg.inputDevice : cfg.outputDevice)) return TRUE;
             std::string name;
-            for (const auto& d : *e->devices)
-                if (d.ID == device) name = d.name;
-            if (cfg.asio || input) cfg.inputName = name;
-            if (cfg.asio || !input) cfg.outputName = name;
-            if (cfg.asio || input) cfg.inputDevice = device;
-            if (cfg.asio || !input) cfg.outputDevice = device;
-            for (int p = 0; p < x32::socketCount; ++p)
-                if (cfg.asio || x32::captureSocket(p) == input) cfg.cables.channel[p] = -1;
+            if (e->devices) {
+                for (const auto& d : *e->devices)
+                    if (d.ID == device) name = d.name;
+            }
+            e->selectDevice(input, device, name);
             if (cfg.asio)
                 SendDlgItemMessageW(w, ID_RENDER_DEVICE, CB_SETCURSEL,
                                     SendDlgItemMessageW(w, ID_RECORD_DEVICE, CB_GETCURSEL, 0, 0), 0);
@@ -282,11 +295,6 @@ bool editConnections(HWND parent, PhysicalAudio& audio, int port, decltype(Setti
     if (DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(ID_PATCH), parent, proc,
                         reinterpret_cast<LPARAM>(&editor)) != IDOK)
         return false;
-    const bool live = editor.pending.empty() && audio.canUpdateConnections(editor.staged);
-    if (!live) stopAudio();
-    for (auto& [slot, clips] : editor.pending) assignInput(inputs, slot, std::move(clips));
-    files = std::move(editor.files);
-    audio.setup = std::move(editor.staged);
-    if (live) audio.updateConnections();
+    editor.apply(files, stopAudio);
     return true;
 }
