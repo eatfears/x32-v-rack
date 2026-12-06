@@ -47,6 +47,7 @@ void add(NSPopUpButton *p, NSString *name, NSInteger tag) { nativePopupItem(p, n
 @property NSTextField *pairLabel;
 @property NSButton *choose;
 @property NSButton *clear;
+@property NSButton *stereo;
 - (void)refresh;
 @end
 @implementation X32Connections
@@ -73,7 +74,7 @@ void add(NSPopUpButton *p, NSString *name, NSInteger tag) { nativePopupItem(p, n
 }
 - (void)channelChanged:(id)sender {
     (void)sender;
-    editor->staged.cables.assign(editor->port, int(self.channel.selectedItem.tag));
+    editor->assignChannel(int(self.channel.selectedItem.tag));
     [self refresh];
 }
 - (void)pairChanged:(id)sender {
@@ -86,7 +87,7 @@ void add(NSPopUpButton *p, NSString *name, NSInteger tag) { nativePopupItem(p, n
     unsigned id = input ? e.staged.inputDevice : e.staged.outputDevice;
     for (const auto &d : e.audio.devices(false))
         if (d.ID == id)
-            e.staged.cables.assignPair(e.port, value, input ? d.inputChannels : d.outputChannels);
+            e.assignChannel(value, input ? d.inputChannels : d.outputChannels);
     [self refresh];
 }
 - (void)chooseFile:(id)sender {
@@ -95,7 +96,7 @@ void add(NSPopUpButton *p, NSString *name, NSInteger tag) { nativePopupItem(p, n
         auto path = nativeChoose(false, @"wav");
         if (path.empty())
             return;
-        editor->setFile(std::move(path));
+        editor->setFile(std::move(path), sender == self.stereo);
         [self refresh];
     } catch (const std::exception &e) {
         nativeError(e);
@@ -118,13 +119,14 @@ void add(NSPopUpButton *p, NSString *name, NSInteger tag) { nativePopupItem(p, n
         auto text = p < usbPair    ? x32::socketName(p)
                     : p == usbPair ? L"USB L/R"
                                    : L"FX " + std::to_wstring(p - usbPair) + L" L/R";
-        if (p < usbPair && e.staged.cables.channel[p] >= 0)
-            text += L" → " + std::to_wstring(e.staged.cables.channel[p] + 1);
+        text += L"   ·   " + e.sourceLabel(p);
         add(self.port, nativeText(text), p);
     }
     [self.port selectItemWithTag:e.port];
     [self.channel removeAllItems];
-    add(self.channel, @"Unassigned", -1);
+    int slot = fileSlotForPort(e.port);
+    bool hasFile = slot >= 0 && !e.files[slot].path.empty();
+    add(self.channel, hasFile ? nativeText(e.sourceLabel(e.port)) : @"Unassigned", -1);
     [self.pair removeAllItems];
     add(self.pair, @"Select channel pair", -1);
     bool input = x32::captureSocket(e.port);
@@ -153,25 +155,29 @@ void add(NSPopUpButton *p, NSString *name, NSInteger tag) { nativePopupItem(p, n
             add(self.channel, name, c);
         }
         [self.channel selectItemWithTag:e.staged.cables.channel[e.port]];
-        for (int c = 0; c + 1 < channels; ++c)
-            if (e.staged.cables.canAssignPair(e.port, c, channels)) {
-                NSString *name = [NSString
-                    stringWithFormat:@"%d / %d%@", c + 1, c + 2,
-                                     (!input && e.staged.cables.outputInUse(c, 2)) ? @" (in use)" : @""];
-                add(self.pair, name, c);
-            }
+        e.channelPairs(channels, [&](int c, bool current, bool used) {
+            const auto &names = device->channelNames(nullptr, false);
+            const auto &labels = input ? names.inputs : names.outputs;
+            auto label = [&](int i) {
+                return i < int(labels.size()) ? nativeDeviceText(labels[i]) : [NSString stringWithFormat:@"%d", i + 1];
+            };
+            add(self.pair, [NSString stringWithFormat:@"%@ / %@%@", label(c), label(c + 1),
+                             used ? @" (in use)" : @""], c);
+            if (current) [self.pair selectItemWithTag:c];
+        });
     }
     self.channel.enabled = e.port < usbPair;
     int first = x32::jackPairFirst(e.port);
-    self.pair.enabled = first >= 0;
+    self.pair.enabled = self.pair.numberOfItems > 1;
     self.pairLabel.stringValue = first >= 0 ? nativeText(L"Assign " + x32::socketName(first) + L" / " +
                                                          x32::socketName(first + 1) + L" together")
                                             : @"";
-    int slot = fileSlotForPort(e.port);
+    self.stereo.hidden = e.wavPairFirst() < 0;
+    if (!self.stereo.hidden) self.stereo.title = nativeText(e.stereoButtonLabel());
     self.choose.enabled = slot >= 0;
-    self.clear.enabled = slot >= 0 && !e.files[slot].empty();
-    self.file.stringValue = slot >= 0 && !e.files[slot].empty()
-                                ? [NSString stringWithUTF8String:e.files[slot].c_str()]
+    self.clear.enabled = slot >= 0 && !e.files[slot].path.empty();
+    self.file.stringValue = slot >= 0 && !e.files[slot].path.empty()
+                                ? [NSString stringWithUTF8String:e.files[slot].path.c_str()]
                                 : @"No input WAV selected";
 }
 @end
@@ -220,10 +226,13 @@ bool editConnections(HWND, PhysicalAudio &audio, int port, decltype(Settings::fi
                                            action:@selector(chooseFile:)];
     controller.choose.frame = NSMakeRect(0, 22, 150, 30);
     [view addSubview:controller.choose];
+    controller.stereo = [NSButton buttonWithTitle:@"Stereo WAV to pair…" target:controller action:@selector(chooseFile:)];
+    controller.stereo.frame = NSMakeRect(160, 22, 175, 30);
+    [view addSubview:controller.stereo];
     controller.clear = [NSButton buttonWithTitle:@"Clear File"
                                           target:controller
                                           action:@selector(clearFile:)];
-    controller.clear.frame = NSMakeRect(160, 22, 130, 30);
+    controller.clear.frame = NSMakeRect(345, 22, 130, 30);
     [view addSubview:controller.clear];
     [controller refresh];
     auto alert = [NSAlert new];

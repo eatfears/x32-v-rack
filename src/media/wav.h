@@ -12,7 +12,7 @@ struct PcmInfo {
     std::int64_t dataPos;
 };
 PcmInfo readPcmInfo(std::ifstream& stream);
-Clip readWav(const std::filesystem::path& path, unsigned side = 0);
+Clip readWav(const std::filesystem::path& path, unsigned side = 0, bool requireStereo = false);
 void writeWav(const std::filesystem::path& path, const std::vector<float>& mono);
 std::int16_t toPcm(float value) noexcept;
 }

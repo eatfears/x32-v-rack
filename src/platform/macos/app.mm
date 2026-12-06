@@ -6,7 +6,7 @@
 #include "socket_reader.h"
 #include "media/usb_recorder.h"
 #include "remote/osc.h"
-#include "ui/input_files.h"
+#include "ui/connection_edits.h"
 #include "ui/rack.h"
 #import <AVFoundation/AVFoundation.h>
 #import <Cocoa/Cocoa.h>
@@ -73,6 +73,9 @@ struct App {
     void start() {
         if (rack.ready() && !audioFailed && !monitor.active())
             monitor.start(mixer, inputs, rack.displayStrip, rtaView());
+    }
+    void unplugSocket(int port) {
+        disconnectSocket(rack, monitor.physical, port, files, inputs, [&] { stop(); });
     }
     void sync() {
         syncEthernet();
@@ -209,7 +212,7 @@ struct App {
                 beforeZoom = rectangle(state.beforeZoom);
                 afterZoom = rectangle(state.afterZoom);
                 files = state.files;
-                restoreInputFiles(files, inputs);
+                restoreInputFiles(files, inputs, monitor.physical.setup.cables);
             }
         } catch (const std::exception &e) {
             saveSettings = false;
@@ -415,8 +418,13 @@ struct App {
             [self.controller fitRackWindow];
         if (action.saveBeforeShutdown)
             a.save(self.window, true);
-        if (action.unplugInput >= 0)
-            a.monitor.physical.unplug(action.unplugInput);
+        if (action.unplugInput >= 0) {
+            try {
+                a.unplugSocket(action.unplugInput);
+            } catch (const std::exception &e) {
+                nativeError(e);
+            }
+        }
         if (action.openSocket == rackart::ethernetPort)
             a.rack.ethernetCable = true;
         else if (action.openSocket == x32::cardIn)
@@ -458,10 +466,10 @@ struct App {
             a.rack.mountUsb({});
         } else if (port == rackart::ethernetPort)
             a.rack.ethernetCable = false;
-        else if (port == x32::cardIn)
+        else if (port == x32::cardIn && a.rack.usbCable)
             a.rack.usbCable = false;
         else if (port >= 0)
-            a.monitor.physical.unplug(port);
+            a.unplugSocket(port);
         [self.controller changed];
     } catch (const std::exception &e) {
         nativeError(e);
@@ -755,6 +763,8 @@ struct App {
         self.window.contentView = self.view;
         [self.window makeFirstResponder:self.view];
         [self.window makeKeyAndOrderFront:nil];
+        [self.view updateSurface];
+        app->rack.prepareCenterPlate(&app->surface);
         [NSApp activateIgnoringOtherApps:YES];
         NSMenu *menu = [NSMenu new];
         auto application = [NSMenuItem new];
@@ -813,6 +823,11 @@ struct App {
         nativeError(e);
         [NSApp terminate:nil];
     }
+}
+- (void)windowDidEnterFullScreen:(NSNotification *)notification {
+    (void)notification;
+    [self.view updateSurface];
+    app->rack.prepareCenterPlate(&app->surface);
 }
 - (void)windowDidResignKey:(NSNotification *)notification {
     (void)notification;

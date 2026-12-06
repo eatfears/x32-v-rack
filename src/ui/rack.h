@@ -31,6 +31,7 @@ public:
     bool usbDriveAt(int x, int y) const;
     void paint(HWND window, const x32::Mixer& mixer, const x32::Connections& connections,
                HDC target = nullptr);
+    void prepareCenterPlate(HWND window);
     rackart::PanelMode mode = rackart::PanelMode::front;
     bool resizing = false;
     bool zoomedToBody() const { return bodyZoom; }
@@ -159,7 +160,6 @@ private:
     std::unique_ptr<rackart::PanelBitmap> centerPlate;
 #ifdef _WIN32
     std::future<std::unique_ptr<rackart::PanelBitmap>> pendingCenterPlate;
-    void prepareCenterPlate(HWND window);
 #endif
     struct ControlImage {
         std::unique_ptr<rackart::PanelBitmap> bitmap;

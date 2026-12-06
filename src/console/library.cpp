@@ -17,14 +17,19 @@ PresetLibrary decodeLibrary(const std::string& data) {
     PresetLibrary result{};
     std::istringstream input(data);
     std::string line,body;
-    if (!std::getline(input,line) || line!="X32Rack Library 1")
+    auto readLine = [&] {
+        if (!std::getline(input, line)) return false;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        return true;
+    };
+    if (!readLine() || line!="X32Rack Library 1")
         throw std::runtime_error("Unknown library format.");
     int bank=-1,row=0;
     auto finish=[&] {
         if (bank>=0) result[bank][row]=std::make_shared<Preset>(importPreset(body,PresetBank(bank)));
         body.clear();
     };
-    while (std::getline(input,line)) {
+    while (readLine()) {
         if (line.rfind("@ ",0)==0) {
             finish();
             std::istringstream address(line.substr(2));

@@ -59,7 +59,7 @@ template <class Archive> void fields(Archive& io, Settings& state, int version, 
             value(ch, -1, 65534);
         io.line();
         for (int i = 0; i < Settings::firstFxFile; ++i) {
-            auto& f = state.files[i];
+            auto& f = state.files[i].path;
             auto name = f.u8string();
             io.string(name);
             f = std::filesystem::u8path(name);
@@ -118,9 +118,9 @@ template <class Archive> void fields(Archive& io, Settings& state, int version, 
 template <class Archive> void stereoFields(Archive& io, Settings& state, bool includeHost = true) {
     auto& m = state.mixer;
     if (includeHost) for (int i = Settings::firstFxFile; i < int(state.files.size()); ++i) {
-        auto path = state.files[i].u8string();
+        auto path = state.files[i].path.u8string();
         io.string(path);
-        state.files[i] = std::filesystem::u8path(path);
+        state.files[i].path = std::filesystem::u8path(path);
     }
     int lcr = m.lcr;
     io.integer(lcr, 0, 1);
@@ -352,7 +352,7 @@ template<class Archive> void panFollowFields(Archive& io, x32::Mixer& mixer) {
         }
     }
 }
-constexpr int settingsVersion = 26;
+constexpr int settingsVersion = 27;
 template<class Archive> void effectFields(Archive& io,x32::Mixer& mixer) {
     for (auto& fx:mixer.effects) {
         io.integer(fx.type,0,int(std::size(x32::effectTypes))-1);
@@ -525,6 +525,7 @@ std::string encodeSettings(const Settings& state) {
     panFollowFields(writer,copy.mixer);
     writer.integer(state.ethernetCable,0,1);
     writer.integer(state.audio.frames, PortSetup::frameOptions.front(), PortSetup::frameOptions.back());
+    for (int i = 0; i < Settings::usbFile; ++i) writer.integer(state.files[i].right, 0, 1);
     return writer.stream.str();
 }
 Settings decodeSettings(const std::string& bytes) {
@@ -615,6 +616,13 @@ Settings decodeSettings(const std::string& bytes) {
         if (std::find(options.begin(), options.end(), frames) == options.end())
             throw std::runtime_error("Invalid audio buffer size.");
         state.audio.frames = frames;
+    }
+    if (version >= 27) {
+        for (int i = 0; i < Settings::usbFile; ++i) {
+            int side;
+            reader.integer(side, 0, 1);
+            state.files[i].right = side != 0;
+        }
     }
     if (state.view.page == rackart::muteGroupKey) {
         state.view.page = rackart::homeKey;

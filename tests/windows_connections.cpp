@@ -1,12 +1,36 @@
-#include "ui/connections_dialog.h"
+#include "ui/connection_edits.h"
 #include "audio/physical_audio.h"
 #include "resources/panel.h"
 #include "remote/osc.h"
 #include <commctrl.h>
 #include <cstdio>
+#include <fstream>
 
 namespace {
 bool inspected, expandDevices;
+void checkStereoAssignment(PhysicalAudio& audio, x32::Inputs& inputs) {
+    wchar_t folder[MAX_PATH], name[MAX_PATH];
+    if (!GetTempPathW(MAX_PATH, folder) || !GetTempFileNameW(folder, L"x32", 0, name))
+        throw std::runtime_error("Cannot create stereo fixture");
+    struct Fixture {
+        const wchar_t* name;
+        ~Fixture() { DeleteFileW(name); }
+    } fixture{name};
+    constexpr unsigned char wav[] = {
+        'R','I','F','F',40,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,
+        1,0,2,0,128,187,0,0,0,238,2,0,4,0,16,0,'d','a','t','a',4,0,0,0,0,32,0,192
+    };
+    std::ofstream(std::filesystem::path(name), std::ios::binary).write(reinterpret_cast<const char*>(wav), sizeof(wav));
+    ConnectionEdits edit{audio, audio.setup, x32::xlrIn + 1, {}, inputs};
+    edit.assignChannel(4, 8);
+    edit.setFile(name, true);
+    if (edit.pending.at(0)[0].at(0) != .25f || edit.pending.at(1)[0].at(0) != -.5f ||
+        edit.staged.cables.channel[0] >= 0 || edit.staged.cables.channel[1] >= 0 ||
+        !edit.files[1].right) throw std::runtime_error("Stereo WAV did not replace both cables in L/R order");
+    edit.assignChannel(2);
+    if (edit.files[0].path.empty() || !edit.files[1].path.empty() || edit.staged.cables.channel[1] != 2)
+        throw std::runtime_error("Single cable did not replace only its WAV side");
+}
 constexpr UINT socketReady = WM_APP + 1;
 struct RemoteSession : x32::UsbRecordFeed {
     Osc osc;
@@ -72,6 +96,7 @@ int testWindowsConnections() {
     auto session = std::make_unique<RemoteSession>();
     auto inputs = std::make_unique<x32::Inputs>();
     auto audio = std::make_unique<PhysicalAudio>();
+    checkStereoAssignment(*audio, *inputs);
     WNDCLASSW cls{};
     cls.lpfnWndProc = ownerProc;
     cls.hInstance = GetModuleHandleW(nullptr);

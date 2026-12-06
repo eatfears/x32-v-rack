@@ -210,7 +210,7 @@ std::wstring Rack::tooltip(int x, int y, const x32::Mixer& m) const {
     if (earTarget(x, y) >= 0)
         return bodyZoom ? L"Show rack ears" : L"Zoom in on rack";
     int latch = latchAt(x, y);
-    if (latch >= 0) return L"PUSH · IN " + std::to_wstring(latch + 1) + L": disconnect channel";
+    if (latch >= 0) return L"PUSH · IN " + std::to_wstring(latch + 1) + L": disconnect cable or eject WAV";
     int port = socketAt(x, y);
     if (port == ethernetPort)
         return ethernetCable ? L"Ethernet: right-click to unplug" : L"Ethernet: click to connect";
@@ -695,13 +695,16 @@ void renderPlate(PanelBitmap& bitmap, const Gdiplus::Rect& region, bool rear, Te
 }
 }
 
-#ifdef _WIN32
 void Rack::prepareCenterPlate(HWND window) {
+#ifdef _WIN32
     if (pendingCenterPlate.valid()) return;
+#endif
     const auto b = bounds(window, bodyZoom, mode, 1.f);
+    if (b.Width <= 0.f || b.Height <= 0.f) return;
     const int w = std::max(1, int(std::lround(centerBlock.Width * (b.Width / width))));
     const int h = std::max(1, int(std::lround(centerBlock.Height * (b.Height / height))));
     if (centerPlate && centerPlate->width() == UINT(w) && centerPlate->height() == UINT(h)) return;
+#ifdef _WIN32
     // Each thread owns its GDI+ resources. Create the DIB's memory DC on the UI thread.
     auto texture = surfaceGrain(*materials);
     auto copy = [](Bitmap& source) {
@@ -722,8 +725,11 @@ void Rack::prepareCenterPlate(HWND window) {
     } catch (const std::system_error&) {
         // The normal paint path can build the plate synchronously.
     }
-}
+#else
+    centerPlate = std::make_unique<PanelBitmap>(w, h);
+    renderPlate(*centerPlate, centerBlock, false, *grain, *behringerLogo, *x32RackLogo);
 #endif
+}
 
 bool Rack::animateControls(ULONGLONG now) {
     bool changed = false;

@@ -141,7 +141,9 @@ void configInitialization() {
     saved.showAudioCables = false;
     auto detached = decodeSettings(encodeSettings(saved));
     require(detached.ethernetCable, "restore rear Ethernet cable");
-    auto legacy = bytes.substr(0, bytes.rfind(' ', bytes.find_last_not_of(' ')) + 1);
+    auto legacy = bytes;
+    for (int i = 0; i <= Settings::usbFile; ++i)
+        legacy.resize(legacy.rfind(' ', legacy.find_last_not_of(' ')) + 1);
     legacy.replace(0, legacy.find('\n'), "X32Rack 25");
     require(decodeSettings(legacy).audio.frames == 128, "older settings use the default physical buffer size");
     legacy.resize(legacy.find_last_not_of(' '));
@@ -1679,7 +1681,7 @@ void settings() {
     state.audio.frames = 512;
     state.audio.inputName = "ASIO Test";
     state.audio.outputName = state.audio.inputName;
-    state.files[0] = std::filesystem::u8path(u8"Папка с пробелами/Трек.wav");
+    state.files[0] = {std::filesystem::u8path(u8"Папка с пробелами/Трек.wav"), true};
     state.audio.cables.channel[cardIn + 31] = 6;
     state.audio.cables.channel[phones] = 14;
     for (int port : {xlrIn, rcaIn, auxOut}) {
@@ -1696,7 +1698,7 @@ void settings() {
     state.mixer.setPan(x32::busStrip,15);
     state.mixer.send(x32::stereoStrip, 4).pan = -9;
     state.mixer.lcr = true;
-    state.files.back() = L"fx4.wav";
+    state.files.back().path = L"fx4.wav";
     Rack panel;
     click(panel, 28, 180, state.mixer);
     auto key = [&](rackart::ControlId id) {

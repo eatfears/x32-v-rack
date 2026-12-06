@@ -61,9 +61,10 @@ PcmInfo readPcmInfo(std::ifstream& in) {
     return {channels, rate, frames, dataPos};
 }
 
-Clip readWav(const std::filesystem::path& path, unsigned side) {
+Clip readWav(const std::filesystem::path& path, unsigned side, bool requireStereo) {
     std::ifstream in(path, std::ios::binary);
     auto [channels, rate, frames, dataPos] = readPcmInfo(in);
+    if (requireStereo && channels != 2) throw std::runtime_error("Choose a stereo WAV for a channel pair.");
     if (frames > rate * 600) throw std::runtime_error("Maximum file length is 10 minutes.");
     Clip result(frames);
     result.rate = rate;

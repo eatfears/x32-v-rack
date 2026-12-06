@@ -2,7 +2,7 @@
 #include "app/settings.h"
 #include "audio/monitor.h"
 #include "audio/xusb_registration.h"
-#include "ui/connections_dialog.h"
+#include "ui/connection_edits.h"
 #include "resources/panel.h"
 #include "ui/rack.h"
 #include "ui/rack_layout.h"
@@ -258,10 +258,8 @@ void syncUsbCard(App& app) {
 }
 
 void unplugSocket(App& app, int port) {
-    auto& audio = app.monitor.physical;
-    if (port < x32::xlrOut && audio.setup.cables.channel[port] >= 0)
-        app.rack.signal[port] = {};
-    audio.unplug(port);
+    if (disconnectSocket(app.rack, app.monitor.physical, port, app.files, app.inputs, [&] { stopAudio(app); }))
+        startAudio(app);
 }
 
 void syncPanel(App& app) {
@@ -895,7 +893,7 @@ int run(HINSTANCE instance, int show) {
             if (!state.usbRoot.empty() && std::filesystem::is_directory(state.usbRoot, usbErrorCode))
                 app.rack.mountUsb(state.usbRoot);
             app.files = state.files;
-            restoreInputFiles(app.files, app.inputs);
+            restoreInputFiles(app.files, app.inputs, app.monitor.physical.setup.cables);
         }
     } catch (const std::exception&) {
         app.saveEnabled = false;
@@ -944,6 +942,7 @@ int run(HINSTANCE instance, int show) {
         show = SW_SHOWMAXIMIZED;
     ShowWindow(window, show);
     if (state.fullscreen && show != SW_HIDE) SendMessageW(window, WM_COMMAND, ID_FULLSCREEN, 0);
+    app.rack.prepareCenterPlate(window);
     ACCEL keys[] = {{FVIRTKEY, VK_F3, ID_CYCLE_PANELS}, {FVIRTKEY, VK_F4, ID_CABLES}, {FVIRTKEY, VK_F11, ID_FULLSCREEN}};
     auto accel = CreateAcceleratorTableW(keys, int(std::size(keys)));
     MSG msg{};

@@ -76,10 +76,7 @@ void showSockets(HWND w, const Editor& e) {
     for (int p = groups[group].first; p < end; ++p) {
         auto label = p < usbPair ? x32::socketName(p) : p == usbPair ? L"USB L/R" :
             L"FX " + std::to_wstring(p - usbPair) + L" L/R";
-        int slot = fileSlotForPort(p);
-        if (p < usbPair && e.staged.cables.channel[p] >= 0)
-            label += L"   →   " + std::to_wstring(e.staged.cables.channel[p] + 1);
-        else if (slot >= 0 && !e.files[slot].empty()) label += L"   ·   WAV";
+        label += L"   ·   " + e.sourceLabel(p);
         SendDlgItemMessageW(w, ID_SOCKET, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
     }
     SendDlgItemMessageW(w, ID_SOCKET, LB_SETCURSEL, e.port - groups[group].first, 0);
@@ -114,12 +111,14 @@ void showChannels(HWND w, Editor& e) {
         SetDlgItemTextW(w, ID_PAIR_LABEL, label.c_str());
         add(w, ID_CHANNEL_PAIR, input ? L"Select input pair" : L"Select output pair", -1, true);
     }
-    bool hasFile = slot >= 0 && !e.files[slot].empty();
+    ShowWindow(GetDlgItem(w, ID_STEREO_FILE), e.wavPairFirst() >= 0 ? SW_SHOW : SW_HIDE);
+    if (e.wavPairFirst() >= 0) SetDlgItemTextW(w, ID_STEREO_FILE, e.stereoButtonLabel().c_str());
+    bool hasFile = slot >= 0 && !e.files[slot].path.empty();
     bool enabled = e.port < usbPair;
     EnableWindow(GetDlgItem(w, ID_DEVICE_CHANNEL), enabled);
     EnableWindow(GetDlgItem(w, ID_INPUT_FILE), slot >= 0);
     EnableWindow(GetDlgItem(w, ID_CLEAR_FILE), hasFile);
-    SetDlgItemTextW(w, ID_INPUT_LABEL, hasFile ? e.files[slot].c_str() : slot >= 0 ? L"No file selected" : L"—");
+    SetDlgItemTextW(w, ID_INPUT_LABEL, hasFile ? e.files[slot].path.c_str() : slot >= 0 ? L"No file selected" : L"—");
     const wchar_t* status = L"";
     if (slot >= 0 && enabled && e.staged.cables.channel[e.port] >= 0) status = L"Device input active";
     else if (hasFile) {
@@ -131,7 +130,7 @@ void showChannels(HWND w, Editor& e) {
                                   (e.port >= x32::cardOut && e.port < x32::p16Out)))
         status = L"X-USB connected. Unplug to use debug assignments.";
     SetDlgItemTextW(w, ID_INPUT_STATUS, status);
-    add(w, ID_DEVICE_CHANNEL, enabled ? L"Unassigned" : L"—", -1, true);
+    add(w, ID_DEVICE_CHANNEL, hasFile ? e.sourceLabel(e.port) : enabled ? L"Unassigned" : L"—", -1, true);
     if (!enabled) return;
     const int count = deviceChannels(e);
     int selected = e.staged.cables.channel[e.port];
@@ -154,13 +153,11 @@ void showChannels(HWND w, Editor& e) {
         add(w, ID_DEVICE_CHANNEL, label, ch, selected == ch);
     }
     if (first >= 0) {
-        for (int ch = 0; ch + 1 < count; ++ch) {
-            if (!cables.canAssignPair(e.port, ch, count)) continue;
+        e.channelPairs(count, [&](int ch, bool current, bool used) {
             auto label = channelLabel(ch) + L" / " + channelLabel(ch + 1);
-            bool current = cables.channel[first] == ch && cables.channel[first + 1] == ch + 1;
-            if (!input && !current && cables.outputInUse(ch, 2)) label += L" (in use)";
+            if (used) label += L" (in use)";
             add(w, ID_CHANNEL_PAIR, label, ch, current);
-        }
+        });
         const bool savedDevice = !(input ? e.staged.inputName : e.staged.outputName).empty();
         EnableWindow(GetDlgItem(w, ID_CHANNEL_PAIR), (!e.devices && savedDevice) ||
                      SendDlgItemMessageW(w, ID_CHANNEL_PAIR, CB_GETCOUNT, 0, 0) > 1);
@@ -210,15 +207,15 @@ INT_PTR CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             EndDialog(w, id);
             return TRUE;
         }
-        if (id == ID_INPUT_FILE || id == ID_CLEAR_FILE) {
+        if (id == ID_INPUT_FILE || id == ID_STEREO_FILE || id == ID_CLEAR_FILE) {
             int slot = fileSlotForPort(e->port);
             if (slot < 0) return TRUE;
             std::filesystem::path path;
-            if (id == ID_INPUT_FILE) {
+            if (id != ID_CLEAR_FILE) {
                 try {
                     path = chooseFile(w, false);
                     if (path.empty()) return TRUE;
-                    e->setFile(std::move(path));
+                    e->setFile(std::move(path), id == ID_STEREO_FILE);
                 } catch (const std::exception& ex) {
                     MessageBoxW(w, deviceName(ex.what()).c_str(), L"Input WAV", MB_ICONERROR);
                     return TRUE;
@@ -275,9 +272,9 @@ INT_PTR CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         } else if (id == ID_PORT_GROUP)
             e->port = groups[value(w, id)].first;
         else if (id == ID_CHANNEL_PAIR)
-            cfg.cables.assignPair(e->port, value(w, id), deviceChannels(*e));
+            e->assignChannel(value(w, id), deviceChannels(*e));
         else if (id == ID_DEVICE_CHANNEL && e->port < usbPair)
-            cfg.cables.assign(e->port, value(w, id));
+            e->assignChannel(value(w, id));
         else return FALSE;
         showSockets(w, *e);
         showChannels(w, *e);

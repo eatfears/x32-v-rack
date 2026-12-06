@@ -5,13 +5,19 @@
 #include <future>
 #include <string>
 
+struct InputFile {
+    std::filesystem::path path;
+    bool right = false;
+    bool operator==(const InputFile& other) const { return path == other.path && right == other.right; }
+};
+
 struct Settings {
     x32::Mixer mixer;
     PortSetup audio;
     int selected{};
     rackart::PanelMode mode = rackart::PanelMode::front;
     static constexpr int usbFile = x32::localCount + x32::channelCount, firstFxFile = usbFile + 1;
-    std::array<std::filesystem::path, firstFxFile + 4> files{};
+    std::array<InputFile, firstFxFile + 4> files{};
     std::array<int, 4> windowRect{};
     bool maximized = false;
     int panelStrip{};
