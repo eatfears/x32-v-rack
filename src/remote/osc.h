@@ -18,6 +18,7 @@ public:
     Osc();
     bool open(HWND receiver, UINT message, x32::ConsoleControl* console = nullptr, unsigned short port = 10023);
     unsigned short port() const;
+    SOCKET nativeSocket() const { return socketHandle; }
     void syncCable(HWND receiver, UINT message, x32::ConsoleControl& console, ULONGLONG now, unsigned short port = 10023);
     bool hasRemoteClient(ULONGLONG now) const;
     x32::RtaTap rtaTap(const x32::Mixer&, int selected) const;

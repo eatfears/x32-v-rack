@@ -1494,6 +1494,7 @@ bool Osc::poll(x32::Mixer& mixer, x32::ConsoleSetup& setup) {
             ++tracedPackets;
         }
     }
+    if (trace.is_open()) trace.flush();
     return changed;
 }
 

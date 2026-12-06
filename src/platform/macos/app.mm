@@ -3,6 +3,7 @@
 #include "audio/monitor.h"
 #include "dialogs.h"
 #include "encoder_scroll.h"
+#include "socket_reader.h"
 #include "media/usb_recorder.h"
 #include "remote/osc.h"
 #include "ui/input_files.h"
@@ -22,6 +23,7 @@ struct App {
     x32::ShowStore show{settings.showFolder()};
     Rack rack;
     Osc osc;
+    SocketReader oscReader;
     NativeSurface surface;
     decltype(Settings::files) files{};
     std::unique_ptr<UsbRecorder> recorder;
@@ -93,7 +95,23 @@ struct App {
     void syncEthernet() {
         const auto now = GetTickCount64();
         osc.syncCable(&surface, 0, rack, now);
+        oscReader.watch(editing || !rack.ready() ? INVALID_SOCKET : osc.nativeSocket(), [this] {
+            try {
+                pollRemote();
+            } catch (const std::exception& e) {
+                nativeError(e);
+            }
+        });
         rack.remoteConnected = osc.hasRemoteClient(now);
+    }
+    void pollRemote() {
+        if (!rack.ready()) return;
+        const auto previousRate = mixer.rateIndex;
+        if (osc.poll(mixer, rack.consoleSetup())) {
+            if (previousRate != mixer.rateIndex)
+                rack.restartForRateChange(mixer);
+            sync();
+        }
     }
     void track(const std::filesystem::path &name) {
         auto next = std::make_unique<UsbPlayer>(rack.recordFolder() / name, mixer.rate());
@@ -255,12 +273,6 @@ struct App {
         syncEthernet();
         if (!rack.ready())
             return;
-        auto previousRate = mixer.rateIndex;
-        if (osc.poll(mixer, rack.consoleSetup())) {
-            if (previousRate != mixer.rateIndex)
-                rack.restartForRateChange(mixer);
-            sync();
-        }
         if (!editing)
             monitor.fill(mixer, inputs, rack.displayStrip, rtaView(), osc.rtaTap(mixer, rack.displayStrip));
         if (recorder) {
@@ -537,6 +549,7 @@ struct App {
         return;
     try {
         app->editing = true;
+        app->oscReader.reset();
         int port = [sender isKindOfClass:NSNumber.class]
                        ? [sender intValue]
                        : inputPortForSource(app->mixer.input(app->rack.displayStrip));
