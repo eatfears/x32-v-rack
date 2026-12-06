@@ -1836,11 +1836,15 @@ void settings() {
     SettingsFile disk(path);
     disk.update(state, false);
     state.mixer.level(0).fader.setStep(633);
+    state.mixer.monitorLevel.setStep(321);
+    state.mixer.talkLevel.setStep(654);
     disk.update(state, true);
     SettingsFile reopened(path);
     Settings fromDisk;
     require(reopened.load(fromDisk) && encodeSettings(fromDisk) == encodeSettings(state),
             "atomic save and reopen");
+    require(fromDisk.mixer.monitorLevel.step() == 321 && fromDisk.mixer.talkLevel.step() == 654,
+            "restore physical knob positions after restart");
     Rack restarted;
     restarted.restoreView(fromDisk.view, fromDisk.mixer);
     require(restarted.zoomedToBody() && restarted.onMeters() && restarted.view().tab == 1 &&

@@ -72,7 +72,6 @@ void Show::recall(int slot, Mixer& live, x32::ConsoleSetup& setup) const {
         next.mutedGroups = live.mutedGroups;
     }
     if (solo || config) {
-        next.monitorLevel = live.monitorLevel;
         next.monitorGain = live.monitorGain;
         next.monitorSource = live.monitorSource;
         next.sourceTrimHalfDb = live.sourceTrimHalfDb;
@@ -88,10 +87,11 @@ void Show::recall(int slot, Mixer& live, x32::ConsoleSetup& setup) const {
         next.talkDestB = live.talkDestB;
         next.talkTrim = live.talkTrim;
         next.talkLatch = live.talkLatch;
-        next.talkLevel = live.talkLevel;
         next.talkDim = live.talkDim;
     }
-    // Sample rate, card, indicators and held keys belong to the console.
+    // Physical knobs, sample rate, card, indicators and held keys belong to the console.
+    next.monitorLevel = live.monitorLevel;
+    next.talkLevel = live.talkLevel;
     next.rateIndex = live.rateIndex;
     next.cardMode = live.cardMode;
     next.rta = live.rta;

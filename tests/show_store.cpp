@@ -96,6 +96,22 @@ void workingShow() {
     ShowStore second(folder);
     auto loaded=second.open();
     compare(original,loaded);
+    auto live = std::make_unique<Mixer>();
+    ConsoleSetup setup;
+    for (int safes : {0, (1 << configSafe) | (1 << talkSafe)}) {
+        loaded.slots[42].safes = safes;
+        live->monitorLevel.setStep(192);
+        live->talkLevel.setStep(613);
+        live->monitorGain.setStep(294);
+        live->talkTrim[0].setStep(529);
+        loaded.recall(42, *live, setup);
+        check(live->monitorLevel.step() == 192 && live->talkLevel.step() == 613,
+              "scene recall preserves physical knobs regardless of safes");
+        check(live->monitorGain.step() == (safes ? 294 : mix->mixer.monitorGain.step()) &&
+              live->talkTrim[0].step() == (safes ? 529 : mix->mixer.talkTrim[0].step()),
+              "scene safes govern digital monitor gain and talk trim");
+    }
+    loaded.slots[42].safes = s.safes;
     check(importShw(index).slots[42].notes==original.slots[42].notes &&
           readSceneFile(index)=="#4.0#\n"+showIndex(original),"portable native files");
     auto exported=f.root/"Tour.shw";

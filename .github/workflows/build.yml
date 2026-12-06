@@ -18,7 +18,7 @@ jobs:
         os: [windows-2022, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Configure Windows
         if: runner.os == 'Windows'
         run: cmake -S . -B build -A x64
@@ -39,7 +39,7 @@ jobs:
       - name: Package macOS
         if: runner.os == 'macOS'
         run: cmake --build build --target macos-package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: X32Rack-${{ runner.os }}
           path: |
@@ -54,7 +54,7 @@ jobs:
       contents: write
     concurrency: release-${{ github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - name: Check whether to publish
@@ -67,7 +67,7 @@ jobs:
             if [[ -z "$changed" ]]; then exit 0; fi
           fi
           echo 'publish=true' >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         if: steps.release.outputs.publish == 'true'
         with:
           pattern: X32Rack-*
