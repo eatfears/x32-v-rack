@@ -196,7 +196,7 @@ void add(NSPopUpButton *p, NSString *name, NSInteger tag) { nativePopupItem(p, n
 }
 @end
 bool editConnections(HWND, PhysicalAudio &audio, int port, decltype(Settings::files) &files,
-                     x32::Inputs &inputs) {
+                     x32::Inputs &inputs, const std::function<void()>& stopAudio) {
     X32Connections *__attribute__((objc_precise_lifetime)) controller = [X32Connections new];
     controller->editor =
         std::make_unique<Editor>(Editor{audio, audio.setup, files, {}, std::clamp(port, 0, lastPort - 1)});
@@ -254,9 +254,12 @@ bool editConnections(HWND, PhysicalAudio &audio, int port, decltype(Settings::fi
     if ([alert runModal] != NSAlertFirstButtonReturn)
         return false;
     e.staged.frames = unsigned(frames.selectedItem.tag);
+    const bool live = e.clips.empty() && audio.canUpdateConnections(e.staged);
+    if (!live) stopAudio();
     for (auto &[slot, clips] : e.clips)
         assignInput(inputs, slot, std::move(clips));
     files = std::move(e.files);
     audio.setup = std::move(e.staged);
+    if (live) audio.updateConnections();
     return true;
 }

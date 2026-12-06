@@ -77,7 +77,7 @@ void sceneFiles(HWND window, App& app) {
         bool show = action == File::loadShow || action == File::saveShow;
         auto path = chooseFile(window,action != File::loadShow && action != File::loadScene,
             show ? L"X32 Show (*.shw)\0*.shw\0\0" : L"X32 Scene (*.scn)\0*.scn\0\0",
-            show ? L"shw" : L"scn");
+            show ? L"shw" : L"scn",app.rack.sceneFileName(action));
         app.rack.sceneFile(action,path,app.mixer);
     } catch (const std::exception& e) {
         wchar_t message[512]{};
@@ -793,11 +793,10 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
             InvalidateRect(window, nullptr, FALSE);
         } else if (LOWORD(w) == ID_CABLES) {
             app->editingConnections = true;
-            stopAudio(*app);
             refreshAudioLoad(*app);
             int port = l ? int(l) - 1 : inputPortForSource(app->mixer.input(app->rack.displayStrip));
             const auto previous = app->monitor.physical.setup.cables;
-            if (editConnections(window, app->monitor.physical, port, app->files, app->inputs)) {
+            if (editConnections(window, app->monitor.physical, port, app->files, app->inputs, [&] { stopAudio(*app); })) {
                 for (int p = x32::xlrIn; p < x32::xlrOut; ++p)
                     if (previous.channel[p] != app->monitor.physical.setup.cables.channel[p])
                         app->rack.signal[p] = {};

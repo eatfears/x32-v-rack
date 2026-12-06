@@ -2,6 +2,7 @@
 #include "app/show_store.h"
 #include "audio/monitor.h"
 #include "dialogs.h"
+#include "encoder_scroll.h"
 #include "media/usb_recorder.h"
 #include "remote/osc.h"
 #include "ui/input_files.h"
@@ -147,7 +148,7 @@ struct App {
         if (action == F::none)
             return;
         bool showFile = action == F::loadShow || action == F::saveShow;
-        auto path = nativeChoose(action != F::loadShow && action != F::loadScene, showFile ? @"shw" : @"scn");
+        auto path = nativeChoose(action != F::loadShow && action != F::loadScene, showFile ? @"shw" : @"scn", false, rack.sceneFileName(action));
         rack.sceneFile(action, path, mixer);
     }
     void load() {
@@ -312,7 +313,9 @@ struct App {
 };
 } // namespace
 @class X32Controller;
-@interface X32View : NSView
+@interface X32View : NSView {
+    x32::EncoderScroll encoderScroll;
+}
 @property(weak) X32Controller *controller;
 @end
 @interface X32Controller : NSObject <NSApplicationDelegate, NSWindowDelegate> {
@@ -417,16 +420,19 @@ struct App {
     int x, y;
     if ([self point:event x:x y:y]) {
         auto &a = *self.controller->app;
-        CGFloat amount = event.scrollingDeltaY;
-        if (amount) {
-            int steps =
-                event.hasPreciseScrollingDeltas ? int(std::round(amount / 3)) : int(std::round(amount));
-            if (!steps)
-                steps = amount > 0 ? 1 : -1;
+        int steps = encoderScroll.steps(a.rack.rotaryAt(x, y), event.scrollingDeltaY,
+                                       event.hasPreciseScrollingDeltas, event.timestamp,
+                                       (event.phase & NSEventPhaseBegan) != 0,
+                                       event.momentumPhase != NSEventPhaseNone,
+                                       event.isDirectionInvertedFromDevice);
+        if (steps) {
             a.rack.turn(x, y, steps, a.mixer);
             [self.controller changed];
         }
-    }
+        if (event.phase & (NSEventPhaseEnded | NSEventPhaseCancelled))
+            encoderScroll.reset();
+    } else
+        encoderScroll.reset();
 }
 - (void)rightMouseDown:(NSEvent *)event {
     int x, y;
@@ -531,14 +537,13 @@ struct App {
         return;
     try {
         app->editing = true;
-        app->stop();
         int port = [sender isKindOfClass:NSNumber.class]
                        ? [sender intValue]
                        : inputPortForSource(app->mixer.input(app->rack.displayStrip));
         auto edit = ^{
           try {
               editConnections(&self->app->surface, self->app->monitor.physical, port, self->app->files,
-                              self->app->inputs);
+                              self->app->inputs, [&] { self->app->stop(); });
               self->app->editing = false;
               self->app->audioFailed = false;
               [self changed];

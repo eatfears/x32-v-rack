@@ -31,8 +31,10 @@ inline void nativeError(const std::exception &e) {
     alert.alertStyle = NSAlertStyleWarning;
     [alert runModal];
 }
-inline std::filesystem::path nativeChoose(bool save, NSString *extension, bool folder = false) {
+inline std::filesystem::path nativeChoose(bool save, NSString *extension, bool folder = false,
+                                          const std::wstring& suggestedName = {}) {
     NSSavePanel *panel = save ? [NSSavePanel savePanel] : [NSOpenPanel openPanel];
+    if (save && !suggestedName.empty()) panel.nameFieldStringValue = nativeText(suggestedName);
     if (!save) {
         NSOpenPanel *open = (NSOpenPanel *)panel;
         open.canChooseFiles = !folder;

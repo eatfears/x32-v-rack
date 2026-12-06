@@ -23,6 +23,7 @@ public:
     void updateMix(const x32::Mixer&);
     void selectMeters(int selected, x32::RtaTap, x32::RtaTap remote);
     void unplug(int port);
+    void updateConnections(const x32::Connections&);
     void setPlayer(x32::UsbPlaybackFeed* value);
     void setRecorder(x32::UsbRecordFeed* value);
     x32::MeterLevels meters(x32::Spectrum&);

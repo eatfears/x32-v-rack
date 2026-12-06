@@ -47,6 +47,8 @@ std::filesystem::path showScenePath(const std::filesystem::path& manifest,int in
 std::string readMixNode(const std::string& path, const Mixer&, const x32::ConsoleSetup&);
 bool writeMixNode(const std::string& path, const std::string& arguments, Mixer&, x32::ConsoleSetup&);
 Scene importScn(const std::string&);
+Scene readScn(const std::filesystem::path&);
+void writeScn(const std::filesystem::path&, const Scene&);
 void exportShw(const std::filesystem::path&, const Show&);
 Show importShw(const std::filesystem::path&,bool useIndexNotes=false);
 void writeSceneFile(const std::filesystem::path&, const std::string&);

@@ -12,7 +12,22 @@ constexpr const wchar_t* codes[] = {L"Rout",L"Out",L"HA",L"Conf",L"Chan",L"Bus",
 constexpr const wchar_t* events[] = {L"Off",L"Program Change",L"Control Change",L"Note"};
 constexpr int paramsCount[] = {8,16,8,4};
 constexpr const char letters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-./_";
-wstring wideText(const std::string& value) { return {value.begin(),value.end()}; }
+wstring wideText(const std::string& value) {
+    if (value.empty()) return {};
+    int n=MultiByteToWideChar(CP_UTF8,0,value.data(),int(value.size()),nullptr,0);
+    wstring out(n,0);
+    MultiByteToWideChar(CP_UTF8,0,value.data(),int(value.size()),out.data(),n);
+    return out;
+}
+int moveSceneCaret(const std::string& name,int cursor,int steps) {
+    while (steps && (steps<0 ? cursor>0 : cursor<int(name.size()))) {
+        int direction=steps<0 ? -1 : 1;
+        do cursor+=direction;
+        while (cursor>0 && cursor<int(name.size()) && (static_cast<unsigned char>(name[cursor])&0xc0)==0x80);
+        steps-=direction;
+    }
+    return cursor;
+}
 wstring paramName(int col,int row) {
     constexpr const wchar_t* input[] = {L"HA",L"Configuration",L"Equalizer",L"Gate / Comp",L"Insert",L"Groups",L"Fader / Pan",L"Mute / Mix Ons"};
     constexpr const wchar_t* bus[] = {L"Mix Sends",L"Configuration",L"Equalizer",L"Compressor",L"Insert",L"Groups",L"Fader / Pan",L"Mute / Matrix Ons"};
@@ -26,7 +41,10 @@ wstring chanName(int col,int row) {
 }
 
 std::wstring Rack::sceneLabel(int row) const {
-    return channelNumber(row) + L": " + wideText(show.slots[row].name);
+    return channelNumber(row) + L": " + sceneTitle(row);
+}
+std::wstring Rack::sceneTitle(int row) const {
+    return wideText(show.slots[row].name);
 }
 void Rack::restoreShow(Show loaded,bool restoreCurrent) {
     show = std::move(loaded);
@@ -146,20 +164,36 @@ void Rack::receiveSceneMidi(unsigned message,Mixer& m) {
 }
 std::array<unsigned,2> Rack::takeSceneMidi() { return std::exchange(outgoingMidi,{}); }
 Rack::SceneFile Rack::takeSceneFile() { return std::exchange(requestedFile,SceneFile::none); }
+std::wstring Rack::sceneFileName(SceneFile action) const {
+    if (action != SceneFile::saveScene && action != SceneFile::saveLive) return {};
+    int row = action == SceneFile::saveScene ? sceneRow : show.current;
+    auto name = row >= 0 ? sceneTitle(row) : wstring{};
+    for (auto& ch : name)
+        if (ch < 32 || wstring(L"<>:\"/\\|?*").find(ch) != wstring::npos) ch = L'_';
+    while (!name.empty() && (name.back() == L'.' || name.back() == L' ')) name.pop_back();
+    if (name.empty()) name = row >= 0 ? L"Scene " + channelNumber(row) : L"Live Mix";
+    auto stem = name.substr(0,name.find(L'.'));
+    for (auto& ch : stem) if (ch >= L'a' && ch <= L'z') ch -= L'a'-L'A';
+    if (stem == L"CON" || stem == L"PRN" || stem == L"AUX" || stem == L"NUL" ||
+        (stem.size() == 4 && (stem.substr(0,3) == L"COM" || stem.substr(0,3) == L"LPT") &&
+         stem[3] >= L'1' && stem[3] <= L'9')) name.insert(0,L"_");
+    return name + L".scn";
+}
 void Rack::sceneFile(SceneFile action,const std::filesystem::path& path,const Mixer& m) {
     if (path.empty()) return;
     auto& slot = show.slots[sceneRow];
     switch (action) {
     case SceneFile::saveLive: {
-        auto current = show.slots[storeRow];
+        // The store target may already point at the next empty slot.
+        auto current = show.current>=0 ? show.slots[show.current] : Scene{};
         current.mix = std::make_shared<SceneMix>(SceneMix{m,setup.strips,setup.busPreset,setup.linkPreferences});
-        writeSceneFile(path,exportScn(current));
+        writeScn(path,current);
         break;
     }
-    case SceneFile::saveScene: if (slot.mix) writeSceneFile(path,exportScn(slot)); break;
+    case SceneFile::saveScene: if (slot.mix) writeScn(path,slot); break;
     case SceneFile::saveShow: exportShw(path,show); break;
     case SceneFile::loadScene: {
-        auto scene=importScn(readSceneFile(path));
+        auto scene=readScn(path);
         // Skip and MIDI belong to the cue in the show index, outside the .scn file.
         scene.skip=slot.skip;
         scene.midi=slot.midi;
@@ -200,8 +234,12 @@ void Rack::editScenes(int enc,int steps,bool push,Mixer& m) {
     auto& slot = show.slots[sceneRow];
     if (scenePrompt != ScenePrompt::none) {
         if (scenePrompt == ScenePrompt::rename || scenePrompt == ScenePrompt::store) {
-            if (enc == 3 && !push) turn(sceneCaret,int(sceneName.size()));
-            if (enc == 3 && push && sceneCaret) sceneName.erase(--sceneCaret,1);
+            if (enc == 3 && !push) sceneCaret=moveSceneCaret(sceneName,sceneCaret,steps);
+            if (enc == 3 && push && sceneCaret) {
+                int previous=moveSceneCaret(sceneName,sceneCaret,-1);
+                sceneName.erase(previous,sceneCaret-previous);
+                sceneCaret=previous;
+            }
             if (enc == 4 && !push) turn(sceneLetter,int(sizeof(letters))-2);
             if (enc == 4 && push && sceneName.size()<32) sceneName.insert(sceneCaret++,1,letters[sceneLetter]);
             if (enc == 5 && push) confirmScene(true,m);
@@ -219,7 +257,7 @@ void Rack::editScenes(int enc,int steps,bool push,Mixer& m) {
     bool overwrite = (setup.preferences & 2) != 0;
     if (sceneUtility) {
         if (!push) {
-            if (enc == 0) turn(sceneRow,99);
+            if (enc == 0 || enc == 3 || enc == 4) turn(sceneRow,99);
             if (enc == 5) importShow = steps < 0;
         } else switch (enc) {
         case 0: if (slot.mix) nameEditor(ScenePrompt::rename,sceneRow); break;
@@ -267,6 +305,7 @@ void Rack::editScenes(int enc,int steps,bool push,Mixer& m) {
             else { show.slots[skipRow].skip ^= 1; ++showRevision; }
             break;
         case 2:
+            sceneFocus = 2;
             if (!sceneUndo.empty()) {
                 if (!push) turn(undoRow,int(sceneUndo.size())-1);
                 else undoScene(undoRow,m);
@@ -315,13 +354,17 @@ void Rack::drawScenes(lcd::Canvas& c) const {
     std::array<Encoder,6> knobs{};
     const auto& slot = show.slots[sceneRow];
     if (tab <= 1 || sceneUtility) {
-        int focus = tab == 1 || sceneUtility ? sceneRow : sceneFocus == 1 ? skipRow : sceneFocus == 3 ? storeRow : sceneRow;
+        const RecallUndo* undo = sceneUndo.empty() ? nullptr : sceneUndo[sceneUndo.size()-1-undoRow].get();
+        int focus = tab == 1 || sceneUtility ? sceneRow : sceneFocus == 1 ? skipRow :
+                    sceneFocus == 2 && undo ? undo->previous : sceneFocus == 3 ? storeRow : sceneRow;
+        // A live mix before the first recall has no scene row to highlight.
+        int scrollRow = focus >= 0 ? focus : sceneRow;
         c.text(L"Show:",22,91,70,25,16,ink,true);
         c.box(97,97,153,19,border);
         c.box(98,98,151,17,paper);
         c.text(wideText(show.name),98,96,151,21,15);
         constexpr int x0 = 14, top = 125, rowHeight = 18, right = 659;
-        int start = std::clamp(focus-6,0,87);
+        int start = std::clamp(scrollRow-6,0,87);
         for (int r=0;r<13;++r) {
             int row = start+r, y = top+r*rowHeight;
             const auto& s = show.slots[row];
@@ -348,8 +391,8 @@ void Rack::drawScenes(lcd::Canvas& c) const {
             knobs[0] = {L"Scene",channelNumber(sceneRow),L"Name"};
             knobs[1].button = L"Copy";
             knobs[2].button = L"Paste";
-            knobs[3] = {L"Scene",{},L"Import"};
-            knobs[4] = {L"Scene",{},L"Export"};
+            knobs[3] = {L"Scene",channelNumber(sceneRow),L"Import",sceneRow/99.f};
+            knobs[4] = {L"Scene",channelNumber(sceneRow),L"Export",sceneRow/99.f};
             knobs[5] = {L"Show",importShow ? L"Import" : L"Export",importShow ? L"Import" : L"Export",float(!importShow)};
         } else if (tab == 0) {
             c.text(L"Scene Safes",672,115,121,22,16,ink,true,true);
@@ -365,9 +408,10 @@ void Rack::drawScenes(lcd::Canvas& c) const {
             }
             knobs[0] = {L"Scene",channelNumber(sceneRow),L"Go",sceneRow/99.f};
             knobs[1] = {L"Scene Skip",channelNumber(skipRow),L"Skip",skipRow/99.f,bool(show.slots[skipRow].skip)};
-            knobs[2] = {L"",sceneUndo.empty() ? L"" : channelNumber(sceneUndo[sceneUndo.size()-1-undoRow]->loaded),L"Undo",0};
+            knobs[2] = {L"Undo to",undo ? (undo->previous >= 0 ? channelNumber(undo->previous) : L"Live Mix") : L"—",
+                        L"Undo",sceneUndo.size()>1 ? float(undoRow)/(sceneUndo.size()-1) : 0.f};
             knobs[3] = {L"to Scene",channelNumber(storeRow),L"Save Settings",storeRow/99.f};
-            knobs[4] = {L"USB Drive",{},L"Save Settings",0};
+            knobs[4] = {L"USB Drive",L"Live Mix",L"Save Settings",-1};
             knobs[5] = {L"Select",codes[safeRow],L"Set",safeRow/7.f,bool(slot.safes & (1<<safeRow))};
         } else {
             c.text(L"MIDI Event",663,120,132,27,17,ink,true);
@@ -418,7 +462,7 @@ void Rack::drawScenes(lcd::Canvas& c) const {
         knobs = {};
         if (naming) {
             auto draft = wideText(sceneName);
-            draft.insert(sceneCaret,L"│");
+            draft.insert(wideText(sceneName.substr(0,sceneCaret)).size(),L"│");
             c.box(162,207,476,34,paper);
             c.text(draft,165,207,470,34,19);
             knobs[3] = {L"Cursor",std::to_wstring(sceneCaret),L"Delete"};

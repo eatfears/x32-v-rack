@@ -857,6 +857,30 @@ Scene importScn(const std::string& data) {
     return scene;
 }
 
+namespace {
+std::string sceneFileName(const std::filesystem::path& path) {
+    auto name=path.stem().u8string();
+    for (auto& ch:name) if (ch=='\r' || ch=='\n') ch=' ';
+    // Scene names are limited to 32 bytes; retain complete UTF-8 characters.
+    if (name.size()>32) {
+        size_t end=32;
+        while (end && (static_cast<unsigned char>(name[end])&0xc0)==0x80) --end;
+        name.resize(end);
+    }
+    return name;
+}
+}
+Scene readScn(const std::filesystem::path& path) {
+    auto scene=importScn(readSceneFile(path));
+    if (scene.name.empty()) scene.name=sceneFileName(path);
+    return scene;
+}
+void writeScn(const std::filesystem::path& path,const Scene& scene) {
+    auto named=scene;
+    if (named.name.empty()) named.name=sceneFileName(path);
+    writeSceneFile(path,exportScn(named));
+}
+
 std::filesystem::path showScenePath(const std::filesystem::path& manifest,int index) {
     auto file=manifest;
     file.replace_extension("."+padded(index,3)+".scn");

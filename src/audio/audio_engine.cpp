@@ -93,6 +93,10 @@ void AudioEngine::selectMeters(int selected, x32::RtaTap tap, x32::RtaTap remote
     std::lock_guard<std::mutex> guard(mixerMutex);
     pendingMeters = {selected,tap,remote};
 }
+void AudioEngine::updateConnections(const x32::Connections& value) {
+    std::lock_guard<std::mutex> guard(mixerMutex);
+    pendingCables = value;
+}
 void AudioEngine::unplug(int port) {
     std::lock_guard<std::mutex> guard(mixerMutex);
     if (port >= x32::xlrIn && port < x32::xlrOut && pendingCables.channel[port] >= 0) {

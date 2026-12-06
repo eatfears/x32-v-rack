@@ -1,3 +1,7 @@
+add_executable(macos_encoder_scroll_test tests/macos_encoder_scroll.cpp)
+target_include_directories(macos_encoder_scroll_test PRIVATE src)
+add_test(NAME macos_encoder_scroll COMMAND macos_encoder_scroll_test)
+
 add_executable(macos_test tests/macos.mm src/audio/xusb_card.cpp
   src/audio/monitor.cpp src/audio/physical_audio.cpp src/platform/macos/channel_names.cpp)
 target_compile_options(macos_test PRIVATE -fobjc-arc)

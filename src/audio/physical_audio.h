@@ -29,6 +29,8 @@ public:
     void updateMix(const x32::Mixer& mixer) { engine.updateMix(mixer); }
     void selectMeters(int selected, x32::RtaTap tap, x32::RtaTap remote) { engine.selectMeters(selected, tap, remote); }
     void unplug(int port);
+    bool canUpdateConnections(const PortSetup&) const;
+    void updateConnections() { engine.updateConnections(setup.cables); }
     x32::Stereo peak() const { return engine.peak(); }
     x32::AudioLoadReading loadReading() const { return engine.loadReading(); }
     std::uint64_t xruns() const { return deviceXruns.load(); }
@@ -41,7 +43,7 @@ private:
     std::array<std::vector<AudioDevice>, 2> deviceLists;
     std::array<bool, 2> devicesStale{true, true};
     RtAudio* stream{};
-    unsigned streamFrames{};
+    unsigned streamFrames{}, streamOutputs{};
     double streamLatencyMs{};
     std::atomic<bool> failed{false};
     std::atomic<std::uint64_t> deviceXruns{0};

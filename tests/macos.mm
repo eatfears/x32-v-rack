@@ -263,6 +263,23 @@ void osc() {
     check(!mixer->level(0).on, "OSC changes mixer");
     auto info = exchange(oscString("/xinfo"));
     check(info.find("127.0.0.1") != std::string::npos, "OSC reports routed local address");
+    auto word=[](int value) {
+        auto net=htonl(value);
+        return std::string(reinterpret_cast<const char*>(&net),4);
+    };
+    exchange(oscString("/save")+oscString(",sissi")+oscString("scene")+word(0)+
+             oscString("Dark Illusion")+oscString("Sound check")+word(0));
+    check(rack->scenes().slots[0].name=="Dark Illusion" &&
+          rack->scenes().slots[0].notes=="Sound check", "Edit scene save retains name and notes");
+    exchange(oscString("/load")+oscString(",siii")+oscString("scene")+word(0)+word(0)+word(0));
+    check(rack->scenes().current==0 && rack->scenes().slots[0].name=="Dark Illusion",
+          "Edit scene recall retains name");
+    const std::string namePath="/-show/showfile/scene/000/name";
+    check(exchange(oscString(namePath))==oscString(namePath)+oscString(",s")+oscString("Dark Illusion"),
+          "Edit reads saved scene name");
+    exchange(oscString(namePath)+oscString(",s")+oscString("Renamed"));
+    check(rack->scenes().slots[0].name=="Renamed" && rack->scenes().slots[0].notes=="Sound check",
+          "Edit scene rename retains notes");
     auto subscribe = oscString("/xremote");
     check(sendto(client, subscribe.data(), subscribe.size(), 0, reinterpret_cast<sockaddr *>(&address),
                  sizeof(address)) == ssize_t(subscribe.size()), "OSC subscribe");

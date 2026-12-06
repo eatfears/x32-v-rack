@@ -276,13 +276,17 @@ INT_PTR CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     }
 }
 } // namespace
-bool editConnections(HWND parent, PhysicalAudio& audio, int port, decltype(Settings::files)& files, x32::Inputs& inputs) {
+bool editConnections(HWND parent, PhysicalAudio& audio, int port, decltype(Settings::files)& files,
+                     x32::Inputs& inputs, const std::function<void()>& stopAudio) {
     Editor editor{audio, audio.setup, std::clamp(port, 0, lastPort - 1), files, inputs};
     if (DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(ID_PATCH), parent, proc,
                         reinterpret_cast<LPARAM>(&editor)) != IDOK)
         return false;
+    const bool live = editor.pending.empty() && audio.canUpdateConnections(editor.staged);
+    if (!live) stopAudio();
     for (auto& [slot, clips] : editor.pending) assignInput(inputs, slot, std::move(clips));
     files = std::move(editor.files);
     audio.setup = std::move(editor.staged);
+    if (live) audio.updateConnections();
     return true;
 }

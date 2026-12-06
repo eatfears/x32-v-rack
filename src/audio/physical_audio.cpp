@@ -3,9 +3,9 @@
 
 std::vector<AudioDevice>& PhysicalAudio::devices(bool asio) {
     auto& list = deviceLists[asio];
-    if (!devicesStale[asio]) return list;
+    if (!devicesStale[asio] || (stream && stream == drivers[asio].get())) return list;
     auto& d = drivers[asio];
-    // Called on the UI thread, before opening a stream or after it has closed.
+    // Rebuild only an idle adapter; the active stream retains its driver and IDs.
     d.reset();
 #ifdef __APPLE__
     constexpr auto api = RtAudio::MACOSX_CORE;
@@ -58,6 +58,11 @@ void PhysicalAudio::preloadDevices(HWND owner) {
 void PhysicalAudio::start(const x32::Mixer& mixer, const x32::Inputs& inputs, int selected, x32::RtaView view) {
     if (active()) throw std::logic_error("Audio is already running.");
     resolveDevices(setup, devices(setup.asio));
+    // ASIO channel-name discovery may instantiate the driver. Cache names before
+    // opening its stream so the connection editor never probes a running driver.
+    for (auto& device : deviceLists[setup.asio])
+        if (device.ID == setup.inputDevice || device.ID == setup.outputDevice)
+            device.channelNames(nullptr, setup.asio);
     auto& api = *drivers[setup.asio];
     RtAudio::StreamParameters in{}, out{};
     in.deviceId = setup.inputDevice;
@@ -75,7 +80,10 @@ void PhysicalAudio::start(const x32::Mixer& mixer, const x32::Inputs& inputs, in
     if ((in.nChannels && in.nChannels > api.getDeviceInfo(in.deviceId).inputChannels) ||
         (out.nChannels && out.nChannels > api.getDeviceInfo(out.deviceId).outputChannels))
         throw std::runtime_error("The selected audio device does not have the assigned channel.");
+    // Keep every output available for cable changes without reopening the device.
+    if (out.nChannels) out.nChannels = api.getDeviceInfo(out.deviceId).outputChannels;
     engine.prepare(mixer, inputs, setup.cables, out.nChannels, selected, view, &card);
+    streamOutputs = out.nChannels;
     failed = false;
     deviceXruns = 0;
     unsigned frames = setup.frames;
@@ -101,7 +109,7 @@ void PhysicalAudio::start(const x32::Mixer& mixer, const x32::Inputs& inputs, in
 void PhysicalAudio::stop() {
     if (stream && stream->isStreamOpen()) stream->closeStream();
     stream = nullptr;
-    streamFrames = 0;
+    streamFrames = streamOutputs = 0;
     streamLatencyMs = 0;
     engine.stop();
 }
@@ -128,4 +136,19 @@ int PhysicalAudio::callback(void* out, void* in, unsigned count, double, RtAudio
     if (status) audio.deviceXruns.fetch_add(1, std::memory_order_relaxed);
     audio.engine.process(static_cast<float*>(out), static_cast<float*>(in), count);
     return 0;
+}
+
+bool PhysicalAudio::canUpdateConnections(const PortSetup& next) const {
+    if (!active() || next.asio != setup.asio || next.frames != setup.frames ||
+        next.inputDevice != setup.inputDevice || next.outputDevice != setup.outputDevice)
+        return false;
+    for (int p = 0; p < x32::socketCount; ++p) {
+        if (x32::captureSocket(p)) {
+            if (next.cables.channel[p] != setup.cables.channel[p]) return false;
+        } else if (next.cables.channel[p] >= 0 &&
+                   unsigned(next.cables.channel[p] + x32::socketWidth(p)) > streamOutputs) {
+            return false;
+        }
+    }
+    return true;
 }

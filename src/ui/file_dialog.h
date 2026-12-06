@@ -3,11 +3,15 @@
 #include <commdlg.h>
 #include <filesystem>
 #include <stdexcept>
+#include <algorithm>
+#include <string>
 
 inline std::filesystem::path chooseFile(HWND window, bool save,
                                  const wchar_t* filter = L"WAV (*.wav)\0*.wav\0\0",
-                                 const wchar_t* extension = L"wav") {
+                                 const wchar_t* extension = L"wav",
+                                 const std::wstring& suggestedName = {}) {
     wchar_t file[MAX_PATH]{};
+    std::copy_n(suggestedName.data(),std::min(suggestedName.size(),size_t(MAX_PATH-1)),file);
     OPENFILENAMEW dialog{sizeof(dialog)};
     dialog.hwndOwner = window;
     dialog.lpstrFilter = filter;

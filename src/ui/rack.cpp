@@ -563,12 +563,16 @@ void Rack::click(int id, x32::Mixer& m) {
         control(id, 0, true, m);
     }
 }
-void Rack::turn(int x, int y, int steps, x32::Mixer& m) {
-    if (consoleLocked) return;
+int Rack::rotaryAt(int x, int y) const {
+    if (consoleLocked) return -1;
     auto c = controlAt(x, y);
-    if (!c || !steps) return;
+    if (!c) return -1;
     int id = int(c - controls);
-    if (!rotary(id)) return;
+    return rotary(id) ? id : -1;
+}
+void Rack::turn(int x, int y, int steps, x32::Mixer& m) {
+    int id = rotaryAt(x, y);
+    if (id < 0 || !steps) return;
     if (pushEncoder(pressedControl) && knobGesture == KnobGesture::pending)
         knobGesture = KnobGesture::clickCancelled;
     rotate(id, steps, m);

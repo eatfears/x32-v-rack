@@ -83,6 +83,7 @@ public:
     void restoreShow(x32::Show, bool restoreCurrent);
     enum class SceneFile { none, saveLive, loadScene, saveScene, loadShow, saveShow };
     SceneFile takeSceneFile();
+    std::wstring sceneFileName(SceneFile) const;
     void sceneFile(SceneFile, const std::filesystem::path&, const x32::Mixer&);
     void receiveSceneMidi(unsigned message, x32::Mixer&);
     std::array<unsigned,2> takeSceneMidi();
@@ -120,6 +121,7 @@ public:
     }
     x32::RtaView rtaView(const x32::Mixer&, bool windowVisible) const;
     int stripDb(int strip) const;
+    int rotaryAt(int x, int y) const;
     float socketRelease();
     std::array<rackart::SocketSignal, x32::socketCount> signal{};
     std::array<int, 2> mainDb{-100, -100};
@@ -206,6 +208,7 @@ private:
     void editScenes(int enc,int steps,bool push,x32::Mixer&);
     void drawScenes(lcd::Canvas&) const;
     std::wstring sceneLabel(int row) const;
+    std::wstring sceneTitle(int row) const;
     int pressedControl = -1, pressedSocket = -1, pressX = 0, pressY = 0, lastY = 0;
     int pressedEar = -1;
     int pressedLatch = -1;

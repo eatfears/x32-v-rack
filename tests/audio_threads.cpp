@@ -37,6 +37,32 @@ struct Feed final : x32::UsbPlaybackFeed, x32::UsbRecordFeed {
         entered.clear();
     }
 };
+void liveOutputPatch() {
+    auto mixer = std::make_unique<x32::Mixer>();
+    auto inputs = std::make_unique<x32::Inputs>();
+    constexpr unsigned frames = 128;
+    inputs->local[0].assign(frames * 4, .25f);
+    x32::Connections cables;
+    cables.channel[x32::xlrOut + 6] = 0;
+    auto engine = std::make_unique<AudioEngine>();
+    engine->prepare(*mixer, *inputs, cables, 2, 0, x32::RtaView::eq, nullptr);
+    std::array<float, frames * 2> output{};
+    engine->process(output.data(), nullptr, frames);
+    const float expected = output[frames - 1];
+    check(expected > .1f && output.back() == 0.f, "initial output patch receives PCM");
+    cables.channel[x32::xlrOut + 6] = 1;
+    engine->updateConnections(cables);
+    engine->process(output.data(), nullptr, frames);
+    for (unsigned i = 0; i < frames; ++i)
+        check(output[i] == 0.f && std::abs(output[frames + i] - expected) < .00001f,
+              "live patch moves PCM on the next block without a silent block");
+    cables.unplug(x32::xlrOut + 6);
+    engine->updateConnections(cables);
+    engine->process(output.data(), nullptr, frames);
+    check(std::all_of(output.begin(), output.end(), [](float v) { return v == 0.f; }),
+          "live disconnect clears every device output");
+    check(!engine->failed(), "live patch leaves the renderer healthy");
+}
 void exercise() {
 #ifdef __APPLE__
     struct BusFixture {
@@ -184,6 +210,7 @@ void exercise() {
 }
 int main() {
     try {
+        liveOutputPatch();
         exercise();
         std::cout << "Audio ownership, feed lifetime, concurrent controls and restart passed\n";
     } catch (const std::exception& e) {

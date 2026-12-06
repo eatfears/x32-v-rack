@@ -189,7 +189,7 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
     canvas.status(x32::stripName(headerStrip), !tag.name.empty() ? std::wstring(tag.name.begin(),tag.name.end()) :
                   headerStrip<x32::fxStrip ? x32::slotName(mixer.sourceSlot[headerStrip]) : L"",now,
                   tag.icon,tag.color,setup.clockSource,mixer.rate(),show.current,
-                  show.current < 0 ? L"" : std::wstring(show.slots[show.current].name.begin(),show.slots[show.current].name.end()),
+                  show.current < 0 ? L"" : sceneTitle(show.current),
                   sceneLabel(sceneRow), recordName, elapsed, usbRecording, usbPlaying);
     if (page == usbKey) {
         drawUsb(canvas, mixer, elapsed);
