@@ -119,14 +119,15 @@ void add(NSPopUpButton *p, NSString *name, NSInteger tag) { nativePopupItem(p, n
         auto text = p < usbPair    ? x32::socketName(p)
                     : p == usbPair ? L"USB L/R"
                                    : L"FX " + std::to_wstring(p - usbPair) + L" L/R";
-        text += L"   ·   " + e.sourceLabel(p);
+        const auto source = e.sourceLabel(p);
+        if (!source.empty()) text += L"   ·   " + source;
         add(self.port, nativeText(text), p);
     }
     [self.port selectItemWithTag:e.port];
     [self.channel removeAllItems];
     int slot = fileSlotForPort(e.port);
     bool hasFile = slot >= 0 && !e.files[slot].path.empty();
-    add(self.channel, hasFile ? nativeText(e.sourceLabel(e.port)) : @"Unassigned", -1);
+    add(self.channel, hasFile ? nativeText(e.sourceLabel(e.port)) : @"", -1);
     [self.pair removeAllItems];
     add(self.pair, @"Select channel pair", -1);
     bool input = x32::captureSocket(e.port);

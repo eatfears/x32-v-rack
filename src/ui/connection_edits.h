@@ -67,7 +67,7 @@ struct ConnectionEdits {
                    (slot >= Settings::usbFile ? L" (L/R)" : files[slot].right ? L" (R)" : L" (L)");
         if (p < x32::socketCount && staged.cables.channel[p] >= 0)
             return L"Channel " + std::to_wstring(staged.cables.channel[p] + 1);
-        return L"Unassigned";
+        return {};
     }
 
     void setFile(std::filesystem::path path, bool pair = false) {

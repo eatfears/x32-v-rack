@@ -76,7 +76,8 @@ void showSockets(HWND w, const Editor& e) {
     for (int p = groups[group].first; p < end; ++p) {
         auto label = p < usbPair ? x32::socketName(p) : p == usbPair ? L"USB L/R" :
             L"FX " + std::to_wstring(p - usbPair) + L" L/R";
-        label += L"   ·   " + e.sourceLabel(p);
+        const auto source = e.sourceLabel(p);
+        if (!source.empty()) label += L"   ·   " + source;
         SendDlgItemMessageW(w, ID_SOCKET, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
     }
     SendDlgItemMessageW(w, ID_SOCKET, LB_SETCURSEL, e.port - groups[group].first, 0);
@@ -130,7 +131,7 @@ void showChannels(HWND w, Editor& e) {
                                   (e.port >= x32::cardOut && e.port < x32::p16Out)))
         status = L"X-USB connected. Unplug to use debug assignments.";
     SetDlgItemTextW(w, ID_INPUT_STATUS, status);
-    add(w, ID_DEVICE_CHANNEL, hasFile ? e.sourceLabel(e.port) : enabled ? L"Unassigned" : L"—", -1, true);
+    add(w, ID_DEVICE_CHANNEL, hasFile ? e.sourceLabel(e.port) : enabled ? L"" : L"—", -1, true);
     if (!enabled) return;
     const int count = deviceChannels(e);
     int selected = e.staged.cables.channel[e.port];
@@ -184,7 +185,7 @@ INT_PTR CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 {ID_CLEAR_FILE, L"Remove WAV assignment"},
                 {ID_PORT_GROUP, L"Select port group"},
                 {ID_SOCKET, L"Select jack or digital channel"},
-                {ID_DEVICE_CHANNEL, L"Select channel or Unassigned"},
+                {ID_DEVICE_CHANNEL, L"Select a channel or use the blank entry to clear the assignment"},
                 {ID_CHANNEL_PAIR, L"Connect both jacks to consecutive device channels. Outputs marked in use replace existing connections."},
                 {IDOK, L"Save connections"},
                 {IDCANCEL, L"Discard changes"}
