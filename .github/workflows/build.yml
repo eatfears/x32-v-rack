@@ -3,6 +3,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the version in VERSION (main only)
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -24,6 +29,13 @@ jobs:
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package Windows
+        if: runner.os == 'Windows'
+        working-directory: build/Release
+        shell: bash
+        run: |
+          version=$(tr -d '\r' < ../../VERSION)
+          cmake -E tar cf "../X32Rack-$version-Windows-x64.zip" --format=zip -- X32Rack.exe X32UsbAsio.dll X32UsbSetup.exe
       - name: Package macOS
         if: runner.os == 'macOS'
         run: cmake --build build --target macos-package
@@ -31,8 +43,38 @@ jobs:
         with:
           name: X32Rack-${{ runner.os }}
           path: |
-            build/Release/X32Rack.exe
-            build/Release/X32UsbAsio.dll
-            build/Release/X32UsbSetup.exe
+            build/X32Rack-*-Windows-x64.zip
             build/X32Rack-*-macOS.pkg
           if-no-files-found: error
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check whether to publish
+        id: release
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ -n "$BEFORE" && ! "$BEFORE" =~ ^0+$ ]]; then
+            changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- VERSION)
+            if [[ -z "$changed" ]]; then exit 0; fi
+          fi
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.release.outputs.publish == 'true'
+        with:
+          pattern: X32Rack-*
+          path: packages
+          merge-multiple: true
+      - name: Publish tested packages
+        if: steps.release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/publish-release.sh
