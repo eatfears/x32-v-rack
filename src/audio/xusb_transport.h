@@ -313,6 +313,7 @@ public:
         const auto start = std::max(captureNext, state.record.deadline.load());
         if (finish > start) {
             int base = 0;
+            int firstTap = 0, historyBegin = 0, currentBegin = 0, tapEnd = 0;
             bool integer = false;
             ClockResampler::Kernel weights{};
             state.record.writeAt(unsigned(finish - start), start, [&](unsigned ch, unsigned f) {
@@ -321,16 +322,26 @@ public:
                     const double position = host / (host < 0 ? previousSpeed : blockSpeed);
                     base = int(std::floor(position));
                     integer = position == base;
-                    if (!integer) weights = ClockResampler::kernel(position - base);
+                    if (!integer) {
+                        weights = ClockResampler::kernel(position - base);
+                        // Split history and current input once for all channels.
+                        firstTap = base - ClockResampler::radius + 1;
+                        historyBegin = std::clamp(-historySize - firstTap, 0, ClockResampler::taps);
+                        currentBegin = std::clamp(-firstTap, 0, ClockResampler::taps);
+                        tapEnd = std::clamp(int(frames) - firstTap, 0, ClockResampler::taps);
+                    }
                 }
-                auto read = [&](int index) {
-                    if (index >= 0) return index < int(frames) && source[ch] ? source[ch][index] : 0.f;
-                    return index >= -historySize ? previous[ch][historySize + index] : 0.f;
-                };
-                if (integer) return read(base);
+                if (integer) {
+                    if (base >= 0) return base < int(frames) && source[ch] ? source[ch][base] : 0.f;
+                    return base >= -historySize ? previous[ch][historySize + base] : 0.f;
+                }
                 float value = 0;
-                for (int i = 0; i < ClockResampler::taps; ++i)
-                    value += weights[i] * read(base + i - ClockResampler::radius + 1);
+                for (int i = historyBegin; i < currentBegin; ++i)
+                    value += weights[i] * previous[ch][historySize + firstTap + i];
+                if (source[ch]) {
+                    for (int i = currentBegin; i < tapEnd; ++i)
+                        value += weights[i] * source[ch][firstTap + i];
+                }
                 return value;
             });
         }
@@ -353,9 +364,18 @@ private:
         // normal packet sawtooth for clock drift, especially at large buffers.
         double error = 0.;
         bool observation = false;
-        if (state.playback.available() && state.playback.end != observedPlayback) {
-            observedPlayback = state.playback.end;
-            error = double(state.playback.end.load()) - sample - state.hostFrames - playbackBuffer;
+        const auto playbackEnd = state.playback.end.load();
+        if (state.playback.available() && playbackEnd != observedPlayback) {
+            const auto hostFrames = state.hostFrames.load();
+            const auto advance = observedPlayback == TimedRing::invalid ? hostFrames : playbackEnd - observedPlayback;
+            // A device wake can see several newly published host blocks. Discount
+            // the extra burst from queue depth, bounded by the playback reserve.
+            // A gap larger than the bridge budget belongs to deadline recovery.
+            const auto expected = std::max<unsigned>(frames, hostFrames);
+            const auto extra = advance > expected + bridgeLatency ? 0
+                : std::clamp<std::int64_t>(advance - expected, 0, playbackBuffer);
+            observedPlayback = playbackEnd;
+            error = double(playbackEnd) - sample - hostFrames - extra - playbackBuffer;
             observation = true;
         } else if (observedPlayback == std::numeric_limits<std::int64_t>::min() &&
                    state.record.deadline != std::numeric_limits<std::int64_t>::min() &&

@@ -374,6 +374,9 @@ int main(int argc, char** argv) {
             for (bool asio : {false, true})
                 for (double drift : {-.001, .001}) testClockDrift(frames, asio, drift);
         for (double drift : {-.001, .001}) testClockDrift(2048, false, drift, false);
+        // Two 128-frame device callbacks can be serviced together while the
+        // DAW keeps publishing separate blocks. Check signal and queue bounds.
+        for (double drift : {-.0001, .0001}) testClockDrift(128, true, drift, true, false, 16, 256);
         for (auto frames : {64u, 128u})
             for (bool asio : {false, true})
                 for (double drift : {-.001, .001}) testClockDrift(frames, asio, drift, true, false, 16, 128);
