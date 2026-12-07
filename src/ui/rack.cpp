@@ -303,6 +303,9 @@ void Rack::home() {
     tab = layer = 0;
     notice.clear();
 }
+void Rack::openUsbRecorder(x32::Mixer& m) {
+    click(usbKey, m);
+}
 void Rack::restoreView(const PanelView& saved, const x32::Mixer& m) {
     routingUtility = false;
     channelUtility = usbFoldersOpen = sceneUtility = false;
@@ -442,7 +445,8 @@ void Rack::click(int id, x32::Mixer& m) {
     }
     if (id == usbSocket) {
         if (!usbRecording) usbAction = UsbAction::mount;
-        id = usbKey;
+        notice.clear();
+        return;
     }
     if (page==libraryKey || channelUtility) {
         if (libraryDialog!=LibraryDialog::none) {

@@ -16,10 +16,16 @@ public:
     void hover(std::wstring text, POINT cursor);
     void hide();
 private:
+    void show(POINT cursor);
+    void makeFont();
+    void paint(HWND window);
+    static LRESULT CALLBACK tipProc(HWND window, UINT msg, WPARAM wp, LPARAM lp);
+    static bool classRegistered;
     HWND window{};
-    TOOLINFOW tool{TTTOOLINFOW_V2_SIZE};
-    std::wstring current;
-    POINT anchor{};
+    HWND owner{};
+    HFONT font{};
+    int dpi = 96;
+    std::wstring text;
     ULONGLONG since{};
     bool visible = false;
 };

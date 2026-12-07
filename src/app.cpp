@@ -230,6 +230,7 @@ void usbControls(App& app) {
                     std::filesystem::path selected(folder);
                     CoTaskMemFree(folder);
                     app.rack.mountUsb(selected);
+                    app.rack.openUsbRecorder(app.mixer);
                 }
                 item->Release();
             }
@@ -282,7 +283,15 @@ void releaseTalkShortcut(App& app) {
 void updateTooltip(App& app) {
     HWND window = app.front;
     POINT pt{};
-    if (GetForegroundWindow() != window || !GetCursorPos(&pt) ||
+    // Menus and the tip are separate windows of this process.
+    HWND foreground = GetForegroundWindow();
+    bool ours = foreground == window;
+    if (!ours && foreground) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(foreground, &pid);
+        ours = pid == GetCurrentProcessId();
+    }
+    if (!ours || !GetCursorPos(&pt) ||
         (GetKeyState(VK_LBUTTON) & 0x8000) || (GetKeyState(VK_RBUTTON) & 0x8000)) {
         app.tooltip.hide();
         return;
@@ -551,7 +560,6 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
     case WM_CREATE:
         app->front = window;
         app->tooltip.create(window);
-        SetTimer(window, 1, 80, nullptr);
         app->rack.syncSource(app->mixer);
         syncPanel(*app);
         app->rack.beginBoot();
@@ -563,10 +571,14 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
     case panelRefresh:
         tick(*app);
         app->refreshPending = false;
+        // WM_TIMER is starved by these posted 12 ms refreshes; poll the tip here.
+        updateTooltip(*app);
         return 0;
     case WM_TIMER:
-        if (w == 1) updateTooltip(*app);
-        else if (w == 2) tick(*app);
+        if (w == 2) {
+            tick(*app);
+            updateTooltip(*app);
+        }
         return 0;
     case WM_DEVICECHANGE:
         if (w == DBT_DEVNODES_CHANGED || w == DBT_DEVICEARRIVAL || w == DBT_DEVICEREMOVECOMPLETE)
@@ -584,6 +596,12 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
         return 0;
     case WM_ACTIVATE:
         if (LOWORD(w) == WA_INACTIVE) {
+            releaseTalkShortcut(*app);
+            app->tooltip.hide();
+        }
+        break;
+    case WM_ACTIVATEAPP:
+        if (!w) {
             releaseTalkShortcut(*app);
             app->tooltip.hide();
         }

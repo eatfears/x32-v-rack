@@ -57,6 +57,7 @@ public:
     void cancel(x32::Mixer &mixer);
     bool animateControls(ULONGLONG now);
     void home();
+    void openUsbRecorder(x32::Mixer&);
     void syncSource(const x32::Mixer &mixer);
     void previewStrip(int strip);
     void select(int strip, x32::Mixer&, bool followSolo = true) override;
