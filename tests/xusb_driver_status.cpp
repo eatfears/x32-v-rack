@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
             std::ofstream file(fixture / "Contents/Info.plist");
             file << "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>" << value << "</dict></plist>";
         };
-        write("<key>CFBundleVersion</key><string>0.1.0</string>");
+        write("<key>CFBundleVersion</key><string>0.1.1</string>");
         check(driverWarning(driverFileStatus(fixture)).find(L"UPDATE USB DRIVER") != std::wstring::npos,
               "old package version without driver revision is detected");
         write("<key>X32UsbDriverRevision</key><integer>999</integer>");
