@@ -310,9 +310,8 @@ struct App {
         rack.mainDb = {db(level.left), db(level.right)};
         rack.audioLoad = monitor.loadReading();
         rack.audioBuffers = monitor.bufferReadout();
-        const float release = rack.socketRelease();
         for (int p = 0; p < x32::socketCount; ++p)
-            rack.signal[p].update(monitor.socketPeak(p), release);
+            rack.signal[p].update(monitor.socketPeak(p));
         osc.sendMeters(rack.meters, level, mixer, rack.consoleSetup(), rack.displayStrip);
         osc.sendChanges(mixer, rack.consoleSetup());
     }
