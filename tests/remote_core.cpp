@@ -1,4 +1,5 @@
 #include "remote/osc.h"
+#include "platform/host_network.h"
 #include <iostream>
 #include <stdexcept>
 #ifdef __APPLE__
@@ -29,6 +30,43 @@ int main() {
         reply = oscReply(packet, mixer, changed, &setup);
         if (reply.find("X32RACK") == std::string::npos || changed)
             throw std::runtime_error("headless discovery preserves the mixer");
+        setup.dhcp = 0;
+        setup.addresses = {};
+        setup.addressDraft = setup.addresses[0];
+        packet.clear();
+        append(packet, "/-prefs/ip/dhcp");
+        append(packet, ",i");
+        packet.append(3, '\0');
+        packet.push_back('\1');
+        reply = oscReply(packet, mixer, changed, &setup);
+        if (reply.empty() || !changed || !setup.dhcp || setup.addressDraft || setup.addresses != decltype(setup.addresses){})
+            throw std::runtime_error("enabling DHCP without a cable must leave all IPv4 fields unassigned");
+        setup.networkLink = true;
+        reply = oscReply(packet, mixer, changed, &setup);
+        const auto host = x32::hostNetwork();
+        if (reply.empty() || setup.host.mac != host.mac ||
+            setup.addresses[0] != host.ip || setup.addresses[1] != host.mask || setup.addresses[2] != host.gateway)
+            throw std::runtime_error("enabling DHCP over OSC refreshes the network configuration");
+        x32::ConsoleSetup lan;
+        lan.networkLink = true;
+        lan.host.ip = lan.addresses[0] = {192, 0, 2, 10};
+        lan.addresses[1] = {255, 255, 255, 0};
+        lan.host.gateway = {192, 0, 2, 1};
+        lan.host.interfaceIndex = 7;
+        const auto local = lan.networkRoute();
+        const auto neighbour = local.ip + 1, distant = local.ip + 256;
+        const auto broadcast = local.ip | ~local.mask;
+        if (!local.accepts(neighbour, local.ip, 7) || !local.accepts(neighbour, broadcast, 7) ||
+            !local.accepts(neighbour, UINT32_MAX, 7) || local.accepts(neighbour, broadcast, 8) ||
+            local.accepts(neighbour, neighbour, 7) || local.accepts(distant, local.ip, 7))
+            throw std::runtime_error("OSC unicast, broadcast and subnet reachability");
+        lan.addresses[2] = {192, 0, 2, 99};
+        if (!lan.networkRoute().accepts(neighbour, local.ip, 7) || lan.networkRoute().accepts(distant, local.ip, 7))
+            throw std::runtime_error("an unusable gateway only prevents routed replies");
+        lan.addresses[2] = lan.host.gateway;
+        if (!lan.networkRoute().accepts(distant, local.ip, 7)) throw std::runtime_error("routed replies via host gateway");
+        lan.addresses[1] = {255, 0, 255, 0};
+        if (lan.networkRoute().ip) throw std::runtime_error("non-contiguous subnet mask disables OSC");
 #ifdef __APPLE__
         packet.clear();
         append(packet, "/ch/01/mix/fader");

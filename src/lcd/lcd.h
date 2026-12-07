@@ -28,6 +28,8 @@ public:
     void line(float x, float y, float xx, float yy, DWORD color, float width = 1);
     void text(const std::wstring &, int x, int y, int w, int h, int size = 17, DWORD color = ink,
               bool bold = false, bool left = false, bool italic = false, const wchar_t* family = L"Tahoma");
+    void textRight(const std::wstring &, int x, int y, int w, int h, int size = 17, DWORD color = ink,
+                   bool bold = false, bool italic = false, const wchar_t* family = L"Tahoma");
     void badge(const std::wstring &, int x, int y, int w, bool on);
     void readout(const std::wstring &, int x, int y, int w, const std::wstring &unit = L"");
     void dial(int x, int y, int radius, float position);

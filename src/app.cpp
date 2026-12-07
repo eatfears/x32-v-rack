@@ -365,7 +365,7 @@ void save(App& app, bool flush) {
         Settings state{app.mixer, app.monitor.physical.setup, app.rack.displayStrip, app.rack.mode, app.files};
         state.usbRoot = app.rack.presetUsb;
         state.usbCable = app.rack.usbCable;
-        state.ethernetCable = app.rack.ethernetCable;
+        state.ethernetCable = app.rack.ethernetPlugged();
         state.showAudioCables = app.rack.showAudioCables;
         state.panelStrip = app.rack.panelStrip;
         state.view = app.rack.view();
@@ -706,7 +706,7 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
             int port = app->rack.socketAt(x, y);
             if (port >= 0) {
                 if (port == rackart::ethernetPort) {
-                    app->rack.ethernetCable = false;
+                    app->rack.setEthernetCable(false);
                     syncEthernet(*app, GetTickCount64());
                 } else if (port == x32::cardIn && app->rack.usbCable) {
                     app->rack.usbCable = false;
@@ -736,7 +736,7 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
             if (wasZoomed != app->rack.zoomedToBody()) fitRackWindow(*app);
             syncPanel(*app);
             if (action.openSocket == rackart::ethernetPort) {
-                app->rack.ethernetCable = true;
+                app->rack.setEthernetCable(true);
                 syncEthernet(*app, GetTickCount64());
             } else if (action.openSocket == x32::cardIn) {
                 app->rack.usbCable = true;
@@ -904,7 +904,7 @@ int run(HINSTANCE instance, int show) {
             app.beforeZoom = rectangle(state.beforeZoom);
             app.afterZoom = rectangle(state.afterZoom);
             app.rack.usbCable = state.usbCable;
-            app.rack.ethernetCable = state.ethernetCable;
+            app.rack.setEthernetCable(state.ethernetCable);
             app.rack.showAudioCables = state.showAudioCables;
             std::error_code usbErrorCode;
             if (!state.usbRoot.empty() && std::filesystem::is_directory(state.usbRoot, usbErrorCode))

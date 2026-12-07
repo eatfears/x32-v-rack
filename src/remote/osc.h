@@ -1,5 +1,6 @@
 #pragma once
 #include "platform/sockets.h"
+#include "platform/udp_packet_info.h"
 #include "signal/rta.h"
 #include "console/control.h"
 #include <memory>
@@ -54,6 +55,12 @@ private:
     std::string request(std::string_view, x32::Mixer&, x32::ConsoleSetup&, const sockaddr_in&, bool&);
     void meterRequest(std::string_view packet, const sockaddr_in& peer);
     SOCKET socketHandle = INVALID_SOCKET;
+    UdpPacketInfo packetInfo;
+    int sendPacket(const sockaddr_in& peer, std::string_view packet) const;
+    std::optional<x32::NetworkRoute> route;
+    void updateRoute(const x32::NetworkRoute& next);
+    void resetClients();
+    ULONGLONG nextNetworkCheck = 0;
     ULONGLONG retryAt = 0;
     bool initialized = false;
     std::ofstream trace;

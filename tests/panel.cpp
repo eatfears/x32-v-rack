@@ -70,10 +70,13 @@ void setupControls() {
     rack.advancePower(GetTickCount64()+2000);
     press(pageRight); press(enc1); turn(enc2,1); press(enc2);
     require(rack.view().setup.remote && rack.view().setup.protocol==1,"remote confirmation");
+    require(rack.view().setup.dhcp==1,"DHCP is on by default");
+    rack.consoleSetup().dhcp = 0;
+    rack.consoleSetup().addresses[0] = {192,168,0,64};
     press(pageRight); turn(enc5,5);
     require(rack.view().setup.addresses[0][3]==64,"network address staged");
     press(enc6);
-    require(rack.view().setup.addresses[0][3]==69,"network assign");
+    require(rack.view().setup.addresses[0][3]==69 && rack.view().setup.dhcp==0,"network assign switches to static");
     press(pageRight); turn(enc4,2); press(enc4); press(enc5); turn(enc5,1); press(enc5); press(enc6);
     require(rack.view().setup.strips[0].name=="KickDrumB","strip snippet and character editor");
     rack.consoleSetup().strips[0].color=14;
@@ -107,7 +110,56 @@ void setupControls() {
     auto restored=decodeSettings(encodeSettings(saved));
     require(restored.mixer.cardMode==2 && restored.view.setup.strips[0].name=="KickDrumB" &&
             restored.view.setup.strips[0].icon==73 && restored.view.setup.strips[0].color==15 &&
-            restored.view.setup.addresses[0][3]==69,"committed setup state survives restart");
+            restored.view.setup.addresses[0][3]==69 && restored.view.setup.dhcp==0,
+            "committed setup state survives restart");
+    auto legacy = encodeSettings(saved);
+    legacy.resize(legacy.rfind(' ', legacy.find_last_not_of(' ')) + 1);
+    legacy.replace(0, legacy.find('\n'), "X32Rack 27");
+    restored = decodeSettings(legacy);
+    rack.restoreView(restored.view, restored.mixer);
+    require(!rack.view().setup.dhcp && rack.view().setup.addresses == saved.view.setup.addresses,
+            "restoring v27 keeps the static network configuration");
+}
+void networkDhcp() {
+    using namespace x32;
+    using namespace rackart;
+    Rack rack;
+    Mixer mix;
+    auto press = [&](ControlId k) { click(rack, controls[k].x, controls[k].y, mix); };
+    auto turn = [&](ControlId k, int step) { rack.turn(controls[k].x, controls[k].y, step, mix); };
+    require(rack.view().setup.dhcp == 1, "DHCP is on by default");
+    press(setupKey);
+    press(pageRight); press(pageRight); press(pageRight);
+    require(rack.view().tab == 3, "network tab");
+    const decltype(rack.consoleSetup().addresses) unassigned{};
+    require(rack.consoleSetup().addresses == unassigned, "no DHCP address at startup with the jack empty");
+    rack.setEthernetCable(true);
+    const auto automatic = rack.view().setup.addresses;
+    require(automatic[0] == rack.consoleSetup().host.ip, "plugging the cable applies the host IPv4 configuration");
+    rack.setEthernetCable(false);
+    require(rack.consoleSetup().addresses == unassigned, "unplugging releases the automatic configuration");
+    rack.setEthernetCable(true);
+    turn(enc1, 3); turn(enc5, -12); press(enc6);
+    require(rack.view().setup.dhcp == 1 && rack.view().setup.addresses == automatic,
+            "DHCP locks octet editing and Assign");
+    press(enc1);
+    require(rack.view().setup.dhcp == 0, "pushing Select disables DHCP");
+    turn(enc5, -255); turn(enc5, 42);
+    require(rack.view().setup.addresses == automatic, "manual gateway edits wait for Assign");
+    press(enc6);
+    auto manual = automatic;
+    manual[2][3] = 42;
+    require(rack.view().setup.addresses == manual, "Assign changes the selected gateway octet");
+    turn(enc5, 1); press(enc1);
+    require(rack.view().setup.dhcp == 1 && rack.view().setup.addresses == automatic,
+            "pushing Select restores automatic addresses");
+    press(enc1); press(enc6);
+    require(rack.view().setup.addresses == automatic, "mode change discards pending manual edits");
+    press(enc1);
+    Settings saved;
+    saved.view = rack.view();
+    saved.mixer = mix;
+    require(decodeSettings(encodeSettings(saved)).view.setup.dhcp == 1, "DHCP choice survives restart");
 }
 void configInitialization() {
     using namespace x32;
@@ -145,7 +197,7 @@ void configInitialization() {
     auto detached = decodeSettings(encodeSettings(saved));
     require(detached.ethernetCable, "restore rear Ethernet cable");
     auto legacy = bytes;
-    for (int i = 0; i <= Settings::usbFile; ++i)
+    for (int i = 0; i <= Settings::usbFile + 1; ++i)
         legacy.resize(legacy.rfind(' ', legacy.find_last_not_of(' ')) + 1);
     legacy.replace(0, legacy.find('\n'), "X32Rack 25");
     require(decodeSettings(legacy).audio.frames == 128, "older settings use the default physical buffer size");
@@ -1107,7 +1159,10 @@ void oscRemoteUpdates() {
     auto syncCable = [&](unsigned short port) { osc.syncCable(window, WM_APP + 12, *rack, GetTickCount64(), port); };
     syncCable(0);
     require(!osc.port(), "empty Ethernet jack has no listener");
-    rack->ethernetCable = true;
+    setup.setDhcp(false);
+    setup.addresses[0] = {127,0,0,1};
+    setup.addresses[1] = {255,0,0,0};
+    rack->setEthernetCable(true);
     syncCable(0);
     require(osc.port() && !osc.hasRemoteClient(GetTickCount64()), "Ethernet cable opens an idle listener");
     SOCKET first = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
@@ -1127,8 +1182,13 @@ void oscRemoteUpdates() {
         char bytes[4096]; int n = recv(client, bytes, sizeof(bytes), 0);
         return n > 0 ? std::string(bytes, n) : std::string{};
     };
+    server.sin_addr.s_addr = htonl(INADDR_LOOPBACK + 1);
     send(first, field("/xinfo"));
-    require(!receive(first, 500).empty() && !osc.hasRemoteClient(GetTickCount64()), "discovery leaves the link indicator idle");
+    require(receive(first, 75).empty(), "discovery ignores other local destinations");
+    server.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    send(first, field("/xinfo"));
+    require(receive(first, 500).find(field("127.0.0.1")) != std::string::npos && !osc.hasRemoteClient(GetTickCount64()),
+            "discovery advertises the configured endpoint and leaves the link indicator idle");
     auto word=[](int value) {
         uint32_t net=htonl(value);
         return std::string(reinterpret_cast<const char*>(&net),4);
@@ -1446,12 +1506,18 @@ void oscRemoteUpdates() {
     closesocket(reader);
     closesocket(first); closesocket(second);
     auto port = osc.port();
-    rack->ethernetCable = false;
+    setup.assignAddress(0, {192,0,2,99});
+    syncCable(port);
+    require(!osc.port() && !osc.hasRemoteClient(GetTickCount64()), "unassigned static IP closes OSC and drops clients");
+    setup.assignAddress(0, {127,0,0,1});
+    syncCable(port);
+    require(osc.port() == port, "correcting the IP restores OSC with the cable still inserted");
+    rack->setEthernetCable(false);
     syncCable(port);
     require(!osc.port() && !osc.hasRemoteClient(GetTickCount64()), "unplugging releases the port and clears clients");
     Osc other;
     require(other.open(window, WM_APP + 13, nullptr, port), "another listener can claim the unplugged port");
-    rack->ethernetCable = true;
+    rack->setEthernetCable(true);
     syncCable(port);
     require(!osc.port(), "occupied port stays unavailable");
     other.close();
@@ -2037,14 +2103,15 @@ void testSinglePanels(Rack& rack, HWND window, HDC dc, DWORD* pixels, const BITM
         return pixels[pixelOffset(jack.x, jack.y)] & 0xffffff;
     };
     auto emptyJack = ethernetPixel();
-    rack.ethernetCable = true;
+    rack.setEthernetCable(true);
     auto idleJack = ethernetPixel();
     rack.remoteConnected = true;
     auto activeJack = ethernetPixel();
     require(emptyJack != idleJack && activeJack != idleJack &&
             ((activeJack >> 8) & 255) > ((activeJack >> 16) & 255) + 60,
             "Ethernet plug is visible when idle and turns green for a remote client");
-    rack.remoteConnected = rack.ethernetCable = false;
+    rack.remoteConnected = false;
+    rack.setEthernetCable(false);
     rack.mode = rackart::PanelMode::front;
     auto capPixels = [&](const rackart::Control& c) {
         rack.paint(window, mixer, connections, dc);
@@ -2302,6 +2369,13 @@ void testSinglePanels(Rack& rack, HWND window, HDC dc, DWORD* pixels, const BITM
             rack.paint(window,previewMix,connections,dc);
             GdiFlush();
             writePreview("setup-"+std::to_string(tab)+".bmp");
+            if (tab == 3) {
+                press(rackart::enc1);
+                rack.paint(window,previewMix,connections,dc);
+                GdiFlush();
+                writePreview("setup-network-static.bmp");
+                press(rackart::enc1);
+            }
             press(rackart::pageRight);
         }
         auto& p = previewMix.channel(0).processing;
@@ -2727,6 +2801,7 @@ int main(int argc, char** argv) {
             sceneControls();
             monitorControls();
             setupControls();
+            networkDhcp();
             configInitialization();
             homeControls();
             processingPages();

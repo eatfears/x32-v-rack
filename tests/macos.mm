@@ -236,7 +236,10 @@ void osc() {
     };
     syncCable(0);
     check(!osc.port(), "empty Ethernet jack has no listener");
-    rack->ethernetCable = true;
+    rack->consoleSetup().setDhcp(false);
+    rack->consoleSetup().addresses[0] = {127,0,0,1};
+    rack->consoleSetup().addresses[1] = {255,0,0,0};
+    rack->setEthernetCable(true);
     syncCable(0);
     check(osc.port() && !osc.hasRemoteClient(GetTickCount64()), "Ethernet opens an idle listener");
     int client = socket(AF_INET, SOCK_DGRAM, 0);
@@ -262,7 +265,7 @@ void osc() {
     exchange(packet);
     check(!mixer->level(0).on, "OSC changes mixer");
     auto info = exchange(oscString("/xinfo"));
-    check(info.find("127.0.0.1") != std::string::npos, "OSC reports routed local address");
+    check(info.find("127.0.0.1") != std::string::npos, "OSC reports configured address");
     auto word=[](int value) {
         auto net=htonl(value);
         return std::string(reinterpret_cast<const char*>(&net),4);
@@ -288,12 +291,12 @@ void osc() {
     check(osc.hasRemoteClient(GetTickCount64()) && !osc.hasRemoteClient(GetTickCount64() + 10000),
           "Ethernet activity follows subscription lifetime");
     auto port = osc.port();
-    rack->ethernetCable = false;
+    rack->setEthernetCable(false);
     syncCable(port);
     check(!osc.port() && !osc.hasRemoteClient(GetTickCount64()), "unplug releases port and subscriptions");
     Osc other;
     check(other.open(nullptr, 0, nullptr, port), "unplugged UDP port is reusable");
-    rack->ethernetCable = true;
+    rack->setEthernetCable(true);
     syncCable(port);
     check(!osc.port(), "occupied port stays unavailable");
     other.close();

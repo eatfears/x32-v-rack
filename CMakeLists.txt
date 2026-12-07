@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 if(CMAKE_HOST_APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "13.3" CACHE STRING "Minimum macOS version")
 endif()
@@ -80,6 +80,8 @@ if(WIN32 OR APPLE)
   endif()
   target_sources(x32_media PRIVATE src/media/usb_recorder.cpp)
   add_library(x32_console STATIC
+    src/console/setup.cpp
+    src/platform/host_network.cpp
     src/console/library.cpp
     src/console/scenes.cpp
     src/console/scene_exchange.cpp
@@ -115,6 +117,7 @@ if(WIN32 OR APPLE)
   target_link_libraries(x32_input_files PUBLIC x32_media)
 
   if(WIN32)
+    target_link_libraries(x32_console PRIVATE iphlpapi ws2_32)
     target_link_libraries(x32_panel PUBLIC gdiplus PRIVATE shlwapi)
     target_link_libraries(x32_remote PUBLIC ws2_32)
 

@@ -352,7 +352,7 @@ template<class Archive> void panFollowFields(Archive& io, x32::Mixer& mixer) {
         }
     }
 }
-constexpr int settingsVersion = 27;
+constexpr int settingsVersion = 28;
 template<class Archive> void effectFields(Archive& io,x32::Mixer& mixer) {
     for (auto& fx:mixer.effects) {
         io.integer(fx.type,0,int(std::size(x32::effectTypes))-1);
@@ -526,6 +526,7 @@ std::string encodeSettings(const Settings& state) {
     writer.integer(state.ethernetCable,0,1);
     writer.integer(state.audio.frames, PortSetup::frameOptions.front(), PortSetup::frameOptions.back());
     for (int i = 0; i < Settings::usbFile; ++i) writer.integer(state.files[i].right, 0, 1);
+    writer.integer(state.view.setup.dhcp, 0, 1);
     return writer.stream.str();
 }
 Settings decodeSettings(const std::string& bytes) {
@@ -558,7 +559,10 @@ Settings decodeSettings(const std::string& bytes) {
     if (version >= 9) analyzerAndDynamicsFields(reader,state.mixer);
     if (version >= 10) routingFields(reader, state.mixer);
     if (version >= 11) monitorFields(reader, state.mixer);
-    if (version >= 12) setupFields(reader,state);
+    if (version >= 12) {
+        setupFields(reader,state);
+        state.view.setup.dhcp = 0; // Older files stored only static addresses.
+    }
     if (version >= 13) {
         int open;
         reader.integer(open, 0, 1);
@@ -624,6 +628,7 @@ Settings decodeSettings(const std::string& bytes) {
             state.files[i].right = side != 0;
         }
     }
+    if (version >= 28) reader.integer(state.view.setup.dhcp, 0, 1);
     if (state.view.page == rackart::muteGroupKey) {
         state.view.page = rackart::homeKey;
         state.view.tab = state.view.layer = 0;

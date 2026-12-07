@@ -13,6 +13,22 @@
 
 using namespace Gdiplus;
 using namespace rackart;
+
+Rack::Rack() {
+    refreshNetworkLink();
+}
+
+void Rack::setEthernetCable(bool plugged) {
+    if (ethernetCable == plugged) return;
+    ethernetCable = plugged;
+    refreshNetworkLink();
+}
+
+void Rack::refreshNetworkLink() {
+    setup.networkLink = ethernetCable && poweredOn() && ready();
+    setup.refreshNetwork();
+}
+
 namespace {
 
 const Control *hit(int x, int y) {
@@ -312,6 +328,8 @@ void Rack::restoreView(const PanelView& saved, const x32::Mixer& m) {
     libraryOrigin.reset();
     libraryDialog = LibraryDialog::none;
     static_cast<PanelView&>(*this) = saved;
+    setup.addressDraft.reset();
+    refreshNetworkLink();
     if (page == usbKey) refreshTracks();
     if (page == utilityKey) { page = homeKey; tab = layer = 0; }
     if (page==effectsKey) {
@@ -401,6 +419,7 @@ void Rack::beginBoot() {
     shutdownScreen = false;
     powerChangedAt = GetTickCount64();
     powerPhase = PowerPhase::booting;
+    refreshNetworkLink();
     lcdBrightness = 1.f;
 }
 
@@ -408,6 +427,7 @@ bool Rack::advancePower(ULONGLONG now) {
     const auto elapsed = now - powerChangedAt;
     if (powerPhase == PowerPhase::booting && elapsed >= 1800) {
         powerPhase = PowerPhase::running;
+        refreshNetworkLink();
         return true;
     }
     if (powerPhase == PowerPhase::fading) {
@@ -426,6 +446,7 @@ void Rack::restartForRateChange(x32::Mixer& m) {
 void Rack::onPowerLost(x32::Mixer& m) {
     fadingBootScreen = powerPhase == PowerPhase::booting;
     powerPhase = PowerPhase::fading;
+    refreshNetworkLink();
     powerChangedAt = GetTickCount64();
     m.oscillator.enabled = false;
     keyHoldingTalk = m.talkActive = m.talkActiveB = false;

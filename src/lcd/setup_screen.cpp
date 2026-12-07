@@ -18,7 +18,8 @@ constexpr const wchar_t* modeCodes[] = {L"32/32",L"16/16",L"32/8",L"8/32",L"8/8"
 constexpr const wchar_t* protocols[] = {L"Mackie Ctrl",L"HUI"};
 constexpr const wchar_t* midiPorts[] = {L"MIDI I/O",L"Card MIDI"};
 constexpr const wchar_t* midiOptions[] = {L"MIDI In/Out",L"Card MIDI",L"USB In/Out",L"RTP MIDI",L"MIDI Scene Recall"};
-constexpr const wchar_t* netFields[] = {L"IP Address",L"Subnet Mask",L"Gateway"};
+struct NetworkField { const wchar_t* label; const wchar_t* code; };
+constexpr NetworkField netFields[] = {{L"IP Address",L"IP"},{L"Subnet Mask",L"Mask"},{L"Gateway",L"GW"}};
 constexpr const wchar_t* clocks[] = {L"Local",L"AES50A",L"AES50B",L"X-USB"};
 constexpr const wchar_t* initTargets[] = {L"Console",L"Show Data",L"Libraries"};
 constexpr const wchar_t* rates[] = {L"48.0 kHz",L"44.1 kHz"};
@@ -44,6 +45,11 @@ void field(lcd::Canvas& c,int x,int y,int w,const wstring& text,bool selected = 
     c.box(x+1,y+1,w-2,16,selected ? amber : paper);
     c.text(text,x+1,y,w-2,18,15,ink);
 }
+wstring macText(const std::array<int,6>& mac) {
+    wchar_t buffer[32];
+    swprintf_s(buffer,L"%02X:%02X:%02X:%02X:%02X:%02X",mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);
+    return buffer;
+}
 
 }
 
@@ -56,7 +62,7 @@ SYSTEMTIME Rack::consoleTime() const {
 void Rack::enterSetupTab() {
     setupChoices = {};
     confirmingInit = editingName = false;
-    addressDraft = setup.addresses[networkField];
+    setup.addressDraft.reset();
     setupStrip = displayStrip;
 }
 
@@ -119,12 +125,22 @@ void Rack::editSetup(int enc,int steps,bool push,x32::Mixer& m) {
         }
         break;
     case 3:
-        if (enc == 0 && !push) {
-            int before = networkField;
-            adjust(networkField,2);
-            if (before != networkField) addressDraft = setup.addresses[networkField];
-        } else if (enc >= 1 && enc <= 4 && !push) adjust(addressDraft[enc-1],255);
-        else if (enc == 5 && push) setup.addresses[networkField] = addressDraft;
+        if (enc == 0) {
+            if (push) {
+                setup.setDhcp(!setup.dhcp);
+            } else {
+                const int before = networkField;
+                adjust(networkField,int(std::size(netFields))-1);
+                if (before != networkField) setup.addressDraft.reset();
+            }
+        } else if (!setup.dhcp) {
+            if (enc >= 1 && enc <= 4 && !push) {
+                if (!setup.addressDraft) setup.addressDraft = setup.addresses[networkField];
+                adjust((*setup.addressDraft)[enc-1],255);
+            } else if (enc == 5 && push && setup.addressDraft) {
+                setup.assignAddress(networkField, *setup.addressDraft);
+            }
+        }
         break;
     case 4: {
         auto& strip = setup.strips[setupStrip];
@@ -414,19 +430,37 @@ void Rack::drawSetup(lcd::Canvas& c,const x32::Mixer& m,const SYSTEMTIME& now) c
         knobs[4]={L"Select",midiPorts[port],L"Set",float(port),port!=setup.midiPort};
         knobs[5]={L"Select",L"MIDI",L"Set",midiOption/4.f,bool(setup.midiOptions & (1<<midiOption))};
     } else {
-        for (int i=0;i<3;++i) {
-            int y = 108+i*84;
-            c.text(netFields[i],148,y,300,22,16,ink,true,true);
-            const auto& row = i == networkField ? addressDraft : setup.addresses[i];
-            for (int j=0;j<4;++j) {
-                field(c,152+j*124,y+31,72,std::to_wstring(row[j]));
-                if (j<3) c.text(L".",227+j*124,y+29,44,20,18,ink,true);
+        constexpr int tableX=134, tableY=94, tableWidth=532, rowHeight=80;
+        constexpr int octetWidth=52, octetPitch=132;
+        const auto& selected = setup.addressDraft ? *setup.addressDraft : setup.addresses[networkField];
+        for (int i=0;i<int(std::size(netFields));++i) {
+            const int y = tableY+i*rowHeight;
+            frame(c,tableX,y,tableWidth,rowHeight+1,border,1);
+            c.text(netFields[i].label,tableX+14,y+3,tableWidth-28,24,15,ink,true,true);
+            const auto& row = i==networkField ? selected : setup.addresses[i];
+            for (int j=0;j<int(row.size());++j) {
+                const int x = tableX+40+j*octetPitch;
+                c.box(x,y+43,octetWidth,21,border);
+                c.box(x+1,y+44,octetWidth-2,19,setup.dhcp ? face : paper);
+                c.text(std::to_wstring(row[j]),x,y+41,octetWidth,24,17,ink,true);
+                if (j+1<int(row.size())) c.text(L".",x+octetWidth,y+41,octetPitch-octetWidth,24,18,ink,true);
             }
-            if (i==networkField) frame(c,144,y+25,461,30,amber);
         }
-        knobs[0]={L"Select",netFields[networkField],{},networkField/2.f};
-        for (int j=0;j<4;++j) knobs[j+1]={L"Edit",std::to_wstring(addressDraft[j]),{},addressDraft[j]/255.f};
-        knobs[5]={{},{},L"Assign",-1,addressDraft!=setup.addresses[networkField]};
+        const int selectedY = tableY+networkField*rowHeight;
+        if (setup.dhcp) frame(c,tableX,selectedY,tableWidth,rowHeight+1,amber);
+        else frame(c,tableX+18,selectedY+37,tableWidth-36,32,amber);
+        const auto mac = macText(setup.host.mac);
+        wchar_t identifier[16];
+        swprintf_s(identifier,L"X32-%02X-%02X-%02X",setup.host.mac[3],setup.host.mac[4],setup.host.mac[5]);
+        const int footerY = tableY+int(std::size(netFields))*rowHeight+6;
+        c.text(identifier,tableX,footerY,tableWidth/2,24,16,ink,false,true);
+        c.textRight(L"MAC: "+mac,tableX+tableWidth/2,footerY,tableWidth/2,24,16);
+        knobs[0]={L"Select",netFields[networkField].code,L"DHCP",networkField/float(std::size(netFields)-1),bool(setup.dhcp)};
+        if (!setup.dhcp) {
+            for (int j=0;j<int(selected.size());++j)
+                knobs[j+1]={L"Edit",std::to_wstring(selected[j]),{},selected[j]/255.f};
+            knobs[5]={{},{},L"Assign",-1,selected!=setup.addresses[networkField]};
+        }
     }
     for (int i=0;i<int(knobs.size());++i) c.encoder(i,knobs[i]);
     if (tab==5) {

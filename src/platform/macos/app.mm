@@ -201,7 +201,7 @@ struct App {
                 rack.mode = state.mode;
                 rack.restoreView(state.view, mixer);
                 rack.usbCable = state.usbCable;
-                rack.ethernetCable = state.ethernetCable;
+                rack.setEthernetCable(state.ethernetCable);
                 rack.showAudioCables = state.showAudioCables;
                 std::error_code ec;
                 if (!state.usbRoot.empty() && std::filesystem::is_directory(state.usbRoot, ec))
@@ -252,7 +252,7 @@ struct App {
                 s.view = rack.view();
                 s.usbRoot = rack.presetUsb;
                 s.usbCable = rack.usbCable;
-                s.ethernetCable = rack.ethernetCable;
+                s.ethernetCable = rack.ethernetPlugged();
                 s.showAudioCables = rack.showAudioCables;
                 s.fullscreen = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
                 auto frame = window.frame;
@@ -425,7 +425,7 @@ struct App {
             }
         }
         if (action.openSocket == rackart::ethernetPort)
-            a.rack.ethernetCable = true;
+            a.rack.setEthernetCable(true);
         else if (action.openSocket == x32::cardIn)
             a.rack.usbCable = true;
         else if (action.openSocket >= 0)
@@ -464,7 +464,7 @@ struct App {
             a.finishRecording();
             a.rack.mountUsb({});
         } else if (port == rackart::ethernetPort)
-            a.rack.ethernetCable = false;
+            a.rack.setEthernetCable(false);
         else if (port == x32::cardIn && a.rack.usbCable)
             a.rack.usbCable = false;
         else if (port >= 0)

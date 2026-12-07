@@ -377,6 +377,12 @@ bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool quer
                 if (!query) setup->midiOptions=(setup->midiOptions&~27) | (io&3) | ((io&12)<<1);
                 return true;
             }
+            if (key=="ip/dhcp") {
+                int enabled = setup->dhcp;
+                if (!whole(enabled,1,arg,query)) return false;
+                if (!query) setup->setDhcp(enabled != 0);
+                return true;
+            }
             constexpr std::string_view display[]={"ledbright","bright","lcdcont"};
             for (int i=0;i<3;++i) if (key==display[i]) {
                 if (!stepped(setup->display[i],0,100,arg,query)) return false;
@@ -387,8 +393,12 @@ bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool quer
             for (int i=0;i<3;++i) {
                 auto prefix=network[i];
                 if (key.size()==prefix.size()+1 && key.substr(0,prefix.size())==prefix &&
-                    key.back()>='0' && key.back()<='3')
-                    return whole(setup->addresses[i][key.back()-'0'],255,arg,query);
+                    key.back()>='0' && key.back()<='3') {
+                    auto address = setup->addresses[i];
+                    bool ok=whole(address[key.back()-'0'],255,arg,query);
+                    if (ok && !query) setup->assignAddress(i, address);
+                    return ok;
+                }
             }
         }
     }
@@ -760,7 +770,7 @@ void indexLines(Packets& packets, const std::string& lines, const std::string& p
 bool sameSetup(const x32::ConsoleSetup& a,const x32::ConsoleSetup& b) {
     auto fields=[](const auto& s) {
         return std::tie(s.preferences,s.linkPreferences,s.display,s.protocol,s.midiPort,s.midiOptions,
-                        s.remote,s.clockSource,s.busPreset,s.clockOffsetMinutes,s.addresses);
+                        s.remote,s.clockSource,s.busPreset,s.clockOffsetMinutes,s.dhcp,s.addresses);
     };
     return fields(a)==fields(b) && std::equal(a.strips.begin(),a.strips.end(),b.strips.begin(),
         [](const auto& l,const auto& r){ return l.icon==r.icon && l.color==r.color && l.name==r.name; });
@@ -1066,6 +1076,7 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
     integer("/-prefs/remote/protocol",setup.protocol);
     integer("/-prefs/remote/port",setup.midiPort);
     integer("/-prefs/remote/ioenable",(setup.midiOptions&3) | ((setup.midiOptions&24)>>1));
+    integer("/-prefs/ip/dhcp",setup.dhcp);
     constexpr const char* network[]={"addr","mask","gateway"};
     for (int i=0;i<3;++i) for (int k=0;k<4;++k)
         integer(std::string("/-prefs/ip/")+network[i]+"/"+std::to_string(k),setup.addresses[i][k]);
@@ -1087,10 +1098,21 @@ Osc::Osc() : state(std::make_unique<State>()) {}
 
 void Osc::syncCable(HWND receiver, UINT message, x32::ConsoleControl& console, ULONGLONG now, unsigned short port) {
     const auto status = console.remoteStatus();
-    if (!status.ethernetConnected || !status.powered) {
+    if (!status.ethernetConnected || !status.powered || !status.ready) {
         if (socketHandle != INVALID_SOCKET) close();
-        retryAt = 0;
-    } else if (status.ready && socketHandle == INVALID_SOCKET && now >= retryAt) {
+        retryAt = nextNetworkCheck = 0;
+        return;
+    }
+    auto& setup = console.consoleSetup();
+    constexpr ULONGLONG interfaceCheckMs = 5000;
+    if (now >= nextNetworkCheck) {
+        setup.refreshNetwork();
+        nextNetworkCheck = now + interfaceCheckMs;
+    }
+    updateRoute(setup.networkRoute());
+    if (!route->ip) {
+        if (socketHandle != INVALID_SOCKET) close();
+    } else if (socketHandle == INVALID_SOCKET && now >= retryAt) {
         retryAt = open(receiver, message, &console, port) ? 0 : now + 1000;
     }
 }
@@ -1112,11 +1134,21 @@ bool Osc::open(HWND receiver, UINT message, x32::ConsoleControl* console, unsign
     }
     int bufferSize=256*1024;
     setsockopt(socketHandle,SOL_SOCKET,SO_RCVBUF,reinterpret_cast<const char*>(&bufferSize),sizeof(bufferSize));
+#ifdef _WIN32
+    // Reserve the port across wildcard and interface-specific listeners.
+    const BOOL exclusive = TRUE;
+    if (setsockopt(socketHandle, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+                   reinterpret_cast<const char*>(&exclusive), sizeof(exclusive)) != 0) {
+        close();
+        return false;
+    }
+#endif
     sockaddr_in local{};
     local.sin_family = AF_INET;
     local.sin_port = htons(port);
-    local.sin_addr.s_addr = htonl(INADDR_ANY);
-    if (bind(socketHandle, reinterpret_cast<sockaddr*>(&local), sizeof(local)) == 0 &&
+    local.sin_addr.s_addr = htonl(route ? INADDR_ANY : INADDR_LOOPBACK);
+    if ((!route || packetInfo.enablePacketInfo(socketHandle)) &&
+        bind(socketHandle, reinterpret_cast<sockaddr*>(&local), sizeof(local)) == 0 &&
         WSAAsyncSelect(socketHandle, receiver, message, FD_READ) == 0) return true;
     close();
     return false;
@@ -1134,13 +1166,26 @@ unsigned short Osc::port() const {
     return getsockname(socketHandle,reinterpret_cast<sockaddr*>(&local),&size)==0 ? ntohs(local.sin_port) : 0;
 }
 
-void Osc::close() {
+void Osc::updateRoute(const x32::NetworkRoute& next) {
+    if (route && *route != next) {
+        resetClients();
+        retryAt = 0;
+    }
+    route = next;
+}
+
+void Osc::resetClients() {
     *state=State{};
     rtaSource=-1;
     subscriptions.clear();
     remotes.clear();
     remoteValues.clear();
     nextChanges = 0;
+}
+
+void Osc::close() {
+    resetClients();
+    route.reset();
     if (socketHandle != INVALID_SOCKET) closesocket(socketHandle);
     socketHandle = INVALID_SOCKET;
     if (initialized) WSACleanup();
@@ -1301,13 +1346,10 @@ std::string Osc::request(std::string_view packet,x32::Mixer& mixer,x32::ConsoleS
     if (!takeString(body,address) || (!body.empty() && !takeString(body,tags))) return {};
     bool query=(tags.empty() || tags==",") && body.empty();
     if (query && (address=="/xinfo" || address=="/status")) {
-        sockaddr_in local{};
-        DWORD bytes = 0;
-        auto destination = peer;
+        in_addr local{};
+        local.s_addr = htonl(route ? route->ip : INADDR_LOOPBACK);
         char ip[INET_ADDRSTRLEN]{};
-        if (WSAIoctl(socketHandle, SIO_ROUTING_INTERFACE_QUERY, &destination, sizeof(destination),
-                     &local, sizeof(local), &bytes, nullptr, nullptr) == SOCKET_ERROR ||
-            !inet_ntop(AF_INET, &local.sin_addr, ip, sizeof(ip))) return {};
+        if (!inet_ntop(AF_INET, &local, ip, sizeof(ip))) return {};
         return oscReply(packet, mixer, changed, &setup, ip);
     }
     if (control && address=="/-stat/selidx" && !query) {
@@ -1427,10 +1469,18 @@ bool Osc::UpdateOrder::operator()(const std::string& a,const std::string& b) con
     return first!=second ? first : a<b;
 }
 
+int Osc::sendPacket(const sockaddr_in& peer, std::string_view packet) const {
+    if (route) {
+        in_addr source{};
+        source.s_addr = htonl(route->ip);
+        return packetInfo.send(socketHandle, packet.data(), int(packet.size()), peer, source);
+    }
+    return sendto(socketHandle, packet.data(), int(packet.size()), 0, reinterpret_cast<const sockaddr*>(&peer), sizeof(peer));
+}
+
 void Osc::flushUpdates() {
     auto send=[&](const sockaddr_in& peer,const std::string& packet){
-        return sendto(socketHandle,packet.data(),int(packet.size()),0,
-                      reinterpret_cast<const sockaddr*>(&peer),sizeof(peer))==int(packet.size());
+        return sendPacket(peer, packet) == int(packet.size());
     };
     for (auto& dump:state->dumps) {
         size_t end=std::min(dump.sent+16,dump.packets.size());
@@ -1461,17 +1511,22 @@ bool Osc::poll(x32::Mixer& mixer, x32::ConsoleSetup& setup) {
         std::array<char, 4096> bytes;
         sockaddr_in peer{};
         SocketLength size = sizeof(peer);
-        int n = recvfrom(socketHandle, bytes.data(), int(bytes.size()), 0,
-                         reinterpret_cast<sockaddr*>(&peer), &size);
+        in_addr destination{};
+        unsigned interfaceIndex = 0;
+        int n = route ? packetInfo.receive(socketHandle, bytes.data(), int(bytes.size()), peer, destination, interfaceIndex)
+                      : recvfrom(socketHandle, bytes.data(), int(bytes.size()), 0, reinterpret_cast<sockaddr*>(&peer), &size);
         if (n == SOCKET_ERROR) break;
+        if (route) {
+            updateRoute(setup.networkRoute());
+            if (!n || !route->accepts(ntohl(peer.sin_addr.s_addr), ntohl(destination.s_addr), interfaceIndex)) continue;
+        }
         std::string_view packet(bytes.data(), n);
         auto reply = request(packet, mixer, setup, peer, changed);
         if (reply.empty()) {
             meterRequest(packet, peer);
             remoteRequest(packet, peer, mixer, setup);
         }
-        int sent = reply.empty() ? 0 : sendto(socketHandle, reply.data(), int(reply.size()), 0,
-                                               reinterpret_cast<sockaddr*>(&peer), size);
+        int sent = reply.empty() ? 0 : sendPacket(peer, reply);
         if (trace.is_open() && tracedPackets < 20000) {
             std::string_view address, tags, node;
             takeString(packet, address);
@@ -1883,7 +1938,7 @@ void Osc::sendMeters(const x32::MeterLevels& levels,x32::Stereo main,x32::Mixer&
             static const x32::MeterLevels silence;
             frame=meterFrame(s.alias,s.bank,s.first,s.second,silence,main,mixer,selected);
         } else frame=meterFrame(s.alias,s.bank,s.first,s.second,levels,main,mixer,selected);
-        sendto(socketHandle,frame.data(),int(frame.size()),0,reinterpret_cast<const sockaddr*>(&s.peer),sizeof(s.peer));
+        sendPacket(s.peer, std::string_view(frame.data(), frame.size()));
         s.next=now+s.intervalMs;
     }
 }

@@ -9,6 +9,7 @@ target_compile_definitions(x32_platform PRIVATE X32_RESOURCE_DIR="${PROJECT_SOUR
 target_compile_options(x32_platform PRIVATE -fobjc-arc)
 target_link_libraries(x32_platform PUBLIC "-framework Cocoa" "-framework CoreGraphics" "-framework CoreText" "-framework ImageIO")
 target_link_libraries(x32_console PUBLIC x32_platform)
+target_link_libraries(x32_console PRIVATE "-framework SystemConfiguration" "-framework CoreFoundation")
 file(GLOB_RECURSE X32_IMAGES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/resources/rack/*.png" "${PROJECT_SOURCE_DIR}/src/resources/lcd/*.png" "${PROJECT_SOURCE_DIR}/src/resources/lcd/*.jpg")
 foreach(resource IN LISTS X32_IMAGES)
   file(RELATIVE_PATH resource_path "${PROJECT_SOURCE_DIR}/src/resources" "${resource}")

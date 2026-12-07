@@ -18,6 +18,18 @@ int rowHeight(int row, int height, int count) {
     int pitch = (row + 1) * height / count - row * height / count;
     return std::max(1, pitch - std::max(1, pitch / 3));
 }
+void drawText(Gdiplus::Graphics& g, const std::wstring& s, int x, int y, int w, int h, int size,
+              DWORD color, bool bold, StringAlignment alignment, bool italic, const wchar_t* family) {
+    if (s.empty())
+        return;
+    Font font(family, float(size), (bold ? FontStyleBold : 0) | (italic ? FontStyleItalic : 0), UnitPixel);
+    SolidBrush brush(rgb(color == ink ? 0x18232c : color));
+    StringFormat format(StringFormat::GenericTypographic());
+    format.SetFormatFlags(StringFormatFlagsNoWrap);
+    format.SetAlignment(alignment);
+    format.SetLineAlignment(StringAlignmentCenter);
+    g.DrawString(s.c_str(), -1, &font, RectF(float(x), float(y), float(w), float(h)), &format, &brush);
+}
 } // namespace
 float meterDb(float peak) {
     return 20.f * std::log10(std::max(peak, 0.00001f));
@@ -88,15 +100,11 @@ void Canvas::line(float x, float y, float xx, float yy, DWORD color, float width
 }
 void Canvas::text(const std::wstring &s, int x, int y, int w, int h, int size, DWORD color, bool bold,
                   bool left, bool italic, const wchar_t* family) {
-    if (s.empty())
-        return;
-    Font font(family, float(size), (bold ? FontStyleBold : 0) | (italic ? FontStyleItalic : 0), UnitPixel);
-    SolidBrush brush(rgb(color == ink ? 0x18232c : color));
-    StringFormat format(StringFormat::GenericTypographic());
-    format.SetFormatFlags(StringFormatFlagsNoWrap);
-    format.SetAlignment(left ? StringAlignmentNear : StringAlignmentCenter);
-    format.SetLineAlignment(StringAlignmentCenter);
-    g.DrawString(s.c_str(), -1, &font, RectF(float(x), float(y), float(w), float(h)), &format, &brush);
+    drawText(g, s, x, y, w, h, size, color, bold, left ? StringAlignmentNear : StringAlignmentCenter, italic, family);
+}
+void Canvas::textRight(const std::wstring &s, int x, int y, int w, int h, int size, DWORD color, bool bold,
+                       bool italic, const wchar_t* family) {
+    drawText(g, s, x, y, w, h, size, color, bold, StringAlignmentFar, italic, family);
 }
 void Canvas::badge(const std::wstring &s, int x, int y, int w, bool on) {
     panel(x, y, w, 20, on ? amber : well, 3);
@@ -204,7 +212,7 @@ void Canvas::status(const std::wstring &strip, const std::wstring &source, const
     wchar_t time[12];
     swprintf_s(time, L"%02d:%02d", now.wHour, now.wMinute);
     panel(666, 2, 131, 43, tab);
-    text(time, 667, 2, 99, 43, 29, amber);
+    textRight(time, 667, 2, 99, 43, 29, amber);
     swprintf_s(time, L":%02d", now.wSecond);
     text(time, 764, 18, 31, 24, 17, amber);
 }

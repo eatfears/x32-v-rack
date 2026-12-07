@@ -14,6 +14,7 @@ constexpr int Ok = 0, UnitPixel = 0, PixelFormat32bppPARGB = 0, PixelFormat32bpp
               InterpolationModeHighQualityBicubic = 1, InterpolationModeBilinear = 2,
               SmoothingModeAntiAlias = 0, TextRenderingHintAntiAlias = 0,
               TextRenderingHintAntiAliasGridFit = 0, TextRenderingHintSingleBitPerPixelGridFit = 1;
+using StringAlignment = int;
 using TextRenderingHint = int;
 using GraphicsState = size_t;
 struct PointF {

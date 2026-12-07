@@ -13,6 +13,7 @@ class ConsoleControl {
 public:
     virtual ~ConsoleControl() = default;
     virtual ConsoleStatus remoteStatus() const = 0;
+    virtual ConsoleSetup& consoleSetup() = 0;
     virtual void select(int strip, Mixer&, bool followSolo = true) = 0;
     virtual const Show& scenes() const = 0;
     virtual int sceneSelection() const = 0;

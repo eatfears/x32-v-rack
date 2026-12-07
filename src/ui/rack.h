@@ -16,6 +16,7 @@
 
 class Rack : private rackart::PanelView, public x32::ConsoleControl {
 public:
+    Rack();
     bool load();
     x32::ConsoleStatus remoteStatus() const override {
         return {ethernetCable, poweredOn(), ready(), displayStrip, page, tab,
@@ -27,7 +28,9 @@ public:
     bool advancePower(ULONGLONG now);
     ULONGLONG usbAccessUntil = 0;
     bool usbCable = false, showAudioCables = true;
-    bool ethernetCable = false, remoteConnected = false;
+    bool ethernetPlugged() const { return ethernetCable; }
+    void setEthernetCable(bool plugged);
+    bool remoteConnected = false;
     bool usbDriveAt(int x, int y) const;
     void paint(HWND window, const x32::Mixer& mixer, const x32::Connections& connections,
                HDC target = nullptr);
@@ -38,7 +41,7 @@ public:
     bool zoomedToCenter() const { return centerZoom; }
     void leaveCenter() { centerZoom = false; centerAmount = centerFrom = 0.f; }
     const rackart::PanelView& view() const { return *this; }
-    x32::ConsoleSetup& consoleSetup() { return setup; }
+    x32::ConsoleSetup& consoleSetup() override { return setup; }
     void restoreView(const rackart::PanelView&, const x32::Mixer&);
     int socketAt(int x, int y) const;
     bool point(HWND window, POINT pixel, int &x, int &y) const;
@@ -131,6 +134,8 @@ public:
     std::array<int, 2> mainDb{-100, -100};
 
 private:
+    bool ethernetCable = false;
+    void refreshNetworkLink();
     bool centerZoom = false, pressedDisplay = false;
     float centerAmount = 0.f, centerFrom = 0.f;
     ULONGLONG centerChangedAt = 0;
@@ -239,7 +244,6 @@ private:
     int setupSnippet = 0, setupStrip = 0, nameCursor = 0, nameChar = 0, nameAlphabet = 0;
     int initTarget = 0, timeField = 0;
     SYSTEMTIME consoleTime() const;
-    std::array<int,4> addressDraft{};
     std::array<std::optional<int>,6> setupChoices{};
     bool consoleLocked = false;
     bool shutdownScreen = false;

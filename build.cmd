@@ -1,5 +1,6 @@
 @echo off
 setlocal
+cd /d "%~dp0"
 set "cmakeExe=cmake.exe"
 where cmake.exe >nul 2>nul && goto configure
 
@@ -9,11 +10,11 @@ for /f "usebackq delims=" %%I in (`call "%vswhere%" -latest -products * -version
 if not exist "%cmakeExe%" goto missing
 
 :configure
-"%cmakeExe%" -S "%~dp0." -B "%~dp0build" -G "Visual Studio 17 2022" -A x64 %*
+"%cmakeExe%" --preset windows %*
 if errorlevel 1 exit /b %errorlevel%
-"%cmakeExe%" --build "%~dp0build" --config Release --parallel
+"%cmakeExe%" --build --preset release --parallel
 exit /b %errorlevel%
 
 :missing
-echo CMake 3.20+ required. 1>&2
+echo CMake 3.21+ required. 1>&2
 exit /b 1
