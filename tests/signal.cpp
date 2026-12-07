@@ -739,14 +739,19 @@ void homeProcessing() {
     run();
     check(b->pre[0][0]==0.25f && b->post[0][0]==0,"group mute leaves input meter alive");
     m.mutedGroups=0;
-    p.insert=17;
     p.insertOn=true;
     Plane aux{};
     aux.fill(0.125f);
     LiveInputs live{};
+    for (int port : {0,5}) {
+        m.assignInsert(0,17+port);
+        live.fill(nullptr);
+        live[auxSource+port]=aux.data();
+        in.process(m,0,*b,1,live,&history);
+        check(b->patched[auxPatch+port][0]==0.25f && b->post[0][0]==0.125f,"external insert send and return");
+    }
+    m.assignInsert(0,17);
     live[auxSource]=aux.data();
-    in.process(m,0,*b,1,live,&history);
-    check(b->patched[auxPatch][0]==0.25f && b->post[0][0]==0.125f,"external insert send and return");
     m.outputs[auxPatch] = {directOut, Tap::postFader};
     in.process(m,0,*b,1,live,&history);
     check(b->patched[auxPatch][0]==0.125f, "explicit Aux Out assignment takes precedence over insert send");
@@ -784,6 +789,27 @@ void outputRouting() {
     std::filesystem::remove(path);
     check(samples.size() == 98 && samples[95] == 0 && samples[96] == -0.25f && samples[97] == 0.5f,
           "Card WAV contains the entire delayed signal");
+}
+void auxInsertCardExport() {
+    using namespace x32;
+    const std::filesystem::path path = "signal-aux-insert-test.wav";
+    for (int strip : {stereoStrip, monoStrip, matrixStrip+5}) {
+        Mixer mix;
+        Inputs inputs;
+        inputs.local[0] = {.25f, -.5f};
+        mix.channel(0).mono = true;
+        mix.channel(0).monoLevel.setStep(767);
+        mix.send(stereoStrip,5).level.fader.setStep(767);
+        mix.assignInsert(strip,22);
+        mix.channel(strip).processing.insertOn = true;
+        mix.outputs[auxPatch+5].signal = off;
+        mix.digital[0] = Bank::userOut1;
+        mix.userOut[0] = 206; // AUX6 on Card 1.
+        writeCardWav(path,mix,inputs);
+        auto samples = readWav(path);
+        std::filesystem::remove(path);
+        check(samples.size()==2 && samples[0]>0 && samples[1]<0,"Card exports the AUX6 insert send");
+    }
 }
 void detectorAndFilterResponse() {
     using namespace x32;
@@ -1161,6 +1187,7 @@ int main() {
         userPatching();
         stereoMixes();
         homeProcessing();
+        auxInsertCardExport();
         detectorAndFilterResponse();
         processingCoefficientChanges();
         analyzerAndParallelDynamics();

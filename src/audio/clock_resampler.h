@@ -1,4 +1,5 @@
 #pragma once
+#include "math_constants.h"
 #include <array>
 #include <cmath>
 
@@ -24,14 +25,14 @@ private:
     static const std::array<Kernel, phases + 1>& table() {
         static const auto coefficients = [] {
             std::array<Kernel, phases + 1> result{};
-            constexpr double pi = 3.14159265358979323846;
+            using x32::math::pi;
             for (unsigned p = 0; p <= phases; ++p) {
                 double sum = 0;
                 for (int i = 0; i < taps; ++i) {
                     const double x = i - radius + 1 - double(p) / phases;
-                    const double sinc = std::abs(x) < 1e-12 ? 1. : std::sin(pi * x) / (pi * x);
-                    const double window = .42 + .5 * std::cos(pi * x / radius) +
-                                          .08 * std::cos(2 * pi * x / radius);
+                    const double sinc = std::abs(x) < 1e-12 ? 1. : std::sin(pi<double> * x) / (pi<double> * x);
+                    const double window = .42 + .5 * std::cos(pi<double> * x / radius) +
+                                          .08 * std::cos(x32::math::tau<double> * x / radius);
                     result[p][i] = float(sinc * window);
                     sum += result[p][i];
                 }

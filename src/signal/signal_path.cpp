@@ -264,7 +264,7 @@ void Inputs::process(const Mixer& m, std::size_t pos, AudioBlock& b, unsigned n,
         else if (id>=fxSource && id<talkSource &&
                  sourceClip(id).empty() && m.fxFeed[id-fxSource]) {
             int side=id-fxSource;
-            float wet=m.effects[side/2].type==10 ? m.effects[side/2].delay.mix : 1.f;
+            float wet=m.effects[side/2].type==fxdsp::StereoDelay ? m.effects[side/2].delay.mix : 1.f;
             for (unsigned j=0;j<n;++j) b.pre[ch][j]=wet*fxWet[side][j]+(1-wet)*fxDry[side][j];
         } else {
             const auto& samples = sourceClip(id);
@@ -321,8 +321,8 @@ void Inputs::process(const Mixer& m, std::size_t pos, AudioBlock& b, unsigned n,
         if (!slot)
             return;
         int source;
-        if (slot > 16) {
-            int aux = slot - 17;
+        if (slot >= firstAuxInsertSlot) {
+            int aux = slot - firstAuxInsertSlot;
             b.auxInsert[aux] = audio;
             source = auxSource + aux;
         } else {
@@ -352,7 +352,7 @@ void Inputs::process(const Mixer& m, std::size_t pos, AudioBlock& b, unsigned n,
     auto insert = [&](int slot,Plane& audio) {
         applyInsert(slot,audio);
         int side=slot-1;
-        if (side>=0 && side<16 && (side>=8 || !m.fxFeed[side])) {
+        if (slot>0 && slot<firstAuxInsertSlot && (side>=int(m.fxFeed.size()) || !m.fxFeed[side])) {
             auto& peak=b.fxInsertOutputPeaks[side];
             for (unsigned j=0;j<n;++j) peak=std::max(peak,std::abs(audio[j]));
         }
@@ -361,7 +361,7 @@ void Inputs::process(const Mixer& m, std::size_t pos, AudioBlock& b, unsigned n,
         const auto& ch = m.channel(id);
         const auto& p = ch.processing;
         if (m.oscillator.enabled && id >= busStrip && id != stereoStrip) {
-            int destination = id == monoStrip ? 19 : id >= matrixStrip ? 20 + id - matrixStrip : id - busStrip;
+            int destination = id == monoStrip ? oscMainMC : id >= matrixStrip ? oscMatrix + id - matrixStrip : id - busStrip;
             if (m.oscillator.destination == destination) b.pre[id] = tone;
         }
         if (id < busStrip && !keyReady[id]) prepareInput(id);
@@ -435,8 +435,8 @@ void Inputs::process(const Mixer& m, std::size_t pos, AudioBlock& b, unsigned n,
     const auto& master = m.channel(stereoStrip).processing;
     if (m.oscillator.enabled) {
         int dest = m.oscillator.destination;
-        if (dest == 16 || dest == 18) b.preLeft = tone;
-        if (dest == 17 || dest == 18) b.preRight = tone;
+        if (dest == oscMainL || dest == oscMainLR) b.preLeft = tone;
+        if (dest == oscMainR || dest == oscMainLR) b.preRight = tone;
     }
     const Plane inputL=b.preLeft, inputR=b.preRight;
     auto masterDyn = [&] {
@@ -447,7 +447,7 @@ void Inputs::process(const Mixer& m, std::size_t pos, AudioBlock& b, unsigned n,
     auto masterInsert=[&] {
         if (!master.insertOn || !master.insert) return;
         int slot=master.insert;
-        if (slot<=16) {
+        if (slot<firstAuxInsertSlot) {
             insert(m.insertSide(stereoStrip),b.preLeft);
             insert(m.insertSide(stereoStrip,true),b.preRight);
         } else insert(slot,b.preLeft);

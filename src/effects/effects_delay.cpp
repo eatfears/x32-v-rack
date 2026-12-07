@@ -1,4 +1,6 @@
 #include "signal/signal_path.h"
+#include "math_constants.h"
+#include "effects/effect_signal.h"
 #include <algorithm>
 #include <cmath>
 
@@ -10,8 +12,8 @@ int samples(const Mixer::Effect::Delay& delay,int side,unsigned rate) {
 struct BandLimit {
     float low,high;
     BandLimit(float lo,float hi,unsigned rate) {
-        low=lo<=10 ? 0.f : 1-std::exp(-6.2831853f*lo/rate);
-        high=hi>=20000 ? 1.f : 1-std::exp(-6.2831853f*hi/rate);
+        low=lo<=10 ? 0.f : 1-std::exp(-math::tau<float> * lo/rate);
+        high=hi>=20000 ? 1.f : 1-std::exp(-math::tau<float> * hi/rate);
     }
     float filter(float sample,float& lowState,float& highState) const {
         lowState+=low*(sample-lowState);
@@ -30,7 +32,7 @@ void ProcessingHistory::readEffects(const Mixer& m,std::array<Plane,16>& wet,std
             graphic[i].type=-1;
             if (i<8) effectLines[i]={};
         }
-        if (i>=8 || fx.type!=10) {
+        if (i>=8 || fx.type!=fxdsp::StereoDelay) {
             for (unsigned j=0;j<n;++j) wet[i][j]=state.output[(state.cursor+j)%blockSize];
             continue;
         }
@@ -46,10 +48,10 @@ void ProcessingHistory::readEffects(const Mixer& m,std::array<Plane,16>& wet,std
 void ProcessingHistory::feedEffects(const Mixer& m,const std::array<Plane,16>& inputs,
                                     const std::array<Plane,16>& wet,unsigned n) {
     for (int slot=0;slot<8;++slot)
-        if (m.effects[slot].type!=10) runSlot(m,slot,inputs,n);
+        if (m.effects[slot].type!=fxdsp::StereoDelay) runSlot(m,slot,inputs,n);
     for (int i=0;i<8;++i) {
         const auto& fx=m.effects[i/2];
-        if (fx.type!=10) continue;
+        if (fx.type!=fxdsp::StereoDelay) continue;
         auto& line=effectLines[i];
         const auto& d=fx.delay;
         if (!line.valid && std::all_of(inputs[i].begin(),inputs[i].begin()+n,[](float x){return x==0;}) &&
@@ -82,7 +84,7 @@ void ProcessingHistory::copyEffectHistory(const Mixer& previous,const Mixer& nex
     for (int i=0;i<8;++i) {
         auto& line=effectLines[i];
         const auto& fx=previous.effects[i/2];
-        if (fx.type==10 && line.valid) {
+        if (fx.type==fxdsp::StereoDelay && line.valid) {
             if (tail.effectMemory.empty()) tail.effectMemory.resize(8*effectDelaySize);
             int distance=samples(fx.delay,i%2,rate);
             int cursor=(line.cursor+effectDelaySize-distance)%effectDelaySize;

@@ -1,4 +1,5 @@
 #include "effects/effects.h"
+#include "effects/effect_signal.h"
 #include "signal/signal_path.h"
 #include <algorithm>
 #include <cmath>
@@ -25,6 +26,18 @@ void operator delete(void* p,std::size_t) noexcept { std::free(p); }
 namespace {
 using namespace x32;
 void check(bool ok,const std::string& reason) { if (!ok) throw std::runtime_error(reason); }
+
+void dualPitchPresets() {
+    EffectSettings fx;
+    selectEffect(fx,fxdsp::DualPitch);
+    // BBM H949 Vox, with representative factory padding.
+    setEffectParameters(fx,"0 -12 3.1 100 -100 100 0 12 5.0 100 100 9k1 0 0");
+    check(fx.values[11]==100 && fx.values[12]==9100,"legacy PIT2 Mix B and Hi Cut");
+    setEffectParameters(fx,"0 -12 3.1 100 -100 100 0 12 5.0 100 100 35 9K1");
+    check(fx.values[11]==35 && fx.values[12]==9100,"modern PIT2 Mix B and Hi Cut");
+    setEffectParameters(fx,"0 -12 3.1 100 -100 100 0 12 5.0 100 100 35");
+    check(fx.values[11]==35 && fx.values[12]==14000,"PIT2 omitted Hi Cut");
+}
 
 void catalogSignal(unsigned rate) {
     Mixer mixer;
@@ -226,6 +239,6 @@ void response() {
 }
 int main(int argc,char** argv) {
     try { if (argc==2 && std::string(argv[1])=="--timing") { fullRack(true); return 0; }
-        fullRack(false); signalProperties(); response(); catalogSignal(48000); catalogSignal(44100); routing(); transition(); }
+        dualPitchPresets(); fullRack(false); signalProperties(); response(); catalogSignal(48000); catalogSignal(44100); routing(); transition(); }
     catch (const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}
 }

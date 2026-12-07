@@ -50,9 +50,9 @@ void Show::recall(int slot, Mixer& live, x32::ConsoleSetup& setup) const {
     auto strips = scene.mix->strips;
     auto safe = [&](SceneSafe group) { return bit(scene.safes, group); };
     auto stripSafe = [&](int id) { return bit(channels[id / 16], id % 16); };
-    bool config = safe(configSafe) || bit(parameters[3], 0);
-    bool solo = bit(parameters[3], 1);
-    if (safe(routingSafe) || bit(parameters[3], 2)) {
+    bool config = safe(configSafe) || bit(parameters[3], consoleConfiguration);
+    bool solo = bit(parameters[3], consoleSolo);
+    if (safe(routingSafe) || bit(parameters[3], consoleRouting)) {
         next.record = live.record;
         next.play = live.play;
         next.playback = live.playback;
@@ -60,13 +60,13 @@ void Show::recall(int slot, Mixer& live, x32::ConsoleSetup& setup) const {
         next.digital = live.digital;
         next.xlrBanks = live.xlrBanks;
     }
-    if (safe(patchSafe) || bit(parameters[3], 3)) {
+    if (safe(patchSafe) || bit(parameters[3], consolePatch)) {
         next.outputs = live.outputs;
         next.outputDelays = live.outputDelays;
         next.userOut = live.userOut;
     }
-    if (bit(parameters[3],4)) next.userIn=live.userIn;
-    if (bit(parameters[3],5)) next.userOut=live.userOut;
+    if (bit(parameters[3], consoleUserIn)) next.userIn=live.userIn;
+    if (bit(parameters[3], consoleUserOut)) next.userOut=live.userOut;
     if (config) {
         next.lcr = live.lcr;
         next.mutedGroups = live.mutedGroups;
@@ -108,12 +108,11 @@ void Show::recall(int slot, Mixer& live, x32::ConsoleSetup& setup) const {
         if (safe(effectsSafe) || bit(channels[5], i/2)) next.fxFeed[i] = live.fxFeed[i];
     for (int i = 0; i < int(next.effects.size()); ++i)
         if (safe(effectsSafe) || bit(channels[5],i)) next.effects[i] = live.effects[i];
-    bool protectHA = safe(preampSafe) || bit(parameters[0], 0);
+    bool protectHA = safe(preampSafe) || bit(parameters[0], scopeHeadAmpOrSends);
     if (protectHA) {
         next.headAmp = live.headAmp;
         next.phantom = live.phantom;
     }
-    std::array<bool, 23> protectedInsert{};
     std::array<bool, stripCount> keepInsert{};
     for (int id = 0; id < stripCount; ++id) {
         bool input = id < busStrip;
@@ -125,16 +124,16 @@ void Show::recall(int slot, Mixer& live, x32::ConsoleSetup& setup) const {
         auto& p = ch.processing;
         const auto& old = live.channels[id];
         const auto& op = old.processing;
-        if (id < stereoStrip && (whole || config || bit(mask, 1) || stripSafe(id ^ 1) ||
+        if (id < stereoStrip && (whole || config || bit(mask, scopeConfiguration) || stripSafe(id ^ 1) ||
                                  scene.mix->missingLinks[id/2]))
             next.links[id/2] = live.links[id/2];
-        if (whole || config || bit(mask, 1)) {
+        if (whole || config || bit(mask, scopeConfiguration)) {
             strips[id] = setup.strips[id];
             if (id < fxStrip) next.sourceSlot[id] = live.sourceSlot[id];
             p.delay = op.delay;
             p.delayTenths = op.delayTenths;
         }
-        if (whole || protectHA || (input && bit(mask, 1))) {
+        if (whole || protectHA || (input && bit(mask, scopeConfiguration))) {
             p.trimStep = op.trimStep;
             p.reverse = op.reverse;
             p.lowCut = op.lowCut;
@@ -148,27 +147,26 @@ void Show::recall(int slot, Mixer& live, x32::ConsoleSetup& setup) const {
                 next.phantom[src] = live.phantom[src];
             }
         }
-        if (processing || bit(mask, 2)) { p.eq = op.eq; p.bands = op.bands; }
-        if (processing || bit(mask, 3)) keepDynamics(p, op);
+        if (processing || bit(mask, scopeEqualizer)) { p.eq = op.eq; p.bands = op.bands; }
+        if (processing || bit(mask, scopeDynamics)) keepDynamics(p, op);
         auto fxProtected = [&](int insert) {
-            return insert > 0 && insert <= 16 && (safe(effectsSafe) || bit(channels[5], (insert-1)/2));
+            return insert > 0 && insert < firstAuxInsertSlot && (safe(effectsSafe) || bit(channels[5], (insert-1)/2));
         };
-        if (processing || bit(mask, 4) || fxProtected(op.insert) || fxProtected(p.insert)) {
+        if (processing || bit(mask, scopeInsert) || fxProtected(op.insert) || fxProtected(p.insert)) {
             p.insert = op.insert;
             p.insertPost = op.insertPost;
             p.insertOn = op.insertOn;
             keepInsert[id] = true;
-            protectedInsert[p.insert] = true;
         }
-        if (whole || bit(mask, 5)) { p.muteMask = op.muteMask; ch.dcaMask = old.dcaMask; }
-        if (whole || bit(mask, 6)) {
+        if (whole || bit(mask, scopeGroups)) { p.muteMask = op.muteMask; ch.dcaMask = old.dcaMask; }
+        if (whole || bit(mask, scopeFader)) {
             ch.level.fader = old.level.fader;
             ch.pan = old.pan;
             ch.monoLevel = old.monoLevel;
             if (id < stereoStrip) next.pairPans[id/2].main = live.pairPans[id/2].main;
             if (id == stereoStrip) next.master.fader = live.master.fader;
         }
-        if (whole || bit(mask, 7)) {
+        if (whole || bit(mask, scopeMute)) {
             ch.level.on = old.level.on;
             ch.mainLR = old.mainLR;
             ch.mono = old.mono;
@@ -176,19 +174,39 @@ void Show::recall(int slot, Mixer& live, x32::ConsoleSetup& setup) const {
         }
         if (whole || solo) ch.solo = old.solo;
         for (int k = 0; k < sendCount(id); ++k) {
-            bool keep = whole || (input ? bit(parameters[1], k) : bit(mask, 0));
+            bool keep = whole || (input ? bit(parameters[1], k) : bit(mask, scopeHeadAmpOrSends));
             if (keep) {
                 if (id < stereoStrip) next.pairPans[id/2].sends[k/2] = live.pairPans[id/2].sends[k/2];
                 ch.sends[k] = old.sends[k];
                 ch.taps[k/2] = old.taps[k/2];
                 int owner = live.sendIndex(id,k);
                 ch.sends[owner] = old.sends[owner];
-            } else if (bit(mask,7)) ch.sends[k].level.on = old.sends[k].level.on;
+            } else if (bit(mask, scopeMute)) ch.sends[k].level.on = old.sends[k].level.on;
         }
     }
-    for (int id = 0; id < stripCount; ++id) {
-        auto& insert = next.channels[id].processing.insert;
-        if (!keepInsert[id] && protectedInsert[insert]) insert = 0;
+    // A recalled link shares the left insert and can claim a second FX side.
+    // Keep the strips independent if linking would displace a safe assignment.
+    for (int left = 0; left < stereoStrip; left += 2) {
+        if (live.linked(left) || !next.linked(left)) continue;
+        const int right = left + 1;
+        const int rightSide = next.insertSide(right);
+        const int owner = live.insertOwner(rightSide);
+        const bool takesSafeSide = owner >= 0 && owner != left && owner != right && keepInsert[live.owner(owner)];
+        if ((keepInsert[left] && (next.insertSide(left) != live.insertSide(left) || takesSafeSide)) ||
+            (keepInsert[right] && rightSide != live.insertSide(right)))
+            next.links[left/2] = false;
+    }
+    std::array<bool, maxInsertSlot + 1> protectedInsert{};
+    for (int id = 0; id < dcaStrip; ++id) {
+        if (!keepInsert[next.owner(id)]) continue;
+        protectedInsert[next.insertSide(id)] = true;
+        if (id == stereoStrip) protectedInsert[next.insertSide(id,true)] = true;
+    }
+    for (int id = 0; id < dcaStrip; ++id) {
+        if (keepInsert[next.owner(id)]) continue;
+        if (protectedInsert[next.insertSide(id)] ||
+            (id == stereoStrip && protectedInsert[next.insertSide(id,true)]))
+            next.channel(id).processing.insert = 0;
     }
     if (!config && !safe(busesSafe)) setup.busPreset = scene.mix->busPreset;
     if (!config) setup.linkPreferences = scene.mix->linkPreferences;

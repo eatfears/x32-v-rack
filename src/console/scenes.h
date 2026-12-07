@@ -20,6 +20,28 @@ struct SceneMidi {
     std::array<unsigned, 2> messages() const;
 };
 enum SceneSafe { routingSafe, patchSafe, preampSafe, configSafe, processingSafe, busesSafe, effectsSafe, talkSafe };
+// Bit positions in the param-safe columns (Show::parameters). Input strips read
+// parameters[0], buses read parameters[2]. Column 0 is Head Amp for channels and
+// Mix Sends for buses.
+enum RecallScope {
+    scopeHeadAmpOrSends = 0,
+    scopeConfiguration = 1,
+    scopeEqualizer = 2,
+    scopeDynamics = 3, // channels: Gate/Compressor; buses: Compressor
+    scopeInsert = 4,
+    scopeGroups = 5,
+    scopeFader = 6,
+    scopeMute = 7,
+};
+// Console-level safe bits stored in parameters[3].
+enum ConsoleSafe {
+    consoleConfiguration = 0,
+    consoleSolo = 1,
+    consoleRouting = 2,
+    consolePatch = 3,
+    consoleUserIn = 4,
+    consoleUserOut = 5,
+};
 struct Scene {
     std::string name;
     std::shared_ptr<const SceneMix> mix;

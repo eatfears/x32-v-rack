@@ -193,7 +193,7 @@ template <class Archive> void processingFields(Archive &io, x32::Mixer &m, bool 
         io.integer(p.compThreshold, -600, 0);
         io.integer(p.lowCutStep, 0, 100);
         io.integer(p.delayTenths, 3, 5000);
-        io.integer(p.insert, 0, 22);
+        io.integer(p.insert, 0, x32::maxInsertSlot);
         field(p.reverse, 0, 1);
         field(p.lowCut, 0, 1);
         field(p.delay, 0, 1);

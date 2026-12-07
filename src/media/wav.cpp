@@ -130,10 +130,14 @@ void writeCardWav(const std::filesystem::path& path, const Mixer& mixer, const I
     int signal = output >= 0 ? mixer.outputs[output].signal : code == 207 ? listenL : listenR;
     std::size_t frames = inputs.outputLength(mixer, signal);
     if (output >= auxPatch && output < p16Patch && signal == off) {
-        for (int id = 0; id < matrixStrip; ++id) {
+        for (int id = 0; id < dcaStrip; ++id) {
             const auto& p = mixer.channel(id).processing;
-            if (p.insertOn && p.insert == 17 + output - auxPatch)
-                frames = std::max(frames, inputs.outputLength(mixer, id < busStrip ? directOut + id : busOut + id - busStrip));
+            if (!p.insertOn || p.insert != firstAuxInsertSlot + (output - auxPatch)) continue;
+            int sendSource;
+            if (id < busStrip) sendSource = directOut + id;
+            else if (id < stereoStrip) sendSource = busOut + (id - busStrip);
+            else sendSource = id == stereoStrip ? mainL : mainMono;
+            frames = std::max(frames, inputs.outputLength(mixer, sendSource));
         }
     }
     if (frames && output >= 0 && output < auxPatch) frames += mixer.outputDelays[output].samples(mixer.rate());

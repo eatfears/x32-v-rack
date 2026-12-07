@@ -665,7 +665,7 @@ bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool quer
     if (id<channelCount || id>=busStrip) {
         if (path=="insert/sel") {
             int slot=p.insert;
-            if (!whole(slot,22,arg,query)) return false;
+            if (!whole(slot,maxInsertSlot,arg,query)) return false;
             if (!query) m.assignInsert(id,slot);
             return true;
         }

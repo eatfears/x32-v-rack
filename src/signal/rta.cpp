@@ -1,4 +1,5 @@
 #include "rta.h"
+#include "math_constants.h"
 #include "signal_path.h"
 #include <algorithm>
 #include <atomic>
@@ -30,10 +31,9 @@ void Analyzer::configure(unsigned rate) {
     currentRate = rate;
     stop();
     // Bands are 1/10 octave wide, with 1.25 kHz at position 60.
-    constexpr double pi = 3.141592653589793;
     for (int i = 0; i < Spectrum::bands; ++i) {
         double hz = 1250 * std::exp2((i - 60) / 10.);
-        double w = 2*pi*hz/rate;
+        double w = math::tau<double> * hz / rate;
         double alpha = std::sin(w) * std::sinh(std::log(2.) * 0.05 * w / std::sin(w));
         filters[i].b0 = alpha / (1 + alpha);
         filters[i].a1 = -2 * std::cos(w) / (1 + alpha);

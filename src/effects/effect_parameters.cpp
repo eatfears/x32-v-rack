@@ -1,4 +1,5 @@
 #include "effects.h"
+#include "effect_signal.h"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -18,7 +19,15 @@ Parameters dual(const Parameters& single) {
     return params;
 }
 #include "effect_catalog.inc"
-constexpr int insertTypes[]={27,28,29,30,31,32,33,34,35,36,37,38,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,15,17,19,20};
+constexpr int insertTypes[]={
+    fxdsp::DualGEQ,fxdsp::GEQ,fxdsp::DualTrueEQ,fxdsp::TrueEQ,
+    fxdsp::DualDeEsser,fxdsp::DeEsser,fxdsp::Xtec1,fxdsp::DualXtec1,fxdsp::Xtec5,fxdsp::DualXtec5,
+    fxdsp::WaveDesigner,fxdsp::Limiter,
+    fxdsp::Fair,fxdsp::FairMS,fxdsp::DualFair,fxdsp::Leisure,fxdsp::DualLeisure,
+    fxdsp::Ultimo,fxdsp::DualUltimo,fxdsp::DualEnhancer,fxdsp::Enhancer,fxdsp::DualExciter,fxdsp::Exciter,
+    fxdsp::Imager,fxdsp::Edison,fxdsp::Maxer,
+    fxdsp::DualAmp,fxdsp::Amp,fxdsp::DualTube,fxdsp::Tube,
+    fxdsp::Phaser,fxdsp::MoodFilter,fxdsp::Panner,fxdsp::Suboctaver};
 
 float parseValue(const EffectParameter& p,std::string token,bool strict=false) {
     if (!p.options.empty()) {
@@ -40,6 +49,23 @@ float parseValue(const EffectParameter& p,std::string token,bool strict=false) {
     if (strict && (result<p.low || result>p.high)) throw std::runtime_error("FX value out of range.");
     return std::clamp(result,p.low,p.high);
 }
+constexpr std::size_t dualPitchMixB=11, dualPitchHiCut=dualPitchMixB+1;
+
+void readDualPitchTail(std::istream& input,const Parameters& params,std::array<float,64>& values) {
+    const auto& mix=params[dualPitchMixB];
+    const auto& cut=params[dualPitchHiCut];
+    values[dualPitchMixB]=mix.initial;
+    values[dualPitchHiCut]=cut.initial;
+    std::string token;
+    if (!(input>>token)) return;
+    // The #2.0# factory presets omit Mix B and end with a kHz-formatted Hi Cut followed by padding.
+    if (token.find_first_of("Kk")!=token.npos) {
+        values[dualPitchHiCut]=parseValue(cut,token);
+        return;
+    }
+    values[dualPitchMixB]=parseValue(mix,token);
+    if (input>>token) values[dualPitchHiCut]=parseValue(cut,token);
+}
 void serialize(EffectSettings& fx) {
     const auto& params=effectControls(fx.type);
     std::string line;
@@ -52,7 +78,7 @@ void serialize(EffectSettings& fx) {
     std::copy(line.begin(),line.end(),fx.parameters.begin());
 }
 void updateDelay(EffectSettings& fx) {
-    if (fx.type!=10) return;
+    if (fx.type!=fxdsp::StereoDelay) return;
     constexpr float factors[]={.25f,.375f,.5f,2.f/3,1,4.f/3,1.5f,2,3};
     auto& d=fx.delay;
     const auto& p=fx.values;
@@ -131,19 +157,17 @@ void setEffectParameters(EffectSettings& fx,const std::string& value) {
     std::array<float,64> values{};
     std::istringstream input(value);
     std::string token;
-    for (unsigned i=0;i<params.size();++i) {
+    const bool dualPitch=fx.type==fxdsp::DualPitch;
+    const auto count=dualPitch ? dualPitchMixB : params.size();
+    for (std::size_t i=0;i<count;++i) {
         values[i]=params[i].initial;
         if (!(input>>token)) {
-            if (fx.type==10) throw std::runtime_error("Incomplete Stereo Delay parameters.");
+            if (fx.type==fxdsp::StereoDelay) throw std::runtime_error("Incomplete Stereo Delay parameters.");
             continue;
         }
-        // Early PIT2 presets store the shared Hi Cut in the last field of section two.
-        if (fx.type==59 && i==11 && token.find_first_of("Kk")!=token.npos) {
-            values[12]=parseValue(params[12],token);
-            break;
-        }
-        values[i]=parseValue(params[i],token,fx.type==10);
+        values[i]=parseValue(params[i],token,fx.type==fxdsp::StereoDelay);
     }
+    if (dualPitch) readDualPitchTail(input,params,values);
     fx.values=values;
     fx.parameters.fill(0);
     std::copy(value.begin(),value.end(),fx.parameters.begin());

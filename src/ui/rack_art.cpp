@@ -1,4 +1,5 @@
 #include "rack_art.h"
+#include "math_constants.h"
 #include <algorithm>
 #include <cmath>
 
@@ -13,7 +14,7 @@ DWORD mixColor(DWORD from, DWORD to, float amount) {
 }
 namespace {
 constexpr DWORD cream = 0xe7e6dc, silver = 0xb9c0bd, grey = 0x929996, dark = 0x101213;
-constexpr float rad = 3.14159265f / 180.f;
+constexpr float rad = x32::math::pi<float> / 180.f;
 const RectF channelWindow(346, 43, 57, 33);
 Color rgb(DWORD c, BYTE alpha = 255) { return Color(alpha, BYTE(c >> 16), BYTE(c >> 8), BYTE(c)); }
 

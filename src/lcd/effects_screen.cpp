@@ -1,5 +1,7 @@
 #include "ui/rack.h"
+#include "math_constants.h"
 #include "effects/effects.h"
+#include "effects/effect_signal.h"
 #include "mix_labels.h"
 #include <algorithm>
 #include <cmath>
@@ -49,12 +51,6 @@ int effectType(int index) {
         return std::string_view(e.code)==menu[index].code;
     });
     return int(it-std::begin(effectTypes));
-}
-int insertOwner(const Mixer& mixer, int side) {
-    for (int strip=0; strip<dcaStrip; ++strip)
-        if (mixer.insertSide(strip)==side+1 ||
-            (strip==stereoStrip && mixer.insertSide(strip,true)==side+1)) return strip;
-    return -1;
 }
 std::wstring feedName(int feed) {
     return feed==17 ? L"M/C" : feed ? L"Bus "+channelNumber(feed-1) : L"Insert";
@@ -125,7 +121,7 @@ void Rack::editEffects(int enc, int steps, bool push, x32::Mixer& m) {
             auto& level=m.level(x32::fxStrip+side);
             level.on=!level.on;
         } else {
-            int strip=insertOwner(m,side);
+            int strip=m.insertOwner(side+1);
             if (strip>=0) {
                 auto& p=m.channel(strip).processing;
                 p.insertOn=!p.insertOn;
@@ -156,7 +152,7 @@ void Rack::drawEffectPicture(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixe
     const int type=fx.type;
     const auto& params=effectControls(type);
     const int index=menuIndex(type);
-    const bool graphicEq=type>=27 && type<=30;
+    const bool graphicEq=type>=fxdsp::DualGEQ && type<=fxdsp::TrueEQ;
     if (graphicEq && activeLayer>=0) { drawGraphicEq(c,fx,activeLayer); return; }
 
     auto saved=g.Save();
@@ -189,7 +185,7 @@ void Rack::drawEffectPicture(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixe
                 if (knob.radius<0) {
                     c.ellipse(knob.x-r,knob.y-r,2*r,2*r,norm>.5f ? amber : well,ink);
                 } else {
-                    double angle=(135.+270.*norm)*3.14159265/180.;
+                    double angle=(135.+270.*norm) * x32::math::pi<double> / 180.;
                     c.ellipse(knob.x-r,knob.y-r,2*r,2*r,0x35383a,selected ? amber : ink);
                     c.line(knob.x,knob.y,knob.x+(r-1)*std::cos(angle),knob.y+(r-1)*std::sin(angle),paper,2);
                 }
@@ -262,9 +258,9 @@ void Rack::drawEffects(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
         const auto& fx=m.effects[tab-1];
         drawEffectPicture(g,c,fx,18,138,764,214,layer);
         const auto& params=effectControls(type);
-        if (type==39 || type==40) {
+        if (type==fxdsp::Combinator || type==fxdsp::DualCombinator) {
             for (int lr=0;lr<2;++lr) {
-                int param=28+(type==40 ? 29*lr : 0);
+                int param=28+(type==fxdsp::DualCombinator ? 29*lr : 0);
                 auto mode=params[param].display(fx.values[param]);
                 c.text(std::wstring(mode.begin(),mode.end()),35+lr*380,355,80,22,14,ink,true);
                 for (int k=0;k<5;++k) bar(c,120+lr*380+48*k,357,meters.fxBands[2*(tab-1)+lr][k]);
@@ -294,7 +290,7 @@ void Rack::drawEffects(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
             for (int lr=0;lr<2;++lr) {
                 int side=slot*2+lr, row=y+12+lr*23;
                 bool send=slot<4 && m.fxFeed[side]!=0;
-                int strip=send ? -1 : insertOwner(m,side);
+                int strip=send ? -1 : m.insertOwner(side+1);
                 auto source=send ? feedName(m.fxFeed[side]) : strip<0 ? L"Insert" : x32::stripName(strip);
                 c.badge(source,x+24,row,66,send || strip>=0);
                 bar(c,x+92,row+2,meters.fxInputs[side]);

@@ -1,5 +1,7 @@
 #include "mixer.h"
+#include "math_constants.h"
 #include "effects/effects.h"
+#include "effects/effect_signal.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -121,15 +123,24 @@ void Mixer::adjustGain(int strip, int steps) noexcept {
 }
 int Mixer::insertSide(int strip,bool rightMain) const noexcept {
     int selected=channel(strip).processing.insert;
-    if (selected<1 || selected>16) return selected;
+    if (selected<1 || selected>=firstAuxInsertSlot) return selected;
     if (strip==stereoStrip) return 1+((selected-1)&~1)+int(rightMain);
     return linked(strip) ? 1+((selected-1)&~1)+(strip&1) : selected;
 }
+int Mixer::insertOwner(int slot, int exceptStrip) const noexcept {
+    if (!slot) return -1;
+    for (int id=0; id<dcaStrip; ++id) {
+        if (id==exceptStrip) continue;
+        if (insertSide(id)==slot || (id==stereoStrip && insertSide(id,true)==slot)) return id;
+    }
+    return -1;
+}
 void Mixer::assignInsert(int strip,int slot) noexcept {
+    if (slot<0 || slot>maxInsertSlot) return;
     auto& p=channel(strip).processing;
     p.insert=slot;
     if (!slot) return;
-    const bool paired=slot<=16 && (linked(strip) || strip==stereoStrip);
+    const bool paired=slot<firstAuxInsertSlot && (linked(strip) || strip==stereoStrip);
     auto reserved=[&](int side) {
         return paired ? (side>0 && (side-1)/2==(slot-1)/2) : side==slot;
     };
@@ -187,6 +198,12 @@ void Mixer::setLinked(int id, bool enabled) {
             unlink(pans.at(k), channels[left].sends[k].pan, channels[left+1].sends[k].pan);
     }
     links[left / 2] = enabled;
+    if (enabled) {
+        assignInsert(left, channels[left].processing.insert);
+    } else {
+        auto& restored = channels[left+1].processing.insert;
+        if (insertOwner(restored,left+1)>=0) restored=0;
+    }
 }
 
 int Mixer::sidePan(int id, int k) const noexcept {
@@ -214,11 +231,12 @@ Stereo panGains(int pan) noexcept {
     constexpr float gain = 1.f;
     if (pan <= -50) return {gain, 0};
     if (pan >= 50) return {0, gain};
-    float angle = (pan + 50) * (1.57079632679f / 100);
+    float angle = (pan + 50) * ((math::pi<float> / 2) / 100);
     return {gain * std::cos(angle), gain * std::sin(angle)};
 }
 Mixer::Mixer() {
-    constexpr int types[] = {7,0,10,13,27,27,27,28};
+    constexpr int types[] = {fxdsp::VintageRoom,fxdsp::Hall,fxdsp::StereoDelay,fxdsp::Chorus,
+        fxdsp::DualGEQ,fxdsp::DualGEQ,fxdsp::DualGEQ,fxdsp::GEQ};
     constexpr const char* parameters[] = {"20 1.94 24 30 22 0 1.10 0.69 97 10k4 28 34 OFF",
         "20 1.57 60 5k74 25 0 83 7k2 0.95 25 50 30", "100 395 ST 1 1 13 10 20k0 97 30 30 20k0",
         "2.62 15 15 19.9 19.9 100 97 15k1 120 100 85"};

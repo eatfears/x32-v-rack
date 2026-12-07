@@ -1,9 +1,9 @@
 #include "equalizer.h"
+#include "math_constants.h"
 #include <cmath>
 #include <complex>
 
 namespace x32 {
-constexpr double tau = 6.283185307179586;
 float EqBand::hz() const {
     return 20.f * std::pow(1000.f, frequency / 200.f);
 }
@@ -11,6 +11,7 @@ float EqBand::q() const {
     return 10.f * std::pow(0.03f, width / 71.f);
 }
 namespace {
+constexpr double butterworthQ = math::sqrt2<double> / 2;
 PeakingFilter normalized(double b0, double b1, double b2, double a0, double a1, double a2) {
     PeakingFilter f;
     f.b0 = b0/a0; f.b1 = b1/a0; f.b2 = b2/a0;
@@ -18,7 +19,7 @@ PeakingFilter normalized(double b0, double b1, double b2, double a0, double a1, 
     return f;
 }
 PeakingFilter cut(double hz, unsigned rate, bool highPass, double q, bool firstOrder = false, double scale = 1) {
-    double k = std::tan(tau * hz / (2 * rate)) * (highPass ? 1/scale : scale);
+    double k = std::tan(math::pi<double> * hz / rate) * (highPass ? 1/scale : scale);
     if (firstOrder) {
         double b = highPass ? 1 : k;
         return normalized(b, highPass ? -b : b, 0, 1+k, k-1, 0);
@@ -38,7 +39,7 @@ PeakingFilter::PeakingFilter(const EqBand &band, bool highBand, int stage, unsig
         double scale = 1;
         switch (band.type) {
         case 6: *this = cut(hz, rate, !highBand, 1, true); return;
-        case 7: q = 0.70710678; break;
+        case 7: q = butterworthQ; break;
         case 8: q = 0.57735027; scale = 1.27201965; break;
         case 9: q = 0.5; break;
         case 10: *this = cut(hz, rate, !highBand, 1, stage == 0); return;
@@ -46,17 +47,17 @@ PeakingFilter::PeakingFilter(const EqBand &band, bool highBand, int stage, unsig
         case 12:
             scale = stage ? 1.6033575 : 1.4301716;
             q = stage ? 0.805538 : 0.521935; break;
-        case 13: q = 0.70710678; break;
+        case 13: q = butterworthQ; break;
         }
         *this = cut(hz, rate, !highBand, q, false, scale);
         return;
     }
     if (band.type == 0 || band.type == 5) {
-        *this = cut(hz, rate, band.type == 0, 0.70710678);
+        *this = cut(hz, rate, band.type == 0, butterworthQ);
         return;
     }
     if (!band.gain) return;
-    double angle = tau * hz / rate, a = std::pow(10., band.gain / 160.);
+    double angle = math::tau<double> * hz / rate, a = std::pow(10., band.gain / 160.);
     double c = std::cos(angle), sn = std::sin(angle);
     if (band.type == 1 || band.type == 4) {
         double sign = band.type == 4 ? 1 : -1;
@@ -71,12 +72,12 @@ PeakingFilter::PeakingFilter(const EqBand &band, bool highBand, int stage, unsig
     double alpha = sn/(2*q);
     *this = normalized(1+alpha*a, -2*c, 1-alpha*a, 1+alpha/a, -2*c, 1-alpha/a);
 }
-PeakingFilter PeakingFilter::lowCut(double hz, unsigned rate) { return cut(hz, rate,true,0.70710678); }
+PeakingFilter PeakingFilter::lowCut(double hz, unsigned rate) { return cut(hz, rate,true,butterworthQ); }
 PeakingFilter PeakingFilter::key(int type, int frequency, unsigned rate) {
     double hz = EqBand{frequency}.hz();
-    if (type < 4) return cut(hz, rate, type < 2, 0.70710678, type % 2 == 0);
+    if (type < 4) return cut(hz, rate, type < 2, butterworthQ, type % 2 == 0);
     constexpr double q[] = {1, 2, 3, 5, 10};
-    double angle = tau*hz/rate, alpha = std::sin(angle)/(2*q[type-4]);
+    double angle = math::tau<double>*hz/rate, alpha = std::sin(angle)/(2*q[type-4]);
     return normalized(alpha, 0, -alpha, 1+alpha, -2*std::cos(angle), 1-alpha);
 }
 float PeakingFilter::sample(float in, FilterState& s) const {
@@ -86,7 +87,7 @@ float PeakingFilter::sample(float in, FilterState& s) const {
     return float(out);
 }
 double PeakingFilter::responseDb(double hz, unsigned rate) const {
-    auto z = std::polar(1., -tau * hz / rate);
+    auto z = std::polar(1., -math::tau<double> * hz / rate);
     return 20 * std::log10(std::abs((b0 + b1 * z + b2 * z * z) / (1. + a1 * z + a2 * z * z)));
 }
 } // namespace x32

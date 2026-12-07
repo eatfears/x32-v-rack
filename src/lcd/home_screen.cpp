@@ -225,7 +225,7 @@ void config(Canvas &c, const HomePage &ui, int id, const rackart::PanelView &v, 
     if (input || bus) {
         flow(c, 360, 149, bus, p.insertPost);
         c.badge(L"Ins", 562, 192, 48, p.insertOn);
-        choices(c, 637, 151, L"Insert", 23, ui.insert, p.insert, insertName);
+        choices(c, 637, 151, L"Insert", maxInsertSlot + 1, ui.insert, p.insert, insertName);
     }
     if (input) {
         c.badge(L"Delay", 438, 200, 58, p.delay);

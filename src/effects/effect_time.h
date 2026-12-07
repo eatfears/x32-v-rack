@@ -1,4 +1,5 @@
 #pragma once
+#include "math_constants.h"
 #include "effect_colour.h"
 #include "effect_space.h"
 #include <optional>
@@ -139,7 +140,8 @@ struct Temporal {
         if (type==Phaser) {
             float hzBase=80+22*p[3];
             float cutoff=std::clamp(hzBase*std::exp2(osc*p[1]*.032f+s.envelope*p[8]*.025f),30.f,16000.f);
-            float a=(1-pi*cutoff/rate)/(1+pi*cutoff/rate);
+            float angle = math::pi<float> * cutoff / rate;
+            float a = (1 - angle) / (1 + angle);
             float y=x+s.feedback*.01f*p[2];
             for (int k=0;k<int(p[4]);++k) {
                 float out=s.filter[k]-a*y;
@@ -164,7 +166,7 @@ struct Temporal {
                 s.previous=phase01; osc=s.speed; break;
             }
             float hzBase=p[3]*std::exp2(.035f*p[1]*osc+.035f*p[8]*s.envelope);
-            float g=std::tan(pi*std::clamp(hzBase,20.f,rate*.44f)/rate);
+            float g=std::tan(math::pi<float> * std::clamp(hzBase,20.f,rate*.44f)/rate);
             float damping=2-.019f*p[2];
             float y=p[11] ? std::tanh(x*(1+.04f*p[11])) : x;
             for (int k=0;k<(p[12] ? 4 : 2);k+=2) {

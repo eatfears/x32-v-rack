@@ -1,11 +1,12 @@
 #pragma once
+#include "math_constants.h"
 #include "effect_signal.h"
 #include "signal/signal_path.h"
 
 namespace x32::fxdsp {
 inline PeakingFilter peakFilter(float hz,float q,float db,unsigned rate) {
     if (std::abs(db)<.0001f) return {};
-    double angle=2*pi*hz/rate, a=std::pow(10.,db/40.);
+    double angle=math::tau<float> * hz / rate, a=std::pow(10.,db/40.);
     double alpha=std::sin(angle)/(2*q), norm=1/(1+alpha/a);
     PeakingFilter f;
     f.b0=(1+alpha*a)*norm;
@@ -25,7 +26,7 @@ struct BandCrossover {
     int stages=1;
     void configure(float hz,unsigned rate,bool steep) {
         stages=steep ? 4 : 1;
-        double k=std::tan(pi*hz/rate);
+        double k=std::tan(math::pi<float> * hz / rate);
         for (int j=0;j<stages;++j) {
             double q=steep ? (j%2 ? 1.306562965 : .541196100) : .5;
             double norm=1/(1+k/q+k*k);

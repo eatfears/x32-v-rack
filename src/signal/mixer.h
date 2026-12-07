@@ -90,6 +90,10 @@ enum OutputSignal {
 };
 constexpr int usbCardOut1 = signalCount;
 constexpr int outPatch = 0, auxPatch = 16, p16Patch = 22, aesPatch = 38, patchCount = 40;
+constexpr int effectRackSlots = 8;
+constexpr int firstAuxInsertSlot = 1 + 2 * effectRackSlots; // Off, then L/R for each rack slot.
+constexpr int auxInsertCount = p16Patch - auxPatch;
+constexpr int maxInsertSlot = firstAuxInsertSlot + auxInsertCount - 1;
 // User Out codes through 168 select inputs, 169-206 select patches and 207/208 select Monitor L/R.
 constexpr int outputPatchIndex(int code) {
     if (code < 169 || code > 206) return -1;
@@ -158,6 +162,8 @@ constexpr int sendCount(int strip) {
                             : (strip < matrixStrip || strip == stereoStrip || strip == monoStrip ? 6 : 0);
 }
 enum SoloOption { exclusive, soloFollowsSelect, selectFollowsSolo, channelAfl, busAfl, dcaAfl, masterControl, soloOptionCount };
+// Oscillator destinations continue the MixBus range 0..15 with the main and matrix buses.
+constexpr int oscMainL = 16, oscMainR = 17, oscMainLR = 18, oscMainMC = 19, oscMatrix = 20;
 struct Oscillator {
     Fader level;
     std::array<int, 2> frequency{28, 104}; // 20 Hz to 20 kHz in 120 logarithmic intervals.
@@ -220,6 +226,7 @@ struct Mixer {
     void adjustGain(int strip, int steps) noexcept;
     void assignInsert(int strip,int slot) noexcept;
     int insertSide(int strip,bool rightMain=false) const noexcept;
+    int insertOwner(int slot, int exceptStrip = -1) const noexcept;
     InputPatch record{{Bank::local1, Bank::local9, Bank::aesA1, Bank::aesA9}};
     InputPatch play{{Bank::card1, Bank::card9, Bank::card17, Bank::card25}};
     bool playback = false;
@@ -242,7 +249,7 @@ struct Mixer {
     std::array<Bank, 16> digital{};
     std::array<int, 8> fxFeed{}; // FX1L/R..FX4L/R: 0 = Insert, 1..16 = Bus, 17 = M/C.
     using Effect = EffectSettings;
-    std::array<Effect,8> effects{};
+    std::array<Effect,effectRackSlots> effects{};
     std::array<bool, 18> talkDest{};
     std::array<bool, 18> talkDestB{};
     std::array<Fader, 2> talkTrim;

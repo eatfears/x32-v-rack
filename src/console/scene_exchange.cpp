@@ -201,7 +201,8 @@ void filter(NodesIO& io,Detector& d) {
     io.choices(d.filterType,9,[&](int n){return types[n];});
     io.logValue(d.frequency,200,20,20000);
 }
-void processing(NodesIO& io,int id,const string& prefix,Processing& p) {
+void processing(NodesIO& io,int id,const string& prefix,Mixer& m,bool individual) {
+    auto& p=(individual ? m.channels[id] : m.channel(id)).processing;
     if (id<channelCount && io.node(prefix+"/gate")) {
         constexpr const char* modes[]={"EXP2","EXP3","EXP4","GATE","DUCK"};
         io.flag(p.gate);
@@ -240,11 +241,12 @@ void processing(NodesIO& io,int id,const string& prefix,Processing& p) {
     if ((id<channelCount || id>=busStrip) && io.node(prefix+"/insert")) {
         io.flag(p.insertOn);
         io.flag(p.insertPost,"PRE","POST");
-        io.choices(p.insert,23,[](int i)->string {
+        io.choices(p.insert,maxInsertSlot + 1,[](int i)->string {
             if (!i) return "OFF";
-            if (i>16) return "AUX"+std::to_string(i-16);
+            if (i>=firstAuxInsertSlot) return "AUX"+std::to_string(i-firstAuxInsertSlot+1);
             return "FX"+std::to_string((i+1)/2)+(i%2 ? "L" : "R");
         });
+        if (io.liveValues && io.reading() && !individual) m.assignInsert(id,p.insert);
     }
     if (io.node(prefix+"/eq")) io.flag(p.eq);
     for (int i=0;i<(id<busStrip ? 4 : 6);++i) if (io.node(prefix+"/eq/"+std::to_string(i+1))) {
@@ -301,7 +303,7 @@ void stripMixNodes(NodesIO& io,int id,SceneMix& mix,const string& prefix,bool pr
         io.flag(p.delay);
         io.scaled(p.delayTenths,3,5000,0.1);
     }
-    processing(io,id,prefix,p);
+    processing(io,id,prefix,m,individual);
     for (int j=0;j<sendCount(id);++j) if (io.node(prefix+"/mix/"+padded(j+1,2))) {
         auto& send=individual ? ch.sends[j] : m.send(id,j);
         io.flag(send.level.on);

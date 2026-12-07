@@ -58,6 +58,67 @@ void nativeValues() {
     check(exportScn(imported).find(" RMS LOG -24 2.0 1 ")!=std::string::npos,"X32-Edit Ratio enum spelling");
 }
 
+void insertOwnership() {
+    Mixer live;
+    ConsoleSetup setup;
+    Show show;
+    auto scene=std::make_shared<SceneMix>();
+    show.slots[0].mix=scene;
+    live.assignInsert(stereoStrip,15);
+    scene->mixer.assignInsert(0,16);
+    scene->mixer.assignInsert(2,17);
+    show.channels[stereoStrip/16]=1<<(stereoStrip%16);
+    show.recall(0,live,setup);
+    check(live.insertSide(stereoStrip,true)==16 && !live.insertSide(0) && live.insertSide(2)==17,
+          "safe Main LR owns both FX8 sides without reserving AUX1");
+
+    live.assignInsert(3,22);
+    check(writeMixNode("ch/05/insert","ON PRE AUX6",live,setup) &&
+          live.insertSide(4)==22 && !live.insertSide(3),"live insert node transfers AUX6 ownership");
+    check(!writeMixNode("ch/05/insert","ON PRE AUX7",live,setup) && live.insertSide(4)==22,
+          "invalid AUX selection preserves the assignment");
+    live.assignInsert(4,23);
+    live.assignInsert(4,-1);
+    check(live.insertSide(4)==22,"out-of-range slot preserves the assignment");
+
+    live.assignInsert(0,15);
+    live.assignInsert(1,17);
+    live.assignInsert(3,16);
+    live.setLinked(0,true);
+    check(live.insertSide(1)==16 && !live.insertSide(3),"link reserves the second FX side");
+    live.assignInsert(4,17);
+    live.setLinked(0,false);
+    check(!live.insertSide(1) && live.insertSide(4)==17,"unlink preserves the active AUX owner");
+}
+
+void recallLinkedInsert() {
+    Mixer live;
+    ConsoleSetup setup;
+    Show show;
+    auto scene=std::make_shared<SceneMix>();
+    show.slots[0].mix=scene;
+    show.channels[5]=1<<(effectRackSlots-1); // FX8 Safe
+    const int fx8R=firstAuxInsertSlot-1, fx8L=fx8R-1;
+    scene->mixer.setLinked(0,true);
+    scene->mixer.setLinked(4,true);
+    live.assignInsert(0,fx8L);
+    live.assignInsert(2,fx8R);
+    show.recall(0,live,setup);
+    check(!live.linked(0) && live.insertSide(0)==fx8L && !live.insertSide(1) &&
+          live.insertSide(2)==fx8R && live.linked(4),"recall preserves both safe FX8 owners");
+
+    live.assignInsert(2,0);
+    show.recall(0,live,setup);
+    check(live.linked(0) && live.insertSide(0)==fx8L && live.insertSide(1)==fx8R,
+          "recall links the pair when the other FX8 side is free");
+
+    live.setLinked(0,false);
+    live.assignInsert(0,0);
+    live.assignInsert(1,fx8R);
+    show.recall(0,live,setup);
+    check(!live.linked(0) && live.insertSide(1)==fx8R,"recall keeps the right channel's safe insert");
+}
+
 void fadersAndEffects() {
     auto mix=std::make_shared<SceneMix>();
     Scene captured;
@@ -108,6 +169,8 @@ void checkExternalScene(const Scene& scene) {
 int main(int argc,char** argv) {
     try {
         nativeValues();
+        insertOwnership();
+        recallLinkedInsert();
         fadersAndEffects();
         for (int i=1;i<argc;++i) {
             fs::path file=argv[i];

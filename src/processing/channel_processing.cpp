@@ -1,4 +1,5 @@
 #include "channel_processing.h"
+#include "math_constants.h"
 #include "signal/signal_path.h"
 #include <algorithm>
 #include <cmath>
@@ -53,9 +54,9 @@ struct ControlCoefficients {
         Processing p;
         for (int i = 0; i < int(lowCut.size()); ++i) {
             p.lowCutStep = i;
-            float k = std::tan(3.14159265f * p.lowCutHz() / rate);
-            float b0 = 1.f / (1 + 1.41421356f * k + k * k);
-            lowCut[i] = {b0, 2 * (k * k - 1) * b0, (1 - 1.41421356f * k + k * k) * b0};
+            float k = std::tan(math::pi<float> * p.lowCutHz() / rate);
+            float b0 = 1.f / (1 + math::sqrt2<float> * k + k * k);
+            lowCut[i] = {b0, 2 * (k * k - 1) * b0, (1 - math::sqrt2<float> * k + k * k) * b0};
         }
         for (int i = 0; i < int(attack.size()); ++i)
             attack[i] = i ? -std::expm1(-1000.f / (i * rate)) : 1.f;
@@ -238,13 +239,12 @@ void ProcessingHistory::equalize(int id, const Processing &p, Plane &plane, unsi
     }
 }
 void ProcessingHistory::generate(const Oscillator& osc, Plane& out, unsigned n) {
-    constexpr double turn = 6.283185307179586;
     const double increment = osc.hz(osc.alternate) / rate;
     const float gain = osc.level.gain();
     for (unsigned j = 0; j < n; ++j) {
         float value;
         if (osc.type == 0) {
-            value = float(std::sin(turn * oscillatorPhase));
+            value = float(std::sin(math::tau<double> * oscillatorPhase));
             oscillatorPhase += increment;
             if (oscillatorPhase >= 1) oscillatorPhase -= 1;
         } else {

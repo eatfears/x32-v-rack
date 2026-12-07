@@ -1,4 +1,5 @@
 #pragma once
+#include "math_constants.h"
 #include "platform/native.h"
 #include <cmath>
 #include <memory>
@@ -81,10 +82,10 @@ struct GraphicsPath {
         auto t = CGAffineTransformMake(w / 2, 0, 0, h / 2, x + w / 2, y + h / 2);
         if (!started) {
             auto pt =
-                CGPointApplyAffineTransform(CGPointMake(cos(angle * M_PI / 180), sin(angle * M_PI / 180)), t);
+                CGPointApplyAffineTransform(CGPointMake(cos(angle * x32::math::pi<double> / 180), sin(angle * x32::math::pi<double> / 180)), t);
             CGPathMoveToPoint(path, nullptr, pt.x, pt.y);
         }
-        CGPathAddArc(path, &t, 0, 0, 1, angle * M_PI / 180, (angle + sweep) * M_PI / 180, sweep < 0);
+        CGPathAddArc(path, &t, 0, 0, 1, angle * x32::math::pi<double> / 180, (angle + sweep) * x32::math::pi<double> / 180, sweep < 0);
         started = true;
     }
     void AddEllipse(float x, float y, float w, float h) {
@@ -175,7 +176,7 @@ class LinearGradientBrush : public Brush {
         : rect(r), angle(t), colors{a, b}, locations{0, 1} {}
     LinearGradientBrush(PointF a, PointF b, Color x, Color y)
         : LinearGradientBrush(RectF(a.X, a.Y, b.X - a.X, b.Y - a.Y), x, y,
-                              atan2(b.Y - a.Y, b.X - a.X) * 180 / M_PI) {}
+                              atan2(b.Y - a.Y, b.X - a.X) * 180 / x32::math::pi<double>) {}
     void SetInterpolationColors(Color *c, REAL *p, int n) {
         colors.assign(c, c + n);
         locations.assign(p, p + n);
@@ -190,7 +191,7 @@ class LinearGradientBrush : public Brush {
         }
         auto cs = CGColorSpaceCreateDeviceRGB();
         auto grad = CGGradientCreateWithColorComponents(cs, rgba.data(), locations.data(), colors.size());
-        float dx = cos(angle * M_PI / 180), dy = sin(angle * M_PI / 180);
+        float dx = cos(angle * x32::math::pi<double> / 180), dy = sin(angle * x32::math::pi<double> / 180);
         float span = (std::abs(rect.Width * dx) + std::abs(rect.Height * dy)) / 2;
         CGPoint mid = CGPointMake(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
         CGContextDrawLinearGradient(c, grad, CGPointMake(mid.x - dx * span, mid.y - dy * span),
@@ -332,7 +333,7 @@ class Graphics {
     }
     void TranslateTransform(float x, float y) { CGContextTranslateCTM(c, x, y); }
     void ScaleTransform(float x, float y) { CGContextScaleCTM(c, x, y); }
-    void RotateTransform(float a) { CGContextRotateCTM(c, a * M_PI / 180); }
+    void RotateTransform(float a) { CGContextRotateCTM(c, a * x32::math::pi<double> / 180); }
     void ResetTransform() {
         CGContextConcatCTM(c, CGAffineTransformInvert(CGContextGetCTM(c)));
         CGContextConcatCTM(c, base);

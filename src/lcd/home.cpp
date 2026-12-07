@@ -16,8 +16,8 @@ std::wstring lcdPan(int p) {
 std::wstring insertName(int i) {
     if (!i)
         return L"OFF";
-    if (i > 16)
-        return L"Aux " + std::to_wstring(i - 16);
+    if (i >= firstAuxInsertSlot)
+        return L"Aux " + std::to_wstring(i - firstAuxInsertSlot + 1);
     return L"FX " + std::to_wstring((i + 1) / 2) + (i % 2 ? L"L" : L"R");
 }
 void HomePage::sync(const Mixer &m, int id) {
@@ -189,7 +189,7 @@ int HomePage::edit(int id, rackart::PanelView &v, int e, int steps, bool push, M
         if (push)
             m.assignInsert(id,insert);
         else
-            change(insert, 0, 22);
+            change(insert, 0, maxInsertSlot);
         break;
     case C::busConfig:
         if (push)
@@ -285,7 +285,7 @@ lcd::Encoder HomePage::legend(int id, const rackart::PanelView &v, int e, const 
     case C::delay:
         return {L"Delay", decimal(p.delayTenths / 10.f), L"Delay", p.delayTenths / 5000.f, p.delay, {}, {}, L"ms"};
     case C::insertSlot:
-        return {L"Insert", insertName(insert), L"Connect", insert / 22.f};
+        return {L"Insert", insertName(insert), L"Connect", float(insert) / maxInsertSlot};
     case C::busConfig:
         return {L"Send Pos.", tapName(Tap(busTap)), L"Bus Sends", busTap / 5.f};
     case C::mono:

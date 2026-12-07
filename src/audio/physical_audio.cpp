@@ -1,4 +1,5 @@
 #include "physical_audio.h"
+#include "platform/rtaudio_backend.h"
 #include <stdexcept>
 
 std::vector<AudioDevice>* PhysicalAudio::cachedDevices(bool asio) {
@@ -11,12 +12,7 @@ std::vector<AudioDevice>& PhysicalAudio::devices(bool asio) {
     auto& d = drivers[asio];
     // Rebuild only an idle adapter; the active stream retains its driver and IDs.
     d.reset();
-#ifdef __APPLE__
-    constexpr auto api = RtAudio::MACOSX_CORE;
-#else
-    auto api = asio ? RtAudio::WINDOWS_ASIO : RtAudio::WINDOWS_WASAPI;
-#endif
-    d = std::make_unique<RtAudio>(api,
+    d = std::make_unique<RtAudio>(rtaudio_backend::deviceApi(asio),
                                   [this](RtAudioErrorType type, const std::string&) {
                                       if (type == RTAUDIO_DEVICE_DISCONNECT || type == RTAUDIO_SYSTEM_ERROR)
                                           failed.store(true);
@@ -98,12 +94,7 @@ void PhysicalAudio::start(const x32::Mixer& mixer, const x32::Inputs& inputs, in
         throw std::runtime_error("Could not start audio at " + std::to_string(mixer.rate()) + " Hz. " + error);
     }
     streamFrames = frames;
-    const long latency = api.getStreamLatency();
-    streamLatencyMs = 1000. * latency / mixer.rate();
-#ifdef _WIN32
-    // This RtAudio WASAPI backend stores latency in 100 ns units instead of frames.
-    if (!setup.asio) streamLatencyMs = latency / 10000.;
-#endif
+    streamLatencyMs = rtaudio_backend::latencyMs(api, mixer.rate());
 }
 void PhysicalAudio::stop() {
     if (stream && stream->isStreamOpen()) stream->closeStream();

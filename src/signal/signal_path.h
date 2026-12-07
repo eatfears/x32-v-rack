@@ -12,7 +12,7 @@ struct AudioBlock {
     std::array<GainReduction, dcaStrip> reduction{};
     std::array<Plane, dcaStrip> pre{}, preEq{}, postEq{}, preFader{}, post{};
     std::array<std::array<float,16>, dcaStrip> sendPeaks{};
-    std::array<Plane,6> auxInsert{};
+    std::array<Plane,auxInsertCount> auxInsert{};
     Plane left{}, right{}, preLeft{}, preRight{}, monitorLeft{}, monitorRight{};
     Plane speakerLeft{}, speakerRight{};
     float oscillatorPeak = 0, talkPeak = 0, talkReduction = 0;

@@ -1,4 +1,5 @@
 #pragma once
+#include "math_constants.h"
 #include <algorithm>
 #include <cmath>
 
@@ -10,9 +11,8 @@ enum Type { Hall, Ambience, RichPlate, Room, Chamber, Plate, Vintage, VintageRoo
     WaveDesigner, Limiter, Combinator, DualCombinator, Fair, FairMS, DualFair, Leisure, DualLeisure,
     Ultimo, DualUltimo, DualEnhancer, Enhancer, DualExciter, Exciter, Imager, Edison, Maxer,
     DualAmp, Amp, DualTube, Tube, DualPitch, Pitch };
-constexpr float pi=3.14159265359f;
 inline float gain(float db) { return std::exp2(db*.1660964f); }
-inline float pole(float hz,unsigned rate) { return -std::expm1(-2*pi*hz/rate); }
+inline float pole(float hz,unsigned rate) { return -std::expm1(-math::tau<float> * hz / rate); }
 inline float follow(float x,float& state,float coeff) {
     state+=coeff*(x-state);
     if (std::abs(state)<1e-25f) state=0;

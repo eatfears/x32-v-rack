@@ -32,10 +32,10 @@ std::wstring levelText(const Fader& f) {
     return f.step() ? number(f.db()) : L"−∞";
 }
 std::wstring destination(int i) {
-    if (i < 16) return L"Mix Bus " + std::to_wstring(i + 1);
-    if (i >= 20) return L"Matrix " + std::to_wstring(i - 19);
+    if (i < oscMainL) return L"Mix Bus " + std::to_wstring(i + 1);
+    if (i >= oscMatrix) return L"Matrix " + std::to_wstring(i - oscMatrix + 1);
     constexpr const wchar_t* main[] = {L"Main L", L"Main R", L"Main L+R", L"Main C/M"};
-    return main[i - 16];
+    return main[i - oscMainL];
 }
 void check(Canvas& c, int x, int y, int w, const std::wstring& label, bool checked, bool cursor) {
     if (cursor) {
