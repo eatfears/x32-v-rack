@@ -1,4 +1,6 @@
 #include "audio/xusb_transport.h"
+#include "math_constants.h"
+#include "sample_rate.h"
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -187,7 +189,7 @@ void testConsoleClock(unsigned hostFrames, bool asio, unsigned phase) {
             console.send(*state, planes, 128);
         }
     }
-    if (delivered <= 48000 || missing) {
+    if (delivered <= x32::sampleRate48k || missing) {
         std::fprintf(stderr, "clock host=%u asio=%d phase=%u delivered=%u missing=%u\n",
                      hostFrames, asio, phase, delivered, missing);
         require(false, "independent console and DAW block clocks do not produce periodic gaps");
@@ -201,7 +203,7 @@ void testClockDrift(unsigned hostFrames, bool asio, double drift, bool playback 
     std::array<std::array<float, 64>, xusb::channels> memory{};
     xusb::Planes planes{};
     for (unsigned ch = 0; ch < xusb::channels; ++ch) planes[ch] = memory[ch].data();
-    constexpr double omega = 2 * 3.14159265358979323846 * 1000 / 48000;
+    constexpr double omega = x32::math::tau<double> * 1000 / x32::sampleRate48k;
     const auto offset = asio ? hostFrames : 0u;
     std::int64_t host = 0, rendered = 0;
     float previousPlayback = 0, previousCapture = 0;
@@ -209,13 +211,13 @@ void testClockDrift(unsigned hostFrames, bool asio, double drift, bool playback 
     double loopError = 0;
     // Twelve seconds at +/-1000 ppm moves more than two playback budgets.
     // An integer trim, repeat, FIFO, or uncorrected clock must fail this test.
-    while (host < 12 * 48000) {
+    while (host < 12 * x32::sampleRate48k) {
         // All 64-frame DSP slices of one physical callback arrive together.
         const auto deviceTime = rendered / deviceFrames * deviceFrames;
         const auto jitter = (deviceTime / deviceFrames % 5) * jitterStep;
         if (double(host) <= deviceTime * (1. + drift) + jitter) {
             state->readCapture(hostFrames, host - hostFrames, [&](unsigned ch, unsigned f, float value) {
-                if (host < 48000) return;
+                if (host < x32::sampleRate48k) return;
                 if (ch == 0 && playback) {
                     const double expected = std::sin((host - hostFrames + f - xusb::bridgeLatency - offset) * omega);
                     loopError = std::max(loopError, std::abs(value - expected));
@@ -232,7 +234,7 @@ void testClockDrift(unsigned hostFrames, bool asio, double drift, bool playback 
                     return ch == 0 ? float(std::sin((host + f) * omega)) : (ch == 1 ? .5f : 0.f);
                 });
             host += hostFrames;
-            if (host > 48000 && !recover)
+            if (host > x32::sampleRate48k && !recover)
                 require(state->playback.available() <= hostFrames + xusb::bridgeLatency + deviceFrames &&
                         state->record.available() <= hostFrames + xusb::bridgeLatency + deviceFrames,
                         "queues stay bounded throughout steady playback and capture");
@@ -245,7 +247,7 @@ void testClockDrift(unsigned hostFrames, bool asio, double drift, bool playback 
             }
             console.receive(*state, planes, 64);
             for (unsigned f = 0; f < 64; ++f) {
-                if (rendered > 48000 && playback) {
+                if (rendered > x32::sampleRate48k && playback) {
                     if (std::abs(memory[1][f] - .5f) >= 1e-5f) {
                         std::fprintf(stderr, "playback host=%u asio=%d ppm=%.0f frame=%lld f=%u value=%g ring=[%lld,%lld) deadline=%lld\n",
                             hostFrames, asio, drift * 1e6, (long long)rendered, f, memory[1][f],
@@ -287,7 +289,7 @@ void testSystemClock(unsigned frames) {
     }
     require(!state->record.primed, "a delayed host startup cannot run ahead of USB sample zero");
     unsigned host = 0;
-    for (unsigned now = 0; now < 48000; now += 128) {
+    for (unsigned now = 0; now < x32::sampleRate48k; now += 128) {
         // The two workers share one system clock, but the host occasionally
         // publishes a period late and catches up on the next wake.
         while (host <= now && (now % 1024 != 512 || host < now)) {

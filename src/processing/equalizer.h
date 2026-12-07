@@ -1,8 +1,8 @@
 #pragma once
+#include "sample_rate.h"
 #include <array>
 
 namespace x32 {
-constexpr unsigned sampleRate = 48000; // Default frequency.
 struct EqBand {
     int frequency = 0; // 201 logarithmic positions from 20 Hz to 20 kHz.
     int gain = 0;      // 0.25 dB steps.
@@ -20,12 +20,12 @@ struct FilterState {
 struct PeakingFilter {
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
     PeakingFilter() = default;
-    explicit PeakingFilter(const EqBand &, bool highBand = false, int stage = 0, unsigned rate = sampleRate);
-    static PeakingFilter lowCut(double hz, unsigned rate = sampleRate);
-    static PeakingFilter key(int type, int frequency, unsigned rate = sampleRate);
+    explicit PeakingFilter(const EqBand &, bool highBand = false, int stage = 0, unsigned rate = sampleRate48k);
+    static PeakingFilter lowCut(double hz, unsigned rate = sampleRate48k);
+    static PeakingFilter key(int type, int frequency, unsigned rate = sampleRate48k);
     float sample(float in, FilterState&) const;
     bool identity() const { return b0 == 1 && b1 == a1 && b2 == a2; }
-    double responseDb(double hz, unsigned rate = sampleRate) const;
+    double responseDb(double hz, unsigned rate = sampleRate48k) const;
 };
 int filterStages(int type);
 bool bandAvailable(const std::array<EqBand,6>& bands, int index);

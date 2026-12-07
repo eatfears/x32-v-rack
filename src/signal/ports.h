@@ -69,7 +69,7 @@ struct PortLevels {
 };
 // Both branches process the same device input during settings changes.
 struct PortTransition {
-    static constexpr unsigned duration = sampleRate / 200; // 5 ms
+    static constexpr unsigned duration = sampleRate48k / 200; // 5 ms
     PortTransition() { history.reset(); }
     Mixer previous;
     ProcessingHistory history;

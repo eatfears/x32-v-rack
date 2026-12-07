@@ -1,6 +1,7 @@
 #include "lcd.h"
 #include "console/strip_icons.h"
 #include "signal/rta.h"
+#include "sample_rate.h"
 #include <algorithm>
 #include <cmath>
 
@@ -198,7 +199,7 @@ void Canvas::status(const std::wstring &strip, const std::wstring &source, const
     constexpr const wchar_t* clockLabels[] = {L"L", L"A", L"B", L"C"};
     statusField(498, 2, inactive, L"A:", L"–");
     statusField(498, 23, inactive, L"B:", L"–");
-    statusField(581, 2, clockSource == 0 ? ready : unlocked, clockLabels[clockSource], rate == 44100 ? L"44.1K" : L"48K");
+    statusField(581, 2, clockSource == 0 ? ready : unlocked, clockLabels[clockSource], rate == x32::sampleRate44k1 ? L"44.1K" : L"48K");
     statusField(581, 23, ready, L"C:", L"X-USB");
     wchar_t time[12];
     swprintf_s(time, L"%02d:%02d", now.wHour, now.wMinute);

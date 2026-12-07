@@ -14,7 +14,7 @@ class AudioLoadMeter {
 public:
     using Clock = std::chrono::steady_clock;
 
-    void record(unsigned frames, Clock::time_point start, Clock::time_point end, unsigned rate = sampleRate) {
+    void record(unsigned frames, Clock::time_point start, Clock::time_point end, unsigned rate = sampleRate48k) {
         if (!frames) return;
         const double seconds = std::chrono::duration<double>(end - start).count();
         const auto percent = static_cast<std::uint8_t>(std::min(100., seconds * rate * 100 / frames));

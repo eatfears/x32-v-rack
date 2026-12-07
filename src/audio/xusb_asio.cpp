@@ -1,4 +1,5 @@
 #include "xusb_bus.h"
+#include "sample_rate.h"
 #include "audio/xusb_version.h"
 #include "platform/audio_thread.h"
 #include <objbase.h>
@@ -123,7 +124,7 @@ public:
         generation = state.generation;
         inputs = state.inputs; outputs = state.outputs; rate = state.rate;
         return online() && inputs && outputs && inputs <= xusb::channels && outputs <= xusb::channels &&
-               (rate == 44100 || rate == 48000);
+               (rate == x32::sampleRate44k1 || rate == x32::sampleRate48k);
     }
     void getDriverName(char* name) override { strcpy_s(name, 32, driverName); }
     long getDriverVersion() override { return xusb::driverRevision; }

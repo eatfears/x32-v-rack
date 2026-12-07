@@ -46,7 +46,7 @@ PcmInfo readPcmInfo(std::ifstream& in) {
             channels = u16(header + 2);
             rate = u32(header + 4);
             if (u16(header) != 1 || (channels != 1 && channels != 2) ||
-                (rate != sampleRate && rate != 44100) || u16(header + 12) != 2 * channels || u16(header + 14) != 16)
+                (rate != sampleRate48k && rate != sampleRate44k1) || u16(header + 12) != 2 * channels || u16(header + 14) != 16)
                 throw std::runtime_error("Use 16-bit PCM WAV, mono or stereo, at 44.1 or 48 kHz.");
         } else if (!std::memcmp(header, "data", 4)) {
             dataPos = pos;
@@ -104,7 +104,7 @@ void finish(std::ofstream& out) {
 }
 
 void writeWav(const std::filesystem::path& path, const std::vector<float>& mono) {
-    auto out = wavOutput(path, mono.size(), 1, sampleRate);
+    auto out = wavOutput(path, mono.size(), 1, sampleRate48k);
     for (float sample : mono) put(out, static_cast<std::uint16_t>(toPcm(sample)), 2);
     finish(out);
 }

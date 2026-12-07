@@ -1,4 +1,5 @@
 #include "effect_time.h"
+#include "sample_rate.h"
 
 namespace x32 {
 using namespace fxdsp;
@@ -15,10 +16,10 @@ constexpr float centers[]={20,25,31.5f,40,50,63,80,100,125,160,200,250,315,400,5
             800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000};
 void prepareTrueEq(EffectSettings& fx) {
     if (fx.type!=TrueEQ && fx.type!=DualTrueEQ) return;
-    for (unsigned rate:{44100u,48000u}) {
+    for (unsigned rate:{sampleRate44k1,sampleRate48k}) {
         for (int lr=0;lr<(fx.type==DualTrueEQ ? 2 : 1);++lr) {
             const float* p=fx.values.data()+32*lr;
-            auto& drives=fx.trueEq[rate==44100][lr];
+            auto& drives=fx.trueEq[rate==sampleRate44k1][lr];
             std::copy_n(p,31,drives.begin());
             // Compensate for overlap between adjacent third-octave filters.
             for (int pass=0;pass<6;++pass) {
@@ -40,7 +41,7 @@ void ProcessingHistory::processGraphic(const Mixer::Effect& fx,int side,Plane& a
     if (eq.type!=fx.type || !std::equal(eq.settings.begin(),eq.settings.end(),p)) {
         std::array<float,31> drives;
         if (fx.type==TrueEQ || fx.type==DualTrueEQ) {
-            const auto& prepared=fx.trueEq[rate==44100][fx.type==DualTrueEQ ? side&1 : 0];
+            const auto& prepared=fx.trueEq[rate==sampleRate44k1][fx.type==DualTrueEQ ? side&1 : 0];
             drives=prepared;
         } else std::copy_n(p,31,drives.begin());
         eq.count=0;

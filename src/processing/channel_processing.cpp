@@ -73,8 +73,8 @@ struct ControlCoefficients {
                 keyFilter[type][i] = PeakingFilter::key(type,i,rate);
     }
 };
-const ControlCoefficients coefficients48(sampleRate), coefficients44(44100);
-const ControlCoefficients& controls(unsigned rate) { return rate == sampleRate ? coefficients48 : coefficients44; }
+const ControlCoefficients coefficients48(sampleRate48k), coefficients44(sampleRate44k1);
+const ControlCoefficients& controls(unsigned rate) { return rate == sampleRate48k ? coefficients48 : coefficients44; }
 }
 
 void ProcessingHistory::input(int id, const Processing &p, Plane &plane, unsigned n) {

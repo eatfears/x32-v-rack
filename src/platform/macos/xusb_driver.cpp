@@ -1,5 +1,6 @@
 #include "audio/xusb_bus.h"
 #include "audio/xusb_version.h"
+#include "sample_rate.h"
 #include <CoreAudio/AudioHardware.h>
 #include <CoreAudio/AudioServerPlugIn.h>
 #include <CoreFoundation/CFPlugInCOM.h>
@@ -15,7 +16,7 @@ constexpr AudioObjectID plugin = kAudioObjectPlugInObject, device = 2, inputStre
 constexpr UInt32 period = 512;
 AudioServerPlugInHostRef host{};
 xusb::Mapping bus;
-std::atomic<UInt32> references{1}, clients{0}, rate{48000}, inputChannels{32}, outputChannels{32};
+std::atomic<UInt32> references{1}, clients{0}, rate{x32::sampleRate48k}, inputChannels{32}, outputChannels{32};
 std::atomic<UInt64> epoch{0}, seed{1};
 std::atomic<bool> pending{false}, inputActive{true}, outputActive{true};
 dispatch_source_t timer{};
@@ -73,7 +74,7 @@ void monitor(void *) {
         if (!lock.held)
             return;
         auto &state = *bus.data;
-        connected = consoleOnline() && (state.rate == 44100 || state.rate == 48000) &&
+        connected = consoleOnline() && (state.rate == x32::sampleRate44k1 || state.rate == x32::sampleRate48k) &&
                     state.inputs >= 1 && state.inputs <= 32 && state.outputs >= 1 && state.outputs <= 32;
         if (connected) {
             hz = state.rate;
@@ -197,7 +198,7 @@ std::vector<BYTE> property(AudioObjectID id, const AudioObjectPropertyAddress &a
         case kAudioDevicePropertyNominalSampleRate:
             return bytes(Float64(rate.load()));
         case kAudioDevicePropertyAvailableNominalSampleRates: {
-            AudioValueRange values[] = {{44100, 44100}, {48000, 48000}};
+            AudioValueRange values[] = {{x32::sampleRate44k1, x32::sampleRate44k1}, {x32::sampleRate48k, x32::sampleRate48k}};
             return bytes(values);
         }
         case kAudioDevicePropertyZeroTimeStampPeriod:
@@ -231,8 +232,8 @@ std::vector<BYTE> property(AudioObjectID id, const AudioObjectPropertyAddress &a
             return bytes(format(channels(id), rate));
         case kAudioStreamPropertyAvailableVirtualFormats:
         case kAudioStreamPropertyAvailablePhysicalFormats: {
-            AudioStreamRangedDescription values[] = {{format(channels(id), 44100), {44100, 44100}},
-                                                     {format(channels(id), 48000), {48000, 48000}}};
+            AudioStreamRangedDescription values[] = {{format(channels(id), x32::sampleRate44k1), {x32::sampleRate44k1, x32::sampleRate44k1}},
+                                                     {format(channels(id), x32::sampleRate48k), {x32::sampleRate48k, x32::sampleRate48k}}};
             return bytes(values);
         }
         }
@@ -361,7 +362,7 @@ struct InterfaceSetup {
                 return kAudioHardwareBadObjectError;
             unsigned hz = unsigned(a & 0xffffffff), in = unsigned((a >> 32) & 255),
                      out = unsigned((a >> 40) & 255);
-            if ((hz != 44100 && hz != 48000) || in < 1 || in > 32 || out < 1 || out > 32) {
+            if ((hz != x32::sampleRate44k1 && hz != x32::sampleRate48k) || in < 1 || in > 32 || out < 1 || out > 32) {
                 pending = false;
                 return kAudioHardwareIllegalOperationError;
             }
@@ -479,7 +480,7 @@ struct InterfaceSetup {
                     return kAudioDeviceUnsupportedFormatError;
                 hz = f.mSampleRate;
             }
-            if (hz != 44100 && hz != 48000)
+            if (hz != x32::sampleRate44k1 && hz != x32::sampleRate48k)
                 return kAudioHardwareIllegalOperationError;
             if (bus.data) {
                 xusb::Lock lock(bus.mutex);

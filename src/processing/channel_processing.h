@@ -26,7 +26,7 @@ struct Processing {
     unsigned muteMask = 0;
     std::array<EqBand,6> bands{{{41},{87},{120},{160},{174},{190}}};
     float lowCutHz() const noexcept;
-    int delaySamples(unsigned rate = sampleRate) const noexcept;
+    int delaySamples(unsigned rate = sampleRate48k) const noexcept;
 };
 class DynamicsCurve {
 public:

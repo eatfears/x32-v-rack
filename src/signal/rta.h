@@ -27,7 +27,7 @@ class Analyzer {
 public:
     void configure(unsigned rate);
     void stop();
-    void feed(RtaTap, const AudioBlock&, unsigned frames, std::size_t position, unsigned rate = sampleRate);
+    void feed(RtaTap, const AudioBlock&, unsigned frames, std::size_t position, unsigned rate = sampleRate48k);
     const Spectrum& spectrum() const { return display; }
 private:
     struct Band {

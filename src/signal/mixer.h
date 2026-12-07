@@ -109,7 +109,7 @@ struct OutputRoute {
 struct OutputDelay {
     bool on = false;
     int tenths = 3;
-    int samples(unsigned rate = sampleRate) const noexcept;
+    int samples(unsigned rate = sampleRate48k) const noexcept;
 };
 // Fader positions match the X32 scale. Zero means silence.
 class Fader {
@@ -174,7 +174,7 @@ struct Oscillator {
 struct Mixer {
     Mixer();
     int rateIndex = 0;
-    unsigned rate() const { return rateIndex ? 44100u : sampleRate; }
+    unsigned rate() const { return rateIndex ? sampleRate44k1 : sampleRate48k; }
     bool sameAudioSettings(const Mixer&) const;
     std::array<Channel, stripCount> channels{};
     Level master;

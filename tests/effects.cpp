@@ -1,6 +1,8 @@
 #include "effects/effects.h"
 #include "effects/effect_signal.h"
 #include "signal/signal_path.h"
+#include "math_constants.h"
+#include "sample_rate.h"
 #include <algorithm>
 #include <cmath>
 #include <chrono>
@@ -194,8 +196,8 @@ void signalProperties() {
     setEffectParameters(fx,"12 0 1 100 0 100");
     float last=0;
     int rising=0;
-    for (unsigned pos=0;pos<48000;pos+=blockSize) {
-        for (unsigned j=0;j<blockSize;++j) in[0][j]=.2f*std::sin((pos+j)*440*6.283185307f/48000);
+    for (unsigned pos=0;pos<x32::sampleRate48k;pos+=blockSize) {
+        for (unsigned j=0;j<blockSize;++j) in[0][j]=.2f*std::sin((pos+j)*440*x32::math::tau<float>/x32::sampleRate48k);
         history.readEffects(mixer,wet,dry,blockSize);
         history.feedEffects(mixer,in,wet,blockSize);
         for (unsigned j=0;j<blockSize;++j) {
@@ -225,7 +227,7 @@ void response() {
     changeEffectParameter(fx,17,6);
     changeEffectParameter(fx,18,6);
     double sumIn=0,sumOut=0;
-    for (unsigned pos=0;pos<48000;pos+=blockSize) {
+    for (unsigned pos=0;pos<x32::sampleRate48k;pos+=blockSize) {
         Plane samples{};
         for (unsigned j=0;j<blockSize;++j) samples[j]=.1f*std::sin((pos+j)*.130899694f);
         auto output=samples;
@@ -239,6 +241,6 @@ void response() {
 }
 int main(int argc,char** argv) {
     try { if (argc==2 && std::string(argv[1])=="--timing") { fullRack(true); return 0; }
-        dualPitchPresets(); fullRack(false); signalProperties(); response(); catalogSignal(48000); catalogSignal(44100); routing(); transition(); }
+        dualPitchPresets(); fullRack(false); signalProperties(); response(); catalogSignal(x32::sampleRate48k); catalogSignal(x32::sampleRate44k1); routing(); transition(); }
     catch (const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}
 }

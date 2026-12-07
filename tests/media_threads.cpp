@@ -20,7 +20,7 @@ struct Fixture {
 void backgroundFiles() {
     Fixture fixture;
     auto source = fixture.folder / "input.wav";
-    x32::writeWav(source, std::vector<float>(48000 * 4, .25f));
+    x32::writeWav(source, std::vector<float>(x32::sampleRate48k * 4, .25f));
     auto mix = std::make_unique<x32::Mixer>();
     auto inputs = std::make_unique<x32::Inputs>();
     mix->usbRecordRoutes = {{{x32::directOut + 38}, {x32::directOut + 39}}};

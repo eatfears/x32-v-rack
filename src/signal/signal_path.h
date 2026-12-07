@@ -30,7 +30,7 @@ class ProcessingHistory {
 public:
     ProcessingHistory();
     ~ProcessingHistory();
-    static constexpr int maxDelay = sampleRate / 2;
+    static constexpr int maxDelay = sampleRate48k / 2;
     void reset();
     void setRate(unsigned rate);
     void startTransition(const Mixer& previous, const Mixer& next, ProcessingHistory& tail, unsigned frames);
@@ -48,7 +48,7 @@ public:
     void processGraphic(const Mixer::Effect&,int side,Plane&,unsigned frames);
     void feedEffects(const Mixer&,const std::array<Plane,16>& inputs,const std::array<Plane,16>& wet,unsigned frames);
 private:
-    static constexpr int effectDelaySize=sampleRate*10;
+    static constexpr int effectDelaySize=sampleRate48k*10;
     struct EffectLine {
         int cursor=0,valid=0;
         float low=0,high=0,feedbackLow=0,feedbackHigh=0;
@@ -90,7 +90,7 @@ private:
     const float* priorEffectMemory=nullptr;
     std::array<unsigned,16> forkPosition{};
     void runSlot(const Mixer&,int,const std::array<Plane,16>&,unsigned);
-    unsigned rate = sampleRate;
+    unsigned rate = sampleRate48k;
     struct Strip {
         float hp1 = 0, hp2 = 0;
         struct Envelope {
@@ -127,7 +127,7 @@ private:
 };
 struct Clip : std::vector<float> {
     using std::vector<float>::vector;
-    unsigned rate = sampleRate;
+    unsigned rate = sampleRate48k;
     std::size_t framesAt(unsigned outputRate) const noexcept;
     void readLoop(std::size_t position, unsigned outputRate, float* output, unsigned count) const;
 };

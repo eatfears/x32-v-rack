@@ -13,7 +13,7 @@ void knob(Canvas &c, int x, int y, const Encoder &e, const std::wstring &caption
     c.dial(x, y + 44, 20, e.position);
     c.text(caption, x - 48, y + 62, 96, 21, 15);
 }
-void graph(Canvas &c, int x, int w, int type, const Processing &p, int bandCount = 4, unsigned rate = sampleRate) {
+void graph(Canvas &c, int x, int w, int type, const Processing &p, int bandCount = 4, unsigned rate = sampleRate48k) {
     int y = 125, h = 87;
     c.panel(x, y, w, h, well, 3);
     for (int i = 1; i < 6; ++i)

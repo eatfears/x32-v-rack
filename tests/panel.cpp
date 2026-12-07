@@ -7,6 +7,8 @@
 #include "app/settings.h"
 #include "app/show_store.h"
 #include "signal/meter_ballistics.h"
+#include "math_constants.h"
+#include "sample_rate.h"
 #include <iostream>
 #include <fstream>
 #include <set>
@@ -55,16 +57,16 @@ void setupControls() {
     press(pageRight); press(enc1); press(pageLeft);
     require(mix.lcr && rack.view().tab==1,"cancel initialization without changing the mix");
     turn(enc2,1);
-    require(mix.rate()==48000,"sample rate staged");
+    require(mix.rate()==x32::sampleRate48k,"sample rate staged");
     press(enc2);
-    require(mix.rate()==44100 && decodeSettings(encodeSettings(Settings{mix})).mixer.rate()==44100,
+    require(mix.rate()==x32::sampleRate44k1 && decodeSettings(encodeSettings(Settings{mix})).mixer.rate()==x32::sampleRate44k1,
             "sample rate applies and survives restart");
     require(!rack.ready() && rack.advancePower(GetTickCount64()+2000) && rack.ready(),
             "changing the sample rate reboots the console");
     press(pageLeft); press(pageRight); press(enc2);
-    require(mix.rate()==44100 && rack.ready(),"confirming the current rate does not reboot");
+    require(mix.rate()==x32::sampleRate44k1 && rack.ready(),"confirming the current rate does not reboot");
     turn(enc2,-1); press(enc2);
-    require(mix.rate()==48000,"return to 48 kHz");
+    require(mix.rate()==x32::sampleRate48k,"return to 48 kHz");
     rack.advancePower(GetTickCount64()+2000);
     press(pageRight); press(enc1); turn(enc2,1); press(enc2);
     require(rack.view().setup.remote && rack.view().setup.protocol==1,"remote confirmation");
@@ -173,7 +175,7 @@ void configInitialization() {
     press(enc1); press(pageLeft);
     require(mix.headAmp[3]==75,"cancel keeps current mix");
     press(enc1); press(pageRight);
-    require(mix.headAmp[3]==0 && mix.rate()==44100 && mix.cardMode==2 && rack.view().setup.clockSource==2 &&
+    require(mix.headAmp[3]==0 && mix.rate()==x32::sampleRate44k1 && mix.cardMode==2 && rack.view().setup.clockSource==2 &&
             rack.view().setup.clockOffsetMinutes==offset,"initialize mix preserves system configuration");
     require(rack.scenes().name=="Live" && rack.library()==bank,"console reset preserves show and libraries");
     auto initial=mix.channels[0].taps;
@@ -969,7 +971,7 @@ void usbRecorderControls() {
     std::filesystem::create_directories(folder);
     std::filesystem::path file;
     {
-        UsbRecorder rec(folder,48000);
+        UsbRecorder rec(folder,x32::sampleRate48k);
         Plane left{}, right{};
         left.fill(.25f); right.fill(-.5f);
         for (int i=0; i<2200; ++i) {
@@ -978,7 +980,7 @@ void usbRecorderControls() {
         }
         rec.finish();
         file=rec.path;
-        UsbPlayer player(file,48000);
+        UsbPlayer player(file,x32::sampleRate48k);
         require(player.info.frames==2200*blockSize, "USB recording retains all frames");
         for (int i=0; i<2150; ++i) {
             player.waitBuffered(blockSize);
@@ -1255,14 +1257,14 @@ void oscRemoteUpdates() {
         require(receive(reader,500)==field("hidden/prefs")+field(",b")+word(8)+payload,
                 "hidden/prefs carries the live sample rate in little endian");
         send(reader,field("/-prefs/clockrate"));
-        require(receive(reader,500)==integer("/-prefs/clockrate",rate) && mixer.rate()==(rate ? 44100u : 48000u),
+        require(receive(reader,500)==integer("/-prefs/clockrate",rate) && mixer.rate()==(rate ? x32::sampleRate44k1 : x32::sampleRate48k),
                 "Edit query agrees with the audio rate");
     }
     send(reader,integer("/-prefs/clockrate",1)); receive(reader,500);
     send(reader,integer("/-action/setsrate",1));
-    require(receive(reader,500)==integer("/-action/setsrate",1) && mixer.rate()==48000,"Edit selects 48 kHz");
+    require(receive(reader,500)==integer("/-action/setsrate",1) && mixer.rate()==x32::sampleRate48k,"Edit selects 48 kHz");
     send(reader,integer("/-prefs/clockrate",2));
-    require(receive(reader,20).empty() && mixer.rate()==48000,"invalid rate preserves current mode");
+    require(receive(reader,20).empty() && mixer.rate()==x32::sampleRate48k,"invalid rate preserves current mode");
     send(reader,field("/unsubscribe")+field(",s")+field("hidden/prefs"));
     const std::string clockState="/-stat/aes50/state";
     send(reader,sub("hidden/states",clockState,0,0));
@@ -2438,7 +2440,7 @@ void testSinglePanels(Rack& rack, HWND window, HDC dc, DWORD* pixels, const BITM
         std::array<bool,13> lit{};
         auto c=rackart::controls[id];
         for(int i=0;i<13;++i) {
-            double a=(135+i*22.5)*3.141592653589793/180;
+            double a=(135+i*22.5)*x32::math::pi<double>/180;
             DWORD p=pixels[pixelOffset(c.x+int(std::lround(35.5*std::cos(a))),
                                        c.y+int(std::lround(35.5*std::sin(a))))];
             lit[i] = int((p >> 16) & 255) > int(p & 255) + 60;

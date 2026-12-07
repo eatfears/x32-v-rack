@@ -78,7 +78,7 @@ void checkHost(const std::filesystem::path& exe, int mode, int timingFrames) {
         require(inputs == nIn && outputs == nOut, "channel counts");
         ASIOSampleRate rate{};
         driver->getSampleRate(&rate);
-        require(rate == (mode % 2 ? 44100 : 48000), "console clock");
+        require(rate == (mode % 2 ? x32::sampleRate44k1 : x32::sampleRate48k), "console clock");
         // Порядок дескрипторов DAW произвольный, номера каналов остаются абсолютными.
         for (int in = 0; in < 2; ++in) for (int ch = (in ? inputs : outputs)-1; ch >= 0; --ch) {
             ASIOChannelInfo info{};

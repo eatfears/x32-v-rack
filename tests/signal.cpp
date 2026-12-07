@@ -1,6 +1,7 @@
 #include "signal/mixer.h"
 #include "signal/ports.h"
 #include "media/wav.h"
+#include "math_constants.h"
 #include <array>
 #include <cmath>
 #include <fstream>
@@ -959,7 +960,7 @@ void analyzerAndParallelDynamics() {
     Inputs in;
     auto& p = m.channel(0).processing;
     in.local[0].resize(960);
-    for (size_t j=0;j<960;++j) in.local[0][j]=0.5f*std::sin(2*3.141592653589793*1250*j/sampleRate);
+    for (size_t j=0;j<960;++j) in.local[0][j]=0.5f*std::sin(x32::math::tau<double>*1250*j/sampleRate48k);
     Connections cables;
     Analyzer analyzer;
     ProcessingHistory history;
@@ -1085,7 +1086,7 @@ void monitorSignal() {
     render();
     check(near(b->left[60], 1), "alternate oscillator frequency");
     render();
-    check(near(b->left[0], std::sin(64 * 2 * 3.14159265f * 200 / sampleRate)), "continuous phase between blocks");
+    check(near(b->left[0], std::sin(64 * x32::math::tau<float> * 200 / sampleRate48k)), "continuous phase between blocks");
     history.reset();
     m.oscillator.type = 1;
     render();
@@ -1114,20 +1115,20 @@ void sampleRateSwitch() {
     mixer.channels[0].pan = -50;
     inputs.local[0].resize(480);
     for (size_t i = 0; i < inputs.local[0].size(); ++i)
-        inputs.local[0][i] = float(0.12 * std::sin(i * 2 * 3.141592653589793 * 220 / sampleRate));
+        inputs.local[0][i] = float(0.12 * std::sin(i * x32::math::tau<double> * 220 / sampleRate48k));
     mixer.rateIndex = 1;
     check(inputs.mixLength(mixer) == 441, "clip duration at 44.1 kHz");
     const auto path = std::filesystem::path("signal-rate-test.wav");
     writeMainWav(path, mixer, inputs);
     auto clip = readWav(path);
-    check(clip.rate == 44100 && clip.size() == 441, "44.1 kHz WAV header and length");
-    const double phase = 2 * 3.141592653589793 * 220 * 100 / 44100;
+    check(clip.rate == sampleRate44k1 && clip.size() == 441, "44.1 kHz WAV header and length");
+    const double phase = x32::math::tau<double> * 220 * 100 / sampleRate44k1;
     check(std::abs(clip[100] - 0.12 * std::sin(phase)) < 0.00005, "test tone retains pitch");
     inputs.local[0] = std::move(clip);
     mixer.rateIndex = 0;
     writeCardWav(path, mixer, inputs);
     clip = readWav(path);
-    check(clip.rate == 48000 && clip.size() == 480, "44.1 kHz source exported at 48 kHz");
+    check(clip.rate == sampleRate48k && clip.size() == 480, "44.1 kHz source exported at 48 kHz");
     std::filesystem::remove(path);
 }
 void routesAndFiles() {
