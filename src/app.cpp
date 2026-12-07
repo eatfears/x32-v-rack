@@ -478,9 +478,8 @@ void tick(App& app) {
         app.rack.audioLoad = load;
         app.nextLoadRefresh = now + 100;
     }
-    const float release = app.rack.socketRelease();
     for (int p = 0; p < x32::socketCount; ++p)
-        changed |= app.rack.signal[p].update(app.monitor.socketPeak(p), release);
+        changed |= app.rack.signal[p].update(app.monitor.socketPeak(p));
     auto meters = app.monitor.meters(app.rack.spectrum);
     changed |= (app.rack.view().page == rackart::monitorKey &&
                 (meters.oscillator != app.rack.meters.oscillator ||

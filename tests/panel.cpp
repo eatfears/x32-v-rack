@@ -6,6 +6,7 @@
 #include "ui/rack_layout.h"
 #include "app/settings.h"
 #include "app/show_store.h"
+#include "signal/meter_ballistics.h"
 #include <iostream>
 #include <fstream>
 #include <set>
@@ -2483,16 +2484,19 @@ void testSinglePanels(Rack& rack, HWND window, HDC dc, DWORD* pixels, const BITM
     };
     auto litSocket = [](float peak) {
         rackart::SocketSignal signal{};
-        signal.update(peak, 1.f);
+        signal.update(peak);
         return signal;
     };
+    require(x32::meterEnvelope(1.f, 1.f, 20.f) == 1.f, "meter envelope attacks instantly to the peak");
+    const float fell = x32::meterEnvelope(1.f, 0.f, 20.f);
+    require(fell > .36f && fell < .38f, "meter envelope falls by 1/e over one time constant");
     rackart::SocketSignal envelope{};
-    envelope.update(1.f, .1f);
+    envelope.update(1.f);
     require(envelope.brightness == 255 && envelope.clipped, "signal marker reaches a transient peak on the first frame");
-    envelope.update(0.f, .1f);
-    require(envelope.brightness == 230 && !envelope.clipped, "signal marker fades out");
-    envelope.update(.25f, 1.f);
-    require(envelope.brightness == 128 && !envelope.update(.25f, .1f),
+    envelope.update(0.f);
+    require(envelope.brightness == 0 && !envelope.clipped, "signal marker falls to silence");
+    envelope.update(.25f);
+    require(envelope.brightness == 128 && !envelope.update(.25f),
             "a steady tone holds a steady intermediate brightness");
     auto quiet = phonesPixels();
     connections.channel[x32::phones] = 0;

@@ -1,4 +1,5 @@
 #include "audio_engine.h"
+#include "signal/meter_ballistics.h"
 #include "platform/audio_thread.h"
 #include <stdexcept>
 
@@ -59,8 +60,7 @@ void AudioEngine::stop() {
     analyzer.stop();
     remoteAnalyzer.stop();
     publishedSpectrum = {};
-    for (auto& peak : peaks) peak.store(0);
-    lastSocketPeaks.fill(0.f);
+    for (auto& level : socketLevels) level.store(0.f, std::memory_order_relaxed);
     left = right = 0;
 }
 void AudioEngine::setPlayer(x32::UsbPlaybackFeed* value) {
@@ -74,9 +74,7 @@ void AudioEngine::setRecorder(x32::UsbRecordFeed* value) {
     while (feedReaders.load()) std::this_thread::yield();
 }
 float AudioEngine::socketPeak(int port) {
-    float value = peaks[port].exchange(-1.f, std::memory_order_relaxed);
-    if (value >= 0.f) lastSocketPeaks[port] = value;
-    return lastSocketPeaks[port];
+    return socketLevels[port].load(std::memory_order_relaxed);
 }
 x32::MeterLevels AudioEngine::meters(x32::Spectrum& spectrum) {
     std::lock_guard<std::mutex> guard(meterMutex);
@@ -97,10 +95,8 @@ void AudioEngine::updateConnections(const x32::Connections& value) {
 }
 void AudioEngine::unplug(int port) {
     std::lock_guard<std::mutex> guard(mixerMutex);
-    if (port >= x32::xlrIn && port < x32::xlrOut && pendingCables.channel[port] >= 0) {
-        peaks[port].store(0.f, std::memory_order_relaxed);
-        lastSocketPeaks[port] = 0.f;
-    }
+    if (port >= x32::xlrIn && port < x32::xlrOut && pendingCables.channel[port] >= 0)
+        socketLevels[port].store(0.f, std::memory_order_relaxed);
     pendingCables.unplug(port);
 }
 void AudioEngine::process(float* output, const float* input, unsigned frames) noexcept {
@@ -135,18 +131,46 @@ void AudioEngine::render(float* output, const float* input, unsigned frames) {
                                    outputChannels, frames, nullptr, &history, transition.get(), &analyzer,
                                    activeMeters.tap, &remoteAnalyzer, activeMeters.remote, recorder.load(), player.load(), card);
     position += frames;
-    // Keep transients from every audio block until the UI samples this port.
-    for (int p = 0; p < x32::socketCount; ++p) {
-        float pending = peaks[p].load(std::memory_order_relaxed);
-        float peak = levels.sockets[p];
-        while (peak > pending &&
-               !peaks[p].compare_exchange_weak(pending, peak, std::memory_order_relaxed)) {}
-    }
+    const float dtMs = 1000.f * frames / mix.current().rate();
+    for (int p = 0; p < x32::socketCount; ++p)
+        socketLevels[p].store(x32::meterEnvelope(socketLevels[p].load(std::memory_order_relaxed),
+                                                 levels.sockets[p], dtMs), std::memory_order_relaxed);
     std::unique_lock<std::mutex> meters(meterMutex, std::try_to_lock);
     if (meters.owns_lock()) {
-        meterLevels = levels.meters;
+        publishMeters(levels.meters, dtMs);
         publishedSpectrum.updateFrom(analyzer.spectrum());
     }
-    left = levels.main.left;
-    right = levels.main.right;
+    left = x32::meterEnvelope(left.load(std::memory_order_relaxed), levels.main.left, dtMs);
+    right = x32::meterEnvelope(right.load(std::memory_order_relaxed), levels.main.right, dtMs);
+}
+
+void AudioEngine::publishMeters(const x32::MeterLevels& measured, float dtMs) {
+    const x32::MeterLevels previous = meterLevels;
+    meterLevels = measured;
+    auto& state = meterLevels;
+    for (int i = 0; i < x32::dcaStrip; ++i) {
+        state.strips[i] = x32::meterEnvelope(previous.strips[i], measured.strips[i], dtMs);
+        state.post[i] = x32::meterEnvelope(previous.post[i], measured.post[i], dtMs);
+        for (int k = 0; k < x32::sendCount(i); ++k)
+            state.sends[i][k] = x32::meterEnvelope(previous.sends[i][k], measured.sends[i][k], dtMs);
+    }
+    for (int i = 0; i < x32::patchCount; ++i)
+        state.outputs[i] = x32::meterEnvelope(previous.outputs[i], measured.outputs[i], dtMs);
+    for (int i = 0; i < x32::fxStrip; ++i)
+        state.inputs[i] = x32::meterEnvelope(previous.inputs[i], measured.inputs[i], dtMs);
+    for (int side = 0; side < 16; ++side) {
+        for (int k = 0; k < 5; ++k)
+            state.fxBands[side][k] = x32::meterEnvelope(previous.fxBands[side][k], measured.fxBands[side][k], dtMs);
+        state.fxInputs[side] = x32::meterEnvelope(previous.fxInputs[side], measured.fxInputs[side], dtMs);
+        state.fxOutputs[side] = x32::meterEnvelope(previous.fxOutputs[side], measured.fxOutputs[side], dtMs);
+    }
+    for (int side = 0; side < 2; ++side) {
+        state.usbRecord[side] = x32::meterEnvelope(previous.usbRecord[side], measured.usbRecord[side], dtMs);
+        state.usbPlay[side] = x32::meterEnvelope(previous.usbPlay[side], measured.usbPlay[side], dtMs);
+    }
+    state.monitor.left = x32::meterEnvelope(previous.monitor.left, measured.monitor.left, dtMs);
+    state.monitor.right = x32::meterEnvelope(previous.monitor.right, measured.monitor.right, dtMs);
+    state.mono = x32::meterEnvelope(previous.mono, measured.mono, dtMs);
+    state.oscillator = x32::meterEnvelope(previous.oscillator, measured.oscillator, dtMs);
+    state.talkLevel = x32::meterEnvelope(previous.talkLevel, measured.talkLevel, dtMs);
 }

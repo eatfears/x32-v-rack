@@ -127,12 +127,10 @@ public:
     x32::RtaView rtaView(const x32::Mixer&, bool windowVisible) const;
     int stripDb(int strip) const;
     int rotaryAt(int x, int y) const;
-    float socketRelease();
     std::array<rackart::SocketSignal, x32::socketCount> signal{};
     std::array<int, 2> mainDb{-100, -100};
 
 private:
-    std::chrono::steady_clock::time_point lastSocketRefresh{};
     bool centerZoom = false, pressedDisplay = false;
     float centerAmount = 0.f, centerFrom = 0.f;
     ULONGLONG centerChangedAt = 0;

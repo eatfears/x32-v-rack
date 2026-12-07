@@ -10,19 +10,18 @@ inline constexpr float height = float(width) * heightMm / widthMm;
 // Chassis bounds in full panel coordinates, including the curved front edge.
 inline constexpr int bodyInset(bool rear) { return rear ? 91 : 79; }
 struct SocketSignal {
-    float envelope = 0.f;
     int brightness = 0;
     bool clipped = false;
 
-    bool update(float peak, float release) {
-        float target = peak > 0.f ? std::sqrt(std::min(peak, 1.f)) : 0.f;
-        if (target >= envelope) envelope = target;
-        else envelope += (target - envelope) * release;
-        if (target == 0.f && envelope < .001f) envelope = 0.f;
+    // Map a smoothed peak (linear, full scale = 1.0) to the socket LED. The
+    // level envelope itself lives in the audio engine (signal/meter_ballistics.h);
+    // this only applies the perceptual LED transfer.
+    bool update(float level) {
+        const bool clip = level >= 1.f;
+        const float envelope = std::sqrt(std::min(level, 1.f));
         int next = int(std::lround(255.f * envelope));
-        if (target > 0.f) next = std::max(1, next);
-        bool clip = peak >= 1.f;
-        bool changed = next != brightness || clip != clipped;
+        if (level > 0.f) next = std::max(1, next);
+        const bool changed = next != brightness || clip != clipped;
         brightness = next;
         clipped = clip;
         return changed;

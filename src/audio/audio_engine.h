@@ -53,7 +53,7 @@ private:
     unsigned outputChannels{};
     std::size_t position{};
     std::atomic<float> left{0}, right{0};
-    std::array<std::atomic<float>, x32::socketCount> peaks{};
-    std::array<float, x32::socketCount> lastSocketPeaks{};
+    std::array<std::atomic<float>, x32::socketCount> socketLevels{};
     void render(float*, const float*, unsigned);
+    void publishMeters(const x32::MeterLevels&, float dtMs);
 };

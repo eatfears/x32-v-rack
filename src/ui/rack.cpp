@@ -678,13 +678,6 @@ void Rack::cancel(x32::Mixer& m) {
     knobGesture = KnobGesture::pending;
     pressedLatch = pressedEar = pressedSocket = pressedControl = -1;
 }
-float Rack::socketRelease() {
-    const auto now = std::chrono::steady_clock::now();
-    const std::chrono::duration<float, std::milli> elapsed = now - lastSocketRefresh;
-    lastSocketRefresh = now;
-    return 1.f - std::exp(-elapsed.count() / 20.f);
-}
-
 namespace {
 void renderPlate(PanelBitmap& bitmap, const Gdiplus::Rect& region, bool rear, TextureBrush& texture,
                  Bitmap& brand, Bitmap& model) {
