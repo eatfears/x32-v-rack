@@ -629,6 +629,12 @@ struct App {
 - (void)fullscreen:(id)sender {
     [self.window toggleFullScreen:sender];
 }
+- (void)lcdFirmware:(NSMenuItem *)sender {
+    app->rack.setLcdProfile(static_cast<lcd::Profile>(sender.tag), app->mixer);
+    for (NSMenuItem *entry in sender.menu.itemArray)
+        entry.state = entry == sender ? NSControlStateValueOn : NSControlStateValueOff;
+    self.view.needsDisplay = YES;
+}
 - (void)driver:(id)sender {
     (void)sender;
     auto alert = [NSAlert new];
@@ -789,6 +795,15 @@ struct App {
             entry.target = self;
             if ([item[0] isEqualToString:@"More cables"])
                 entry.state = app->rack.showAudioCables ? NSControlStateValueOn : NSControlStateValueOff;
+        }
+        auto firmware = [emulator.submenu addItemWithTitle:@"LCD Firmware" action:nullptr keyEquivalent:@""];
+        firmware.submenu = [NSMenu new];
+        for (auto profile : {lcd::Profile::classic, lcd::Profile::v4_13}) {
+            auto entry = [firmware.submenu addItemWithTitle:(profile == lcd::Profile::classic ? @"Classic" : @"4.13 (Preview)")
+                                                    action:@selector(lcdFirmware:) keyEquivalent:@""];
+            entry.target = self;
+            entry.tag = static_cast<NSInteger>(profile);
+            entry.state = app->rack.view().profile == profile ? NSControlStateValueOn : NSControlStateValueOff;
         }
         NSApp.mainMenu = menu;
         MIDIClientCreate(CFSTR("X32 Rack"), nullptr, nullptr, &app->midiClient);

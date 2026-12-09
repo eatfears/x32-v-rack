@@ -80,6 +80,7 @@ if(WIN32 OR APPLE)
   endif()
   target_sources(x32_media PRIVATE src/media/usb_recorder.cpp)
   add_library(x32_console STATIC
+    src/lcd/tab_catalog.cpp
     src/console/setup.cpp
     src/platform/host_network.cpp
     src/console/library.cpp
@@ -91,6 +92,7 @@ if(WIN32 OR APPLE)
   target_link_libraries(x32_console PUBLIC x32_core)
 
   add_library(x32_panel STATIC
+    src/lcd/navigation.cpp
     src/ui/drawing.cpp
     src/ui/rack.cpp
     src/ui/rack_art.cpp
@@ -208,6 +210,13 @@ if(BUILD_TESTING)
       target_compile_definitions(scene_names_test PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     endif()
     add_test(NAME scene_file_names COMMAND scene_names_test)
+    add_executable(lcd_navigation_test tests/lcd_navigation.cpp)
+    target_link_libraries(lcd_navigation_test PRIVATE x32_panel)
+    if(WIN32)
+      target_sources(lcd_navigation_test PRIVATE src/resources/panel.rc)
+      target_compile_definitions(lcd_navigation_test PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    endif()
+    add_test(NAME lcd_navigation COMMAND lcd_navigation_test)
   endif()
   if(WIN32)
     add_executable(xusb_test tests/xusb.cpp src/audio/xusb_card.cpp)

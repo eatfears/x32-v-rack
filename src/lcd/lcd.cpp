@@ -23,7 +23,7 @@ void drawText(Gdiplus::Graphics& g, const std::wstring& s, int x, int y, int w, 
     if (s.empty())
         return;
     Font font(family, float(size), (bold ? FontStyleBold : 0) | (italic ? FontStyleItalic : 0), UnitPixel);
-    SolidBrush brush(rgb(color == ink ? 0x18232c : color));
+    SolidBrush brush(rgb(color));
     StringFormat format(StringFormat::GenericTypographic());
     format.SetFormatFlags(StringFormatFlagsNoWrap);
     format.SetAlignment(alignment);
@@ -50,9 +50,9 @@ void Canvas::stripIcon(int icon, int x, int y) {
     g.DrawImage(stripIcons, Gdiplus::Rect(x+4,y,31,31), icon%columns*tile, icon/columns*tile, tile,tile,UnitPixel);
 }
 void Canvas::check(int x, int y, const wchar_t* name, bool enabled, int width) {
-    box(x, y+3, 11, 11, border);
-    box(x+2, y+5, 7, 7, enabled ? amber : face);
-    text(name, x+15, y, width, 18, 14, ink, false, true);
+    box(x, y+3, 11, 11, colors.border);
+    box(x+2, y+5, 7, 7, enabled ? colors.amber : colors.face);
+    text(name, x+15, y, width, 18, 14, colors.textInk, false, true);
 }
 void Canvas::spectrum(int x, int y, int w, int h, const x32::Spectrum& data, bool history,
                       int gainDb, bool autoGain, int opacity) {
@@ -60,9 +60,9 @@ void Canvas::spectrum(int x, int y, int w, int h, const x32::Spectrum& data, boo
     constexpr int bands = x32::Spectrum::bands, rows = x32::Spectrum::rows;
     std::array<DWORD,bands*rows> pixels;
     DWORD alpha = (DWORD(255*opacity/100) << 24);
-    constexpr DWORD palette[] = {0x112649,0x184bb4,0x159dde,0x38c879,0xf2da46,0xff842a,0xff3929};
+    const auto& palette = colors.spectrum;
     constexpr int rangeDb = 48, maxAutoGainDb = 24;
-    constexpr int colorStepDb = rangeDb / (int(std::size(palette)) - 1);
+    const int colorStepDb = rangeDb / (int(std::size(palette)) - 1);
     for (int j = 0; j < rows; ++j) {
         const auto& row = history ? data.history[(data.next() + rows - 1 - j) % rows] : data.latest();
         int gain = autoGain ? std::clamp(122 - int(*std::max_element(row.begin(),row.end())),0,maxAutoGainDb) : gainDb;
@@ -90,7 +90,7 @@ void Canvas::panel(int x, int y, int w, int h, DWORD color, int radius) {
     path.AddArc(x, y + h - d, d, d, 90, 90);
     path.CloseFigure();
     SolidBrush brush(rgb(color));
-    Pen pen(rgb(border), 1.5f);
+    Pen pen(rgb(colors.border), 1.5f);
     g.FillPath(&brush, &path);
     g.DrawPath(&pen, &path);
 }
@@ -107,21 +107,21 @@ void Canvas::textRight(const std::wstring &s, int x, int y, int w, int h, int si
     drawText(g, s, x, y, w, h, size, color, bold, StringAlignmentFar, italic, family);
 }
 void Canvas::badge(const std::wstring &s, int x, int y, int w, bool on) {
-    panel(x, y, w, 20, on ? amber : well, 3);
-    text(s, x, y, w, 20, 15, on ? ink : paper, true);
+    panel(x, y, w, 20, on ? colors.amber : colors.well, 3);
+    text(s, x, y, w, 20, 15, on ? colors.textInk : colors.paper, true);
 }
 void Canvas::readout(const std::wstring &s, int x, int y, int w, const std::wstring &unit) {
     if (!unit.empty()) {
         w -= 20;
         text(unit, x + w, y, 20, 22, 13);
     }
-    box(x, y, w, 22, border);
-    box(x + 1, y + 1, w - 2, 20, paper);
-    text(s, x, y, w, 22, 16, ink, false, false, false, L"Segoe UI Semibold");
+    box(x, y, w, 22, colors.border);
+    box(x + 1, y + 1, w - 2, 20, colors.paper);
+    text(s, x, y, w, 22, 16, colors.textInk, false, false, false, L"Segoe UI Semibold");
 }
 void Canvas::dial(int x, int y, int r, float position) {
     float sweep = 280 * std::clamp(position, 0.f, 1.f);
-    Pen ring(rgb(border), 3.f), indicator(rgb(ink), 3.f), active(rgb(amber), 4.f);
+    Pen ring(rgb(colors.border), 3.f), indicator(rgb(colors.ink), 3.f), active(rgb(colors.amber), 4.f);
     g.DrawArc(&ring, x - r, y - r, 2 * r, 2 * r, 130, 280);
     if (sweep > 0)
         g.DrawArc(&active, RectF(float(x - r), float(y - r), 2.f * r, 2.f * r), 130.f, sweep);
@@ -130,12 +130,12 @@ void Canvas::dial(int x, int y, int r, float position) {
     g.DrawLine(&indicator, float(x), float(y), x + (r - 4) * std::cos(a), y + (r - 4) * std::sin(a));
 }
 void Canvas::meter(int x, int y, int w, int h, float db) {
-    box(x, y, w, h, well);
+    box(x, y, w, h, colors.well);
     for (int i = 0; i < levelRows; ++i) {
         bool lit = db >= levelDb[i];
-        DWORD color = i == 0 ? (lit ? 0xef7051 : 0x624b4c)
-                    : i <= levelRows / 2 ? (lit ? amber : 0x656044)
-                                         : (lit ? 0x85c45f : 0x455b43);
+        DWORD color = i == 0 ? (lit ? colors.clipLit : colors.clipUnlit)
+                    : i <= levelRows / 2 ? (lit ? colors.amber : colors.meterAmberUnlit)
+                                         : (lit ? colors.meterGreenLit : colors.meterGreenUnlit);
         box(x + 2, y + i * h / levelRows, w - 4, rowHeight(i, h, levelRows), color);
     }
 }
@@ -151,15 +151,15 @@ void Canvas::meterLabels(int x, int y, int w, int h, int fontSize, DWORD color, 
 void Canvas::gainReduction(int x, int y, int w, int h, float db, int rows, int dbPerRow) {
     for (int i = 0; i < rows; ++i)
         box(x, y + i * h / rows, w, rowHeight(i, h, rows),
-            db > 0 && db >= i * dbPerRow ? 0xef7051 : 0x624b4c);
+            db > 0 && db >= i * dbPerRow ? colors.clipLit : colors.clipUnlit);
 }
 void Canvas::fader(int x, int y, int w, int h, float position, float db) {
-    panel(x, y, w, h, well, 3);
+    panel(x, y, w, h, colors.well, 3);
     int rail = x + w / 3;
-    box(rail - 1, y + 5, 3, h - 10, background);
+    box(rail - 1, y + 5, 3, h - 10, colors.background);
     int at = y + 3 + int((1 - std::clamp(position, 0.f, 1.f)) * (h - 17));
-    box(rail - 5, at, 11, 11, paper);
-    box(rail - 5, at + 5, 11, 2, tab);
+    box(rail - 5, at, 11, 11, colors.paper);
+    box(rail - 5, at + 5, 11, 2, colors.tab);
     meter(x + w / 2, y + 3, w / 2 - 2, h - 6, db);
 }
 void Canvas::status(const std::wstring &strip, const std::wstring &source, const SYSTEMTIME &now,
@@ -167,78 +167,77 @@ void Canvas::status(const std::wstring &strip, const std::wstring &source, const
                     const std::wstring& sceneName, const std::wstring& nextScene,
                     const std::wstring& usbName, const wchar_t* elapsed, bool recording, bool playing) {
     activeTabWidth=0;
-    box(0, 0, 800, 480, background);
+    box(0, 0, 800, 480, colors.background);
     panel(2, 2, 91, 78);
-    text(strip, 6, 4, 83, 24, 17, ink, true, true);
-    text(source, 6, 53, 82, 22, 16, ink, false, true);
+    text(strip, 6, 4, 83, 24, 17, colors.textInk, true, true);
+    text(source, 6, 53, 82, 22, 16, colors.textInk, false, true);
     stripIcon(icon, 26, 26);
     if (color % 8) box(88, 6, 4, 69, stripColors[color % 8]);
-    panel(97, 2, 64, 43, tab);
+    panel(97, 2, 64, 43, colors.tab);
     wchar_t number[8] = L"--";
     if (currentScene >= 0) swprintf_s(number,L"%02d",currentScene+1);
-    text(number, 97, 2, 64, 43, 33, amber);
+    text(number, 97, 2, 64, 43, 33, colors.amber);
     panel(162, 2, 153, 43);
     auto state = g.Save();
     g.SetClip(Gdiplus::Rect(162, 2, 154, 21), CombineModeIntersect);
-    panel(162, 2, 153, 43, tab);
+    panel(162, 2, 153, 43, colors.tab);
     g.Restore(state);
-    line(163, 23, 314, 23, border);
-    text(sceneName,168,2,144,20,16,amber,true,true);
-    text(nextScene, 168, 23, 144, 20, 16, ink, false, true);
+    line(163, 23, 314, 23, colors.border);
+    text(sceneName,168,2,144,20,16,colors.amber,true,true);
+    text(nextScene, 168, 23, 144, 20, 16, colors.textInk, false, true);
     panel(316, 2, 180, 43);
-    line(317, 23, 495, 23, border);
-    line(391, 24, 391, 43, border);
-    line(418, 24, 418, 43, border);
-    text(usbName, 320, 3, 172, 20, 15, ink, false, true);
+    line(317, 23, 495, 23, colors.border);
+    line(391, 24, 391, 43, colors.border);
+    line(418, 24, 418, 43, colors.border);
+    text(usbName, 320, 3, 172, 20, 15, colors.textInk, false, true);
     text(elapsed, 317, 24, 74, 20, 15);
-    if (recording) ellipse(400, 28, 12, 12, 0xd84035, ink);
-    else if (playing) text(L"▶",391,24,26,20,14,ink,true);
-    else box(400, 29, 10, 10, ink);
+    if (recording) ellipse(400, 28, 12, 12, colors.recordLed, colors.ink);
+    else if (playing) text(L"▶",391,24,26,20,14,colors.textInk,true);
+    else box(400, 29, 10, 10, colors.ink);
     text(recording ? L"REC" : playing ? L"PLAY" : L"STOP", 419, 24, 76, 20, 15);
     panel(498, 2, 166, 43);
-    line(581, 3, 581, 44, border);
-    line(499, 23, 663, 23, border);
+    line(581, 3, 581, 44, colors.border);
+    line(499, 23, 663, 23, colors.border);
     const auto statusField = [&](int x, int y, DWORD light, const wchar_t* label, const wchar_t* value) {
         box(x + 5, y + 7, 7, 7, light);
-        text(label, x + 17, y, 18, 20, 15, ink, false, true);
-        text(value, x + 37, y, 45, 20, 15, ink, false, true);
+        text(label, x + 17, y, 18, 20, 15, colors.textInk, false, true);
+        text(value, x + 37, y, 45, 20, 15, colors.textInk, false, true);
     };
-    constexpr DWORD inactive = 0x92a6b8, ready = 0x78cd60, unlocked = 0xe94e3d;
     constexpr const wchar_t* clockLabels[] = {L"L", L"A", L"B", L"C"};
-    statusField(498, 2, inactive, L"A:", L"–");
-    statusField(498, 23, inactive, L"B:", L"–");
-    statusField(581, 2, clockSource == 0 ? ready : unlocked, clockLabels[clockSource], rate == x32::sampleRate44k1 ? L"44.1K" : L"48K");
-    statusField(581, 23, ready, L"C:", L"X-USB");
+    statusField(498, 2, colors.statusInactive, L"A:", L"–");
+    statusField(498, 23, colors.statusInactive, L"B:", L"–");
+    statusField(581, 2, clockSource == 0 ? colors.statusReady : colors.statusUnlocked, clockLabels[clockSource], rate == x32::sampleRate44k1 ? L"44.1K" : L"48K");
+    statusField(581, 23, colors.statusReady, L"C:", L"X-USB");
     wchar_t time[12];
     swprintf_s(time, L"%02d:%02d", now.wHour, now.wMinute);
-    panel(666, 2, 131, 43, tab);
-    textRight(time, 667, 2, 99, 43, 29, amber);
+    panel(666, 2, 131, 43, colors.tab);
+    textRight(time, 667, 2, 99, 43, 29, colors.amber);
     swprintf_s(time, L":%02d", now.wSecond);
-    text(time, 764, 18, 31, 24, 17, amber);
+    text(time, 764, 18, 31, 24, 17, colors.amber);
 }
 void Canvas::pageBody(bool fullHeight) {
-    panel(2, 83, 795, fullHeight ? 394 : 308, face, 6);
-    if (activeTabWidth) box(activeTabX+1,80,activeTabWidth-2,6,face);
+    panel(2, 83, 795, fullHeight ? 394 : 308, colors.face, 6);
+    if (activeTabWidth) box(activeTabX+1,80,activeTabWidth-2,6,colors.face);
 }
 void Canvas::tabTitle(int x, int w, const wchar_t *name, bool selected, bool available) {
     if (selected) { activeTabX=x; activeTabWidth=w; }
     int top = selected ? 48 : 54;
-    panel(x, top, w, 87 - top, selected ? face : tab, 7);
+    panel(x, top, w, 87 - top, selected ? colors.face : colors.tab, 7);
     const auto hint = g.GetTextRenderingHint();
     g.SetTextRenderingHint(TextRenderingHintAntiAlias);
-    text(name, x, top, w, 82 - top, 17, available ? ink : border, true, false, true);
+    text(name, x, top, w, 82 - top, 17, available ? colors.textInk : colors.border, true, false, true);
     g.SetTextRenderingHint(hint);
 }
 void Canvas::verticalText(const std::wstring& label,int x,int bottom,int width,int height) {
     auto state = g.Save();
     g.TranslateTransform(float(x),float(bottom));
     g.RotateTransform(-90);
-    text(label,0,0,width,height,13,ink,false,true);
+    text(label,0,0,width,height,13,colors.textInk,false,true);
     g.Restore(state);
 }
 void Canvas::encoder(int i, const Encoder &e) {
     int x = i * 800 / 6 + 2, w = (i + 1) * 800 / 6 - x - 3;
-    panel(x, 396, w, 80, face, 6);
+    panel(x, 396, w, 80, colors.face, 6);
     if (e.position >= 0)
         dial(x + 22, 425, 18, e.position);
     int left = e.position >= 0 ? 42 : 3;

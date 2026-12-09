@@ -331,23 +331,42 @@ void Rack::restoreView(const PanelView& saved, const x32::Mixer& m) {
     setup.addressDraft.reset();
     refreshNetworkLink();
     if (page == usbKey) refreshTracks();
-    if (page == utilityKey) { page = homeKey; tab = layer = 0; }
-    if (page==effectsKey) {
-        if (tab>0) fxSlot=std::min(tab,8)-1;
-        layer=tab ? std::clamp(layer,0,(int(x32::effectControls(m.effects[fxSlot].type).size())-1)/6) : 0;
-    }
-    tab = std::min(tab, lastTab(page));
-    if (page == homeKey && !homeTabAvailable(displayStrip, tab)) tab = layer = 0;
-    if (page == homeKey) layer = std::min(layer, x32::HomePage::layers(displayStrip,tab)-1);
-    if (page == setupKey) {
-        layer = tab == 5 ? std::clamp(layer,0,1) : 0;
-        enterSetupTab();
-    }
+    lcd::normalizeRoute(*this, displayStrip, m);
+    if (page == setupKey) enterSetupTab();
     mixRow = std::min(mixRow, mixRows(displayStrip) - 1);
     if (x32::sendCount(displayStrip) != 16) sendStart = 0;
     if (page == routingKey && tab == 2) outputNumber = std::min(outputNumber, 7);
     syncSource(m);
 }
+void Rack::setLcdProfile(lcd::Profile requested, const x32::Mixer& m) {
+    if (profile == requested) return;
+    if (libraryOrigin) {
+        page = libraryOrigin->page;
+        tab = libraryOrigin->tab;
+        layer = libraryOrigin->layer;
+    }
+    const auto oldSection = lcd::section(profile, page);
+    const int id = oldSection.tabs[tab].id;
+    profile = requested;
+    tab = lcd::section(profile, page).indexOf(id);
+    if (tab < 0) {
+        page = homeKey;
+        tab = layer = 0;
+    }
+
+    channelUtility = usbFoldersOpen = sceneUtility = routingUtility = muteGroupsOpen = false;
+    libraryOrigin.reset();
+    libraryDialog = LibraryDialog::none;
+    pendingImport.reset();
+    scenePrompt = ScenePrompt::none;
+    setupChoices = {};
+    setup.addressDraft.reset();
+    confirmingInit = editingName = false;
+    notice.clear();
+    lcd::normalizeRoute(*this, displayStrip, m);
+    syncSource(m);
+}
+
 void Rack::syncSource(const x32::Mixer& m) {
     routingChoices = {};
     routingPlayback = m.playback;
@@ -375,9 +394,8 @@ void Rack::select(int strip, x32::Mixer& m, bool followSolo) {
     panelStrip = displayStrip = strip;
     mixRow = 0;
     if (strip >= x32::stereoStrip && tab == 0) layer = 0;
-    if (page == homeKey && !homeTabAvailable(strip, tab)) tab = layer = 0;
+    if (page == homeKey) lcd::normalizeRoute(*this, displayStrip, m);
     sendStart = 0;
-    if (page == homeKey) layer = std::min(layer,x32::HomePage::layers(displayStrip,tab)-1);
     if (page == homeKey && tab == 5 && displayStrip >= x32::busStrip) layer = 0;
     syncSource(m);
 }
@@ -564,26 +582,14 @@ void Rack::click(int id, x32::Mixer& m) {
             enterSetupTab();
             return;
         }
-        int last = lastTab(page);
-        int direction = id == pageRight ? 1 : -1;
-        do {
-            tab = std::clamp(tab + direction, 0, last);
-        } while (page == homeKey && !homeTabAvailable(displayStrip, tab));
+        tab = lcd::nextTab(profile, page, displayStrip, tab, id == pageRight ? 1 : -1);
         layer = outputNumber = 0;
         if (page == effectsKey && tab) fxSlot = tab-1;
         if (page==libraryKey) lastLibraryTab=tab;
         if (page == setupKey) enterSetupTab();
         syncSource(m);
     } else if (id == layerUp || id == layerDown) {
-        int step = id == layerDown ? 1 : -1;
-        if (page==effectsKey && tab>0)
-            layer=std::clamp(layer+step,0,(int(x32::effectControls(m.effects[tab-1].type).size())-1)/6);
-        else if (page == setupKey && tab == 5)
-            layer = std::clamp(layer + step,0,1);
-        else if (page == homeKey && tab == 4)
-            layer = x32::HomePage::moveBand(displayStrip,m.channel(displayStrip).processing,layer,step);
-        else if (page == homeKey)
-            layer = std::clamp(layer + step,0,x32::HomePage::layers(displayStrip,tab)-1);
+        layer = lcd::nextLayer(*this, displayStrip, m, id == layerDown ? 1 : -1);
     } else {
         control(id, 0, true, m);
     }

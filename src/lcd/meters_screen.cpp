@@ -4,7 +4,6 @@
 
 namespace {
 using lcd::Canvas;
-constexpr DWORD field = 0xcbdbe8, rim = 0x879aaf, slot = 0x414655;
 constexpr int scaleWidth = 19;
 
 struct BankArea {
@@ -14,9 +13,9 @@ struct BankArea {
 
 void heading(Canvas& c, int x, int w, int y, const std::wstring& title) {
     const int gap = std::min(w, 10 + int(title.size()) * 8);
-    c.line(x, y + 10, x + w, y + 10, lcd::border);
-    c.box(x + (w - gap) / 2, y, gap, 19, field);
-    c.text(title, x, y, w, 19, 14, lcd::ink, true);
+    c.line(x, y + 10, x + w, y + 10, c.colors.border);
+    c.box(x + (w - gap) / 2, y, gap, 19, c.colors.meterField);
+    c.text(title, x, y, w, 19, 14, c.colors.textInk, true);
 }
 
 template<typename Read>
@@ -29,8 +28,8 @@ void reductionBank(Canvas& c, BankArea area, int y, int h, int rows, int dbPerRo
     }
     for (int i = 0; i < area.count; ++i) {
         int x = area.edge(i), w = area.edge(i + 1) - x - 2;
-        c.box(x, y, w, h, rim);
-        c.box(x + 1, y + 1, w - 2, h - 2, slot);
+        c.box(x, y, w, h, c.colors.meterRim);
+        c.box(x + 1, y + 1, w - 2, h - 2, c.colors.meterSlot);
         c.gainReduction(x + 3, y + 3, w - 6, h - 6, value(i), rows, dbPerRow);
     }
 }
@@ -45,24 +44,24 @@ template<typename Read>
 void signalBank(Canvas& c, BankArea area, int top, int labelsY, int faderHeight, Read read) {
     const int railTop = labelsY - faderHeight;
     const int meterHeight = railTop - top - 2;
-    c.meterLabels(area.edge(area.count) - 1, top + 3, scaleWidth + 1, meterHeight - 6, 9, lcd::ink, true);
+    c.meterLabels(area.edge(area.count) - 1, top + 3, scaleWidth + 1, meterHeight - 6, 9, c.colors.textInk, true);
     for (int i = 0; i < area.count; ++i) {
         int x = area.edge(i), w = area.edge(i + 1) - x - 2;
         auto item = read(i);
-        c.box(x, top, w, meterHeight, rim);
-        c.box(x + 1, top + 1, w - 2, meterHeight - 2, lcd::well);
+        c.box(x, top, w, meterHeight, c.colors.meterRim);
+        c.box(x + 1, top + 1, w - 2, meterHeight - 2, c.colors.well);
         c.meter(x + 1, top + 3, w - 2, meterHeight - 6, lcd::meterDb(item.peak));
         if (faderHeight) {
-            c.box(x, railTop, w, faderHeight, rim);
-            c.box(x + 1, railTop + 1, w - 2, faderHeight - 2, 0x4c5362);
+            c.box(x, railTop, w, faderHeight, c.colors.meterRim);
+            c.box(x + 1, railTop + 1, w - 2, faderHeight - 2, c.colors.faderBed);
             int mid = x + w / 2;
-            c.box(mid - 1, railTop + 5, 2, faderHeight - 10, lcd::background);
+            c.box(mid - 1, railTop + 5, 2, faderHeight - 10, c.colors.background);
             int cap = railTop + 4 + int((1.f - item.fader) * (faderHeight - 23));
-            c.box(mid - 6, cap, 12, 15, rim);
-            c.box(mid - 5, cap + 1, 10, 13, lcd::paper);
-            c.box(mid - 5, cap + 7, 10, 1, 0xafc3d5);
+            c.box(mid - 6, cap, 12, 15, c.colors.meterRim);
+            c.box(mid - 5, cap + 1, 10, 13, c.colors.paper);
+            c.box(mid - 5, cap + 7, 10, 1, c.colors.faderStripe);
         }
-        c.text(item.label, x - 1, labelsY, w + 2, 18, item.label.size() > 3 ? 10 : 12, lcd::ink, true);
+        c.text(item.label, x - 1, labelsY, w + 2, 18, item.label.size() > 3 ? 10 : 12, c.colors.textInk, true);
     }
 }
 } // namespace
@@ -70,7 +69,7 @@ void signalBank(Canvas& c, BankArea area, int top, int labelsY, int faderHeight,
 void Rack::drawMeters(lcd::Canvas& c, const x32::Mixer& mixer) const {
     using namespace x32;
     c.pageBody(true);
-    c.box(7, 89, 785, 382, field);
+    c.box(7, 89, 785, 382, c.colors.meterField);
     auto numbered = [](int i) { return std::to_wstring(i + 1); };
     auto auxName = [&](int i) -> std::wstring {
         return i < 6 ? numbered(i) : (i == 6 ? L"USB L" : L"USB R");

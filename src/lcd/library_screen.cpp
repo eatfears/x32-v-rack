@@ -259,10 +259,10 @@ void Rack::editLibrary(int enc,int steps,bool push,x32::Mixer& m) {
 
 namespace {
 void processIcon(lcd::Canvas& c,int x,int y,int index,bool enabled) {
-    DWORD color=enabled ? lcd::amber : lcd::border;
+    DWORD color=enabled ? c.colors.amber : c.colors.border;
     int w=index==3 ? 41 : 21;
     c.panel(x,y,w,16,color,3);
-    c.box(x+2,y+2,w-4,12,0x101419);
+    c.box(x+2,y+2,w-4,12,c.colors.controlTrack);
     if (index==0) c.text(L"Δt",x,y,w,15,12,color,true);
     else if (index==3) {
         constexpr int curve[]={9,7,5,6,9,10,8,7,7,5};
@@ -275,94 +275,93 @@ void processIcon(lcd::Canvas& c,int x,int y,int index,bool enabled) {
 }
 void actionIcon(lcd::Canvas& c,int index,bool clipboard=false) {
     int x=index*800/6+13,y=405;
-    c.ellipse(x,y,36,36,lcd::face,lcd::ink);
+    c.ellipse(x,y,36,36,c.colors.face,c.colors.ink);
     if (clipboard) {
-        c.box(x+8,y+7,15,20,lcd::ink);
-        c.box(x+10,y+9,11,16,lcd::face);
-        c.box(x+15,y+12,14,18,lcd::ink);
-        c.box(x+17,y+14,10,14,lcd::face);
+        c.box(x+8,y+7,15,20,c.colors.ink);
+        c.box(x+10,y+9,11,16,c.colors.face);
+        c.box(x+15,y+12,14,18,c.colors.ink);
+        c.box(x+17,y+14,10,14,c.colors.face);
         int tip=y+(index==4 ? 17 : 24), tail=y+(index==4 ? 25 : 16);
-        c.line(x+22,tail,x+22,tip,lcd::ink,2);
-        c.line(x+19,(tip+tail)/2,x+22,tip,lcd::ink);
-        c.line(x+25,(tip+tail)/2,x+22,tip,lcd::ink);
+        c.line(x+22,tail,x+22,tip,c.colors.ink,2);
+        c.line(x+19,(tip+tail)/2,x+22,tip,c.colors.ink);
+        c.line(x+25,(tip+tail)/2,x+22,tip,c.colors.ink);
         return;
     }
     if (index==3) {
-        c.line(x+10,y+10,x+26,y+26,lcd::ink,4);
-        c.line(x+26,y+10,x+10,y+26,lcd::ink,4);
+        c.line(x+10,y+10,x+26,y+26,c.colors.ink,4);
+        c.line(x+26,y+10,x+10,y+26,c.colors.ink,4);
         return;
     }
-    c.box(x+8,y+7,17,18,lcd::ink);
-    c.box(x+12,y+9,9,5,lcd::face);
-    c.box(x+11,y+17,11,6,lcd::face);
+    c.box(x+8,y+7,17,18,c.colors.ink);
+    c.box(x+12,y+9,9,5,c.colors.face);
+    c.box(x+11,y+17,11,6,c.colors.face);
     bool down=index==1 || index==4;
     int tip=y+(down ? 30 : 17),tail=y+(down ? 18 : 29),d=down ? -5 : 5;
-    c.line(x+25,tail,x+25,tip,lcd::ink,3);
-    c.line(x+20,tip+d,x+25,tip,lcd::ink,2);
-    c.line(x+25,tip,x+30,tip+d,lcd::ink,2);
+    c.line(x+25,tail,x+25,tip,c.colors.ink,3);
+    c.line(x+20,tip+d,x+25,tip,c.colors.ink,2);
+    c.line(x+25,tip,x+30,tip+d,c.colors.ink,2);
 }
 }
 void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) const {
     const int bankIndex = libraryBank();
     using namespace lcd;
-    constexpr const wchar_t* tabs[]={L"channel",L"effects",L"routing"};
     constexpr const wchar_t* buttons[]={L"",L"Load Preset",L"Save Preset",L"Delete",L"Import",L"Export"};
     if (!channelUtility) {
-        for (int i=0;i<3;++i) c.tabTitle(97+i*100,98,tabs[i],bankIndex==i,true);
+        drawTabs(c);
         c.pageBody();
     } else {
         c.panel(2,178,795,213);
-        c.box(5,180,789,26,border);
-        c.text(L"preset",5,180,789,25,18,paper,true,false,true);
+        c.box(5,180,789,26,c.colors.border);
+        c.text(L"preset",5,180,789,25,18,c.colors.paper,true,false,true);
     }
     const int offset = channelUtility ? 110 : 0;
     const bool section = channelUtility && tab >= 2 && tab <= 4;
     const auto& t=libraryTabs[bankIndex];
     const auto& slots=presets[bankIndex];
     if (bankIndex==1) {
-        c.text(L"Effects Slot",12,99,121,20,15,ink,true,true);
+        c.text(L"Effects Slot",12,99,121,20,15,c.colors.textInk,true,true);
         for (int i=0;i<8;++i) {
             int y=120+i*29;
-            if (i==fxSlot) c.box(10,y,125,29,amber);
-            c.box(14,y+3,19,21,well);
-            c.text(std::to_wstring(i+1),14,y+3,19,20,14,paper,true);
+            if (i==fxSlot) c.box(10,y,125,29,c.colors.amber);
+            c.box(14,y+3,19,21,c.colors.well);
+            c.text(std::to_wstring(i+1),14,y+3,19,20,14,c.colors.paper,true);
             drawEffectPicture(g,c,m.effects[i],36,y+1,96,26);
         }
-        c.text(effectTypes[m.effects[fxSlot].type].name,9,355,126,31,14,ink,true);
+        c.text(effectTypes[m.effects[fxSlot].type].name,9,355,126,31,14,c.colors.textInk,true);
     } else {
-        c.text(L"Recall Scope",12,101+offset,122,22,15,ink,true,true);
+        c.text(L"Recall Scope",12,101+offset,122,22,15,c.colors.textInk,true,true);
         for (int i=0;i<6;++i) {
             int y=128+offset+i*18;
-            if (i==(section ? tab : t.scopeRow)) {c.box(10,y-1,125,20,amber); c.box(12,y+1,121,16,paper);}
+            if (i==(section ? tab : t.scopeRow)) {c.box(10,y-1,125,20,c.colors.amber); c.box(12,y+1,121,16,c.colors.paper);}
             c.check(15,y+1,scopes[bankIndex==2][i],((section ? channelScope() : t.scope)&(1<<i))!=0,118);
         }
     }
-    c.panel(136,96+offset,537,289-offset,0x0b1016,6);
-    c.text(L"Preset Library",145,97+offset,440,20,15,paper,true,true);
-    c.box(143,118+offset,521,258-offset,face);
-    c.box(145,120+offset,517,254-offset,0x080c10);
+    c.panel(136,96+offset,537,289-offset,c.colors.libraryFrame,6);
+    c.text(L"Preset Library",145,97+offset,440,20,15,c.colors.paper,true,true);
+    c.box(143,118+offset,521,258-offset,c.colors.face);
+    c.box(145,120+offset,517,254-offset,c.colors.libraryInterior);
     int rows=channelUtility ? 7 : 13;
     int selected=focusedPreset(),top=std::clamp(selected-rows/2,0,100-rows);
     for (int i=0;i<rows;++i) {
         int row=top+i,y=122+offset+i*19;
         bool highlight=row==selected;
-        if (highlight) c.box(148,y,244,18,amber);
-        c.text(number(row),149,y,38,18,14,highlight ? ink : paper,true);
+        if (highlight) c.box(148,y,244,18,c.colors.amber);
+        c.text(number(row),149,y,38,18,14,highlight ? c.colors.textInk : c.colors.paper,true);
         auto& p=slots[row];
         if (!p) continue;
-        c.text(wideText(p->name),192,y,200,18,14,highlight ? ink : paper,true,true);
+        c.text(wideText(p->name),192,y,200,18,14,highlight ? c.colors.textInk : c.colors.paper,true,true);
         if (!bankIndex) {
             constexpr int bits[]={1,2,3,4,5},places[]={436,470,504,539,604};
             for (int k=0;k<5;++k) if (p->flags&(256<<bits[k]))
                 processIcon(c,places[k],y+1,k,(p->flags&(1<<bits[k]))!=0);
         } else if (bankIndex==1) {
             auto fx=std::find_if(std::begin(effectTypes),std::end(effectTypes),[&](const auto& e){return e.flags==p->flags;});
-            if (fx!=std::end(effectTypes)) c.text(fx->name,397,y,228,18,13,face,false,true);
+            if (fx!=std::end(effectTypes)) c.text(fx->name,397,y,228,18,13,c.colors.face,false,true);
         }
     }
-    c.text(L"▲",633,120+offset,23,17,14,paper);
-    c.panel(637,139+offset+top*(189-offset)/(100-rows),15,31,face,6);
-    c.text(L"▼",633,354,23,17,14,paper);
+    c.text(L"▲",633,120+offset,23,17,14,c.colors.paper);
+    c.panel(637,139+offset+top*(189-offset)/(100-rows),15,31,c.colors.face,6);
+    c.text(L"▼",633,354,23,17,14,c.colors.paper);
     std::array<Encoder,6> knobs{};
     if (libraryDialog==LibraryDialog::none) {
         for (int i=0;i<6;++i) {
@@ -398,25 +397,25 @@ void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
     case LibraryDialog::error: title=libraryMessage; break;
     default: break;
     }
-    c.panel(103,143,594,226,border);
-    c.panel(107,147,586,218,well);
-    c.text(title,116,153,568,35,20,paper,true);
+    c.panel(103,143,594,226,c.colors.border);
+    c.panel(107,147,586,218,c.colors.well);
+    c.text(title,116,153,568,35,20,c.colors.paper,true);
     if (importing || exporting) {
-        c.text(L"USB / "+usbDirectory.generic_wstring(),121,190,554,22,15,face,false,true);
+        c.text(L"USB / "+usbDirectory.generic_wstring(),121,190,554,22,15,c.colors.face,false,true);
         if (importing) {
             int first=std::max(0,usbRow-3);
             for (int i=first;i<std::min(first+5,int(usbItems.size()));++i) {
                 int y=215+(i-first)*20;
-                if (i==usbRow) c.box(124,y,551,20,amber);
+                if (i==usbRow) c.box(124,y,551,20,c.colors.amber);
                 c.text(usbItems[i].name.wstring()+(usbItems[i].folder ? L" /" : L""),
-                       131,y,534,20,15,i==usbRow ? ink : paper,false,true);
+                       131,y,534,20,15,i==usbRow ? c.colors.textInk : c.colors.paper,false,true);
             }
-            if (usbItems.empty()) c.text(L"(empty)",126,225,540,32,16,face);
-            c.text(libraryMessage,122,327,552,27,15,paper);
+            if (usbItems.empty()) c.text(L"(empty)",126,225,540,32,16,c.colors.face);
+            c.text(libraryMessage,122,327,552,27,15,c.colors.paper);
             knobs[0]={L"File",{},L"Select"};
         } else {
             c.text(L"Preset "+number(exportRow)+(slots[exportRow] ? L"   "+wideText(slots[exportRow]->name) : L"   (empty)"),
-                   122,215,552,26,17,paper);
+                   122,215,552,26,17,c.colors.paper);
             knobs[0]={L"Preset",number(exportRow),L"Select"};
             knobs[2]={L"Directory",usbItems.empty() ? L"/" : usbItems[usbRow].name.wstring(),L"Open"};
         }
@@ -424,16 +423,16 @@ void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
     if (naming) {
         auto draft=presetName;
         draft.insert(presetCaret,"|");
-        c.box(135,248,530,38,paper);
-        c.text(wideText(draft),140,248,520,38,20,ink);
-        c.text(wideText(alphabets[presetAlphabet]),123,302,550,30,17,face);
+        c.box(135,248,530,38,c.colors.paper);
+        c.text(wideText(draft),140,248,520,38,20,c.colors.textInk);
+        c.text(wideText(alphabets[presetAlphabet]),123,302,550,30,17,c.colors.face);
         knobs[3]={L"Cursor",std::to_wstring(presetCaret),L"Delete"};
         knobs[4]={L"Character",wstring(1,alphabets[presetAlphabet][presetLetter]),L"Insert"};
         knobs[5]={L"Character Set",presetAlphabet==0 ? L"A–Z" : presetAlphabet==1 ? L"a–z" : L"0–9",exporting ? L"Export" : L"Save"};
     } else if (!importing) {
-        c.ellipse(127,214,78,78,face,face);
-        c.text(libraryDialog==LibraryDialog::error ? L"!" : L"?",126,207,80,89,60,well,true);
-        c.text(L"PAGE ◀   Cancel             PAGE ▶   OK",224,226,425,57,18,paper);
+        c.ellipse(127,214,78,78,c.colors.face,c.colors.face);
+        c.text(libraryDialog==LibraryDialog::error ? L"!" : L"?",126,207,80,89,60,c.colors.well,true);
+        c.text(L"PAGE ◀   Cancel             PAGE ▶   OK",224,226,425,57,18,c.colors.paper);
         knobs[5].button=L"OK";
     }
     knobs[1].button=importing ? L"Exit" : L"Cancel";
@@ -470,16 +469,16 @@ void Rack::editUsbFolders(int enc, int steps, bool push) {
 }
 void Rack::drawUsbFolders(lcd::Canvas& c) const {
     c.panel(106,122,588,251);
-    c.text(L"Select Folder",114,127,572,26,19,lcd::ink,true);
-    if (!presetUsb.empty()) c.text(L"USB / "+usbDirectory.generic_wstring(),121,158,558,23,16,lcd::ink,false,true);
-    c.box(120,186,560,174,lcd::well);
+    c.text(L"Select Folder",114,127,572,26,19,c.colors.textInk,true);
+    if (!presetUsb.empty()) c.text(L"USB / "+usbDirectory.generic_wstring(),121,158,558,23,16,c.colors.textInk,false,true);
+    c.box(120,186,560,174,c.colors.well);
     const int top=std::clamp(usbRow-3,0,std::max(0,int(usbItems.size())-7));
     for (int i=top;i<std::min(top+7,int(usbItems.size()));++i) {
         int y=189+(i-top)*24;
-        if (i==usbRow) c.box(123,y,554,23,lcd::amber);
-        c.text(usbItems[i].name.wstring(),130,y,538,23,16,i==usbRow ? lcd::ink : lcd::paper,false,true);
+        if (i==usbRow) c.box(123,y,554,23,c.colors.amber);
+        c.text(usbItems[i].name.wstring(),130,y,538,23,16,i==usbRow ? c.colors.textInk : c.colors.paper,false,true);
     }
     if (usbItems.empty() || !libraryMessage.empty())
-        c.text(libraryMessage.empty() ? L"(empty)" : libraryMessage,130,243,540,40,17,lcd::paper);
+        c.text(libraryMessage.empty() ? L"(empty)" : libraryMessage,130,243,540,40,17,c.colors.paper);
     for (int i=0;i<6;++i) c.encoder(i,{{},{},i==0 ? L"Open" : i==1 ? L"Select Folder" : L""});
 }

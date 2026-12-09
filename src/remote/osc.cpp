@@ -1087,11 +1087,7 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
     integer("/-stat/screen/mutegrp",groups);
     integer("/-stat/screen/utils",utils);
     constexpr const char* pages[]={"CHAN","METER","ROUTE","SETUP","LIB","FX","MON","USB","SCENE"};
-    constexpr int routeTabs[]={0,5,6,7,3,1,2,4,8}, sceneTabs[]={0,5,3,4};
-    int wireTab=pageTab;
-    if (active==2 && pageTab>=0 && pageTab<int(std::size(routeTabs))) wireTab=routeTabs[pageTab];
-    if (active==8 && pageTab>=0 && pageTab<int(std::size(sceneTabs))) wireTab=sceneTabs[pageTab];
-    if (active<9) integer(std::string("/-stat/screen/")+pages[active]+"/page",wireTab);
+    if (active<9) integer(std::string("/-stat/screen/")+pages[active]+"/page",pageTab);
 }
 
 Osc::Osc() : state(std::make_unique<State>()) {}

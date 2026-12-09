@@ -7,11 +7,6 @@
 using namespace Gdiplus;
 using namespace rackart;
 namespace {
-constexpr DWORD ink = 0x172b42, blue = 0x465e96, yellow = 0xffcf45, white = 0xe6f4fb;
-const wchar_t *homeTabs[] = {L"home", L"config", L"gate", L"dyn", L"eq", L"sends", L"main"};
-const wchar_t *routeTabs[] = {L"home",     L"analog out", L"aux out", L"p16 out",
-                              L"card out", L"aes50-a",    L"aes50-b", L"xlr out", L"user"};
-const wchar_t* meterTabs[] = {L"channel", L"mix bus", L"aux/fx", L"in/out", L"rta"};
 const wchar_t* rtaOptions[] = {L"Pre EQ", L"Spectrograph", L"Solo Priority"};
 std::wstring rtaSourceName(int source) {
     return source == 0 ? L"Selected" : source == 1 ? L"Monitor" : x32::stripName(source-2);
@@ -42,22 +37,16 @@ int Rack::mixRows(int strip) {
     return strip < dcaStrip ? matrixStrip : stereoStrip;
 }
 
-int Rack::lastTab(int page) {
-    if (page == usbKey) return 1;
-    if (page == effectsKey) return 8;
-    if (page == libraryKey) return 2;
-    if (page == metersKey) return int(std::size(meterTabs)) - 1;
-    if (page == monitorKey || page == scenesKey) return 3;
-    if (page == routingKey) return int(std::size(routeTabs)) - 1;
-    return page == homeKey || page == setupKey ? 6 : 0;
+void Rack::drawTabs(lcd::Canvas& canvas) const {
+    const auto list = lcd::section(profile, page);
+    const int first = std::max(0, tab + 1 - list.visible);
+    int x = 97;
+    for (int i = first; i < first + list.visible; ++i) {
+        const auto& item = list.tabs[i];
+        canvas.tabTitle(x, item.width - 2, item.title, i == tab, lcd::tabAvailable(page, displayStrip, item.id));
+        x += item.width;
+    }
 }
-bool Rack::homeTabAvailable(int strip, int tab) {
-    using namespace x32;
-    if (tab == 0 || tab == 6) return true;
-    if (tab == 5) return sendCount(strip) != 0;
-    return (tab == 1 && strip < matrixStrip) || HomePage::processingTab(strip,tab);
-}
-
 void Rack::editEncoder(int enc, int steps, bool push, x32::Mixer& m) {
     using namespace x32;
     auto change = [&](int value, int lo, int hi) { return std::clamp(value + steps, lo, hi); };
@@ -160,14 +149,14 @@ void Rack::screen(Graphics &g, const x32::Mixer &mixer, const x32::Connections& 
     lcd::Canvas canvas(g,stripIcons.get());
     g.SetClip(Gdiplus::Rect(0, 0, 800, 480));
     if (consoleLocked) {
-        canvas.box(0,0,800,480,lcd::background);
-        canvas.text(L"X",0,0,800,480,220,lcd::paper,true);
+        canvas.box(0,0,800,480,canvas.colors.background);
+        canvas.text(L"X",0,0,800,480,220,canvas.colors.paper,true);
     } else {
         drawPage(g, canvas, mixer, connections);
         if (channelUtility) drawLibrary(g,canvas,mixer);
         if (usbFoldersOpen) drawUsbFolders(canvas);
         if (muteGroupsOpen) {
-            canvas.box(0, 393, 800, 87, lcd::background);
+            canvas.box(0, 393, 800, 87, canvas.colors.background);
             for (int i = 0; i < 6; ++i) {
                 int x = i * 800 / 6 + 6;
                 canvas.encoder(i, {{}, {}, L"Mute", -1, bool(mixer.mutedGroups & (1u << i))});
@@ -205,18 +194,17 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
         return;
     }
     if (shutdownScreen) {
-        constexpr DWORD blue = 0x4168aa, light = 0xc0dfef;
-        canvas.box(100, 176, 600, 204, blue);
-        canvas.box(108, 182, 584, 191, lcd::paper);
-        canvas.box(114, 188, 572, 179, blue);
+        canvas.box(100, 176, 600, 204, canvas.colors.shutdownFill);
+        canvas.box(108, 182, 584, 191, canvas.colors.paper);
+        canvas.box(114, 188, 572, 179, canvas.colors.shutdownFill);
         auto clip = g.Save();
         g.SetClip(Gdiplus::Rect(100, 176, 600, 204), CombineModeIntersect);
-        canvas.ellipse(92, 164, 176, 180, light, light);
-        canvas.box(168, 209, 24, 67, blue);
-        canvas.box(168, 286, 24, 18, blue);
+        canvas.ellipse(92, 164, 176, 180, canvas.colors.shutdownSymbol, canvas.colors.shutdownSymbol);
+        canvas.box(168, 209, 24, 67, canvas.colors.shutdownFill);
+        canvas.box(168, 286, 24, 18, canvas.colors.shutdownFill);
         g.Restore(clip);
-        canvas.text(L"You can safely switch off the console now", 267, 221, 384, 23, 16, lcd::paper, true);
-        canvas.text(L"(or press HOME to continue)", 267, 242, 384, 23, 16, lcd::paper, true);
+        canvas.text(L"You can safely switch off the console now", 267, 221, 384, 23, 16, canvas.colors.paper, true);
+        canvas.text(L"(or press HOME to continue)", 267, 242, 384, 23, 16, canvas.colors.paper, true);
         return;
     }
     if (page == setupKey && notice.empty()) {
@@ -225,23 +213,7 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
     }
     bool isHome = page == homeKey, routePage = page == routingKey;
     bool meterPage = page == metersKey;
-    const wchar_t* monitorTabs[] = {L"monitor", L"talkback A", L"talkback B", L"oscillator"};
-    int tabs = routePage ? int(std::size(routeTabs)) : isHome ? 7 : meterPage ? int(std::size(meterTabs)) : page == monitorKey ? 4 : 0;
-    const int firstTab = routePage ? std::max(0,tab-6) : 0;
-    int routeX = 97;
-    for (int i = firstTab; i < (routePage ? firstTab+7 : tabs); ++i) {
-        bool available = !isHome || homeTabAvailable(displayStrip, i);
-        const wchar_t* title = isHome    ? homeTabs[i]
-                               : routePage ? routeTabs[i]
-                               : meterPage ? meterTabs[i]
-                                           : monitorTabs[i];
-        constexpr int monitorEdges[] = {97, 197, 308, 419, 519};
-        constexpr int routeWidths[] = {68,117,89,89,95,89,89,86,68};
-        int x = page == monitorKey ? monitorEdges[i] : routePage ? routeX : 97 + i * 100;
-        int w = page == monitorKey ? monitorEdges[i+1] - x - 2 : routePage ? routeWidths[i] - 2 : 98;
-        if (routePage) routeX += routeWidths[i];
-        canvas.tabTitle(x, w, title, i == tab, available);
-    }
+    if (isHome || routePage || meterPage || page == monitorKey) drawTabs(canvas);
     if (notice.empty() && routePage) {
         drawRouting(g, canvas, mixer, connections);
         return;
@@ -260,10 +232,10 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
     if (notice.empty() && isHome && tab == 0 && layer && displayStrip < x32::stereoStrip) {
         knobs[2] = L"DCA " + std::to_wstring(dca + 1);
         buttons[2] = channel.dcaMask & (1u << dca) ? L"● Assign" : L"Assign";
-        label(g, L"DCA Groups", 10, 95, 780, 50, 24, ink);
+        label(g, L"DCA Groups", 10, 95, 780, 50, 24, canvas.colors.mixInk);
         for (int i = 0; i < 8; ++i) {
-            fill(g, 20 + i * 95, 155, 83, 60, channel.dcaMask & (1u << i) ? yellow : blue);
-            label(g, std::to_wstring(i + 1), 20 + i * 95, 155, 83, 60, 28, white, true);
+            fill(g, 20 + i * 95, 155, 83, 60, channel.dcaMask & (1u << i) ? canvas.colors.mixSelection : canvas.colors.mixFill);
+            label(g, std::to_wstring(i + 1), 20 + i * 95, 155, 83, 60, 28, canvas.colors.mixLabel, true);
         }
     } else if (ready && isHome && displayStrip >= x32::matrixStrip) {
         using namespace x32;
@@ -271,13 +243,13 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
         int count = mixRows(displayStrip);
         bool outgoing = displayStrip < busStrip;
         label(g, outgoing ? L"Sends" : displayStrip >= dcaStrip ? L"DCA Members" : L"Sources",
-              8, 90, 233, 29, 21, ink, true, true);
+              8, 90, 233, 29, 21, canvas.colors.mixInk, true, true);
         int start = std::clamp(mixRow - 4, 0, count - 8);
         for (int i = start; i < start + 8; ++i) {
             int id = mixPeer(displayStrip, i);
             int y = 122 + (i - start) * 32;
-            fill(g, 8, y, 233, 30, i == mixRow ? yellow : 0xa2c5dc);
-            label(g, stripName(id), 13, y, 123, 30, 20, ink);
+            fill(g, 8, y, 233, 30, i == mixRow ? canvas.colors.mixSelection : canvas.colors.mixRow);
+            label(g, stripName(id), 13, y, 123, 30, 20, canvas.colors.mixInk);
             std::wstring value;
             if (displayStrip < stereoStrip) {
                 auto [src, dst, k] = HomeSend(displayStrip, id);
@@ -290,7 +262,7 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
                     displayStrip == monoStrip ? member.mono : (member.dcaMask & (1u << (displayStrip - dcaStrip))) != 0;
                 value = assigned ? L"●" : L"—";
             }
-            label(g, value, 135, y, 99, 30, 18, ink, true);
+            label(g, value, 135, y, 99, 30, 18, canvas.colors.mixInk, true);
         }
         const auto& level = mixer.level(displayStrip);
         knobs[0] = stripName(peer);
@@ -318,31 +290,31 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
             detail = L"Assigned channels: " + std::to_wstring(members);
             buttons[1] = mixer.channel(peer).dcaMask & mask ? L"● Assign" : L"Assign";
         }
-        label(g, stripName(displayStrip), 235, 103, 540, 65, 40, ink, true, true);
-        label(g, detail, 222, 181, 566, 53, 28, ink, true);
+        label(g, stripName(displayStrip), 235, 103, 540, 65, 40, canvas.colors.mixInk, true, true);
+        label(g, detail, 222, 181, 566, 53, 28, canvas.colors.mixInk, true);
         knobs[5] = faderText(level.fader);
-        label(g, level.on ? knobs[5] : L"MUTE", 225, 246, 560, 60, 34, ink, true);
+        label(g, level.on ? knobs[5] : L"MUTE", 225, 246, 560, 60, 34, canvas.colors.mixInk, true);
         if (displayStrip < dcaStrip) {
             float peak = meters.strips[displayStrip];
             float db = 20 * std::log10(std::max(peak, 0.001f));
-            fill(g, 266, 328, 474, 14, blue);
-            fill(g, 266, 328, int(474 * std::clamp(1 + db / 60, 0.f, 1.f)), 14, 0x54ba79);
+            fill(g, 266, 328, 474, 14, canvas.colors.mixFill);
+            fill(g, 266, 328, int(474 * std::clamp(1 + db / 60, 0.f, 1.f)), 14, canvas.colors.mixMeter);
         }
         buttons[4] = channel.solo ? L"● Solo" : L"Solo";
         buttons[5] = level.on ? L"Mute" : L"● Mute";
     } else if (meterPage) {
         if (onRta()) {
             const auto& r = mixer.rta;
-            canvas.panel(8,94,784,210,lcd::well);
+            canvas.panel(8,94,784,210,canvas.colors.well);
             if (spectrum.tap == x32::analysisTap(mixer,displayStrip,x32::RtaView::meters))
                 canvas.spectrum(33,103,737,171,spectrum,r.meterSpec,r.gain*6,r.autoGain,100);
             const wchar_t* ticks[] = {L"20",L"40",L"80",L"160",L"320",L"640",L"1.25k",L"2.5k",L"5k",L"10k"};
-            for (int i=0;i<10;++i) canvas.text(ticks[i],14+i*74,278,45,19,13,lcd::paper);
+            for (int i=0;i<10;++i) canvas.text(ticks[i],14+i*74,278,45,19,13,canvas.colors.paper);
             bool enabled[] = {r.eqPre,r.eqSpec,r.soloPriority};
             for (int i=0;i<3;++i) {
                 int x = 14+i*164;
                 canvas.badge(rtaOptions[i],x,335,150,enabled[i]);
-                if (i==rtaOption) canvas.line(x,360,x+150,360,lcd::amber,2);
+                if (i==rtaOption) canvas.line(x,360,x+150,360,canvas.colors.amber,2);
             }
             canvas.encoder(0,{L"Select",rtaOptions[rtaOption],L"Set",-1,enabled[rtaOption]});
             canvas.encoder(1,{L"RTA",{},r.meterSpec ? L"Spec" : L"Bar",-1,false,L"Bar",L"Spec"});
@@ -355,7 +327,7 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
         } else drawMeters(canvas, mixer);
         return;
     } else {
-        label(g, notice.empty() ? controls[page].name : notice, 0, 146, 800, 72, 48, ink, true, true);
+        label(g, notice.empty() ? controls[page].name : notice, 0, 146, 800, 72, 48, canvas.colors.mixInk, true, true);
     }
     for (int i = 0; i < 6; ++i)
         canvas.encoder(i, {{}, knobs[i], buttons[i]});

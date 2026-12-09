@@ -347,9 +347,7 @@ void Rack::editScenes(int enc,int steps,bool push,Mixer& m) {
 
 void Rack::drawScenes(lcd::Canvas& c) const {
     using namespace lcd;
-    constexpr const wchar_t* tabs[] = {L"home",L"MIDI",L"param safe",L"chan safe"};
-    constexpr int edges[] = {97,198,298,414,535};
-    for (int i=0;i<4;++i) c.tabTitle(edges[i],edges[i+1]-edges[i]-2,tabs[i],tab==i,true);
+    drawTabs(c);
     c.pageBody();
     std::array<Encoder,6> knobs{};
     const auto& slot = show.slots[sceneRow];
@@ -359,19 +357,19 @@ void Rack::drawScenes(lcd::Canvas& c) const {
                     sceneFocus == 2 && undo ? undo->previous : sceneFocus == 3 ? storeRow : sceneRow;
         // A live mix before the first recall has no scene row to highlight.
         int scrollRow = focus >= 0 ? focus : sceneRow;
-        c.text(L"Show:",22,91,70,25,16,ink,true);
-        c.box(97,97,153,19,border);
-        c.box(98,98,151,17,paper);
+        c.text(L"Show:",22,91,70,25,16,c.colors.textInk,true);
+        c.box(97,97,153,19,c.colors.border);
+        c.box(98,98,151,17,c.colors.paper);
         c.text(wideText(show.name),98,96,151,21,15);
         constexpr int x0 = 14, top = 125, rowHeight = 18, right = 659;
         int start = std::clamp(scrollRow-6,0,87);
         for (int r=0;r<13;++r) {
             int row = start+r, y = top+r*rowHeight;
             const auto& s = show.slots[row];
-            c.box(x0,y,right-x0,rowHeight,row==focus ? 0xf0ac54 : paper);
-            c.line(x0,y,right,y,border);
-            c.text(channelNumber(row),x0+2,y,38,rowHeight,14,ink,row==show.current);
-            c.text(wideText(s.name),56,y,192,rowHeight,14,ink,row==show.current,true);
+            c.box(x0,y,right-x0,rowHeight,row==focus ? c.colors.sceneFocus : c.colors.paper);
+            c.line(x0,y,right,y,c.colors.border);
+            c.text(channelNumber(row),x0+2,y,38,rowHeight,14,c.colors.textInk,row==show.current);
+            c.text(wideText(s.name),56,y,192,rowHeight,14,c.colors.textInk,row==show.current,true);
             if (s.skip) c.text(L"Skip",249,y,43,rowHeight,13);
             if (row==show.current) c.text(L"►",295,y,25,rowHeight,14);
             for (int i=0;i<9;++i) {
@@ -379,15 +377,15 @@ void Rack::drawScenes(lcd::Canvas& c) const {
                 if (set) c.text(L"×",494+18*i,y,18,rowHeight,16);
             }
         }
-        for (int x : {x0,53,249,293,494,right}) c.line(x,top,x,top+13*rowHeight,border);
+        for (int x : {x0,53,249,293,494,right}) c.line(x,top,x,top+13*rowHeight,c.colors.border);
         for (int i=0;i<9;++i) {
             int x = 494+18*i;
             c.verticalText(i<8 ? codes[i] : L"MIDI",x,top,40,18);
-            c.line(x,top,x,top+13*rowHeight,border);
+            c.line(x,top,x,top+13*rowHeight,c.colors.border);
         }
-        c.line(x0,top+13*rowHeight,right,top+13*rowHeight,border);
+        c.line(x0,top+13*rowHeight,right,top+13*rowHeight,c.colors.border);
         if (sceneUtility) {
-            c.text(L"UTILITY",664,122,128,26,17,ink,true);
+            c.text(L"UTILITY",664,122,128,26,17,c.colors.textInk,true);
             knobs[0] = {L"Scene",channelNumber(sceneRow),L"Name"};
             knobs[1].button = L"Copy";
             knobs[2].button = L"Paste";
@@ -395,14 +393,14 @@ void Rack::drawScenes(lcd::Canvas& c) const {
             knobs[4] = {L"Scene",channelNumber(sceneRow),L"Export",sceneRow/99.f};
             knobs[5] = {L"Show",importShow ? L"Import" : L"Export",importShow ? L"Import" : L"Export",float(!importShow)};
         } else if (tab == 0) {
-            c.text(L"Scene Safes",672,115,121,22,16,ink,true,true);
+            c.text(L"Scene Safes",672,115,121,22,16,c.colors.textInk,true,true);
             for (int i=0;i<8;++i) {
                 int y = 139+17*i;
                 if (i==safeRow) {
-                    c.line(671,y,792,y,0xe69238,2);
-                    c.line(671,y+17,792,y+17,0xe69238,2);
-                    c.line(671,y,671,y+17,0xe69238,2);
-                    c.line(792,y,792,y+17,0xe69238,2);
+                    c.line(671,y,792,y,c.colors.sceneCursor,2);
+                    c.line(671,y+17,792,y+17,c.colors.sceneCursor,2);
+                    c.line(671,y,671,y+17,c.colors.sceneCursor,2);
+                    c.line(792,y,792,y+17,c.colors.sceneCursor,2);
                 }
                 c.check(675,y+1,groups[i],slot.safes & (1<<i),117);
             }
@@ -414,7 +412,7 @@ void Rack::drawScenes(lcd::Canvas& c) const {
             knobs[4] = {L"USB Drive",L"Live Mix",L"Save Settings",-1};
             knobs[5] = {L"Select",codes[safeRow],L"Set",safeRow/7.f,bool(slot.safes & (1<<safeRow))};
         } else {
-            c.text(L"MIDI Event",663,120,132,27,17,ink,true);
+            c.text(L"MIDI Event",663,120,132,27,17,c.colors.textInk,true);
             c.text(events[slot.midi.type],664,156,129,46,16);
             c.check(669,235,L"MIDI Safe",show.midiSafe,120);
             knobs[0] = {L"Scene",channelNumber(sceneRow),{},sceneRow/99.f};
@@ -437,10 +435,10 @@ void Rack::drawScenes(lcd::Canvas& c) const {
             int rows = param ? paramsCount[col] : col==5 ? 8 : 16;
             int cursor = param ? paramRows[col] : chanRows[col];
             int mask = param ? show.parameters[col] : show.channels[col];
-            c.text(param ? paramTitles[col] : chanTitles[col],x,87,w,28,15,ink,true);
+            c.text(param ? paramTitles[col] : chanTitles[col],x,87,w,28,15,c.colors.textInk,true);
             for (int row=0;row<rows;++row) {
                 int y = 116+row*16;
-                if (row==cursor) c.box(x,y,w,17,amber);
+                if (row==cursor) c.box(x,y,w,17,c.colors.amber);
                 auto label = param ? paramName(col,row) : chanName(col,row);
                 c.check(x+3,y,label.c_str(),mask & (1<<row),w-4);
             }
@@ -449,7 +447,7 @@ void Rack::drawScenes(lcd::Canvas& c) const {
     }
     if (scenePrompt != ScenePrompt::none) {
         bool naming = scenePrompt == ScenePrompt::store || scenePrompt == ScenePrompt::rename;
-        c.panel(130,154,540,153,well);
+        c.panel(130,154,540,153,c.colors.well);
         wstring title;
         switch (scenePrompt) {
         case ScenePrompt::go: title = L"Load Scene " + sceneLabel(sceneRow); break;
@@ -458,18 +456,18 @@ void Rack::drawScenes(lcd::Canvas& c) const {
         case ScenePrompt::loadShow: title = L"Import Show and replace all scenes?"; break;
         default: title = L"Replace Scene " + channelNumber(sceneRow) + L"?"; break;
         }
-        c.text(title,142,163,516,34,21,paper,true);
+        c.text(title,142,163,516,34,21,c.colors.paper,true);
         knobs = {};
         if (naming) {
             auto draft = wideText(sceneName);
             draft.insert(wideText(sceneName.substr(0,sceneCaret)).size(),L"│");
-            c.box(162,207,476,34,paper);
+            c.box(162,207,476,34,c.colors.paper);
             c.text(draft,165,207,470,34,19);
             knobs[3] = {L"Cursor",std::to_wstring(sceneCaret),L"Delete"};
             knobs[4] = {L"Character",wstring(1,letters[sceneLetter]),L"Insert"};
             knobs[5].button = L"Save";
         }
-        c.text(L"PAGE LEFT: Cancel             PAGE RIGHT: Confirm",140,257,520,36,17,paper);
+        c.text(L"PAGE LEFT: Cancel             PAGE RIGHT: Confirm",140,257,520,36,17,c.colors.paper);
     }
     for (int i=0;i<6;++i) c.encoder(i,knobs[i]);
 }

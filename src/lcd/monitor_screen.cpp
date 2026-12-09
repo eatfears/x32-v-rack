@@ -6,7 +6,6 @@
 namespace {
 using namespace lcd;
 using namespace x32;
-constexpr DWORD outlineColor = 0x8596ad;
 constexpr const wchar_t* sources[] = {L"OFF", L"LR Bus", L"LR+C/M", L"LR PFL", L"LR AFL", L"Aux 5/6", L"Aux 7/8"};
 constexpr const wchar_t* options[] = {L"Exclusive (last)", L"Solo follows Select", L"Select follows Solo",
     L"Ch Solo AFL", L"MixBus Solo AFL", L"DCA Solo AFL", L"Use Master Fader"};
@@ -39,28 +38,28 @@ std::wstring destination(int i) {
 }
 void check(Canvas& c, int x, int y, int w, const std::wstring& label, bool checked, bool cursor) {
     if (cursor) {
-        c.box(x, y, w, 18, amber);
-        c.box(x + 2, y + 2, w - 4, 14, face);
+        c.box(x, y, w, 18, c.colors.amber);
+        c.box(x + 2, y + 2, w - 4, 14, c.colors.face);
     }
-    c.box(x + 4, y + 3, 13, 13, ink);
-    c.box(x + 6, y + 5, 9, 9, checked ? amber : face);
+    c.box(x + 4, y + 3, 13, 13, c.colors.ink);
+    c.box(x + 6, y + 5, 9, 9, checked ? c.colors.amber : c.colors.face);
     if (checked) {
-        c.line(x+6, y+9, x+9, y+12, ink, 2);
-        c.line(x+9, y+12, x+15, y+5, ink, 2);
+        c.line(x+6, y+9, x+9, y+12, c.colors.ink, 2);
+        c.line(x+9, y+12, x+15, y+5, c.colors.ink, 2);
     }
-    c.text(label, x + 22, y - 1, w - 22, 20, 13, ink, false, true);
+    c.text(label, x + 22, y - 1, w - 22, 20, 13, c.colors.textInk, false, true);
 }
 void listRow(Canvas& c, int x, int y, int w, const std::wstring& name, bool current, bool cursor) {
-    c.box(x, y, w, 18, border);
-    c.box(x+1, y+1, w-2, 16, cursor ? amber : paper);
-    c.text(name, x+4, y, w-6, 18, 15, ink, current, true);
+    c.box(x, y, w, 18, c.colors.border);
+    c.box(x+1, y+1, w-2, 16, cursor ? c.colors.amber : c.colors.paper);
+    c.text(name, x+4, y, w-6, 18, 15, c.colors.textInk, current, true);
 }
 void meter(Canvas& c, int x, int y, int w, int h, float left, float right, bool stereo) {
-    c.box(x, y, w, h, well);
+    c.box(x, y, w, h, c.colors.well);
     int bar = (w - 30) / (stereo ? 2 : 1);
     c.meter(x + 2, y + 4, bar, h - 8, meterDb(left));
     if (stereo) c.meter(x + 2 + bar, y + 4, bar, h - 8, meterDb(right));
-    c.meterLabels(x + w - 25, y + 4, 24, h - 8, 10, paper, h < 120);
+    c.meterLabels(x + w - 25, y + 4, 24, h - 8, 10, c.colors.paper, h < 120);
 }
 void dialValue(Canvas& c, int x, int y, const std::wstring& value, float pos, const wchar_t* title) {
     c.readout(value, x-25, y, 50);
@@ -119,7 +118,7 @@ void Rack::drawMonitor(lcd::Canvas& c, const x32::Mixer& m) const {
         auto gain = levelText(m.monitorGain), trim = number(m.sourceTrimHalfDb * 0.5f);
         meter(c, 21, 98, 96, 205, meters.monitor.left, meters.monitor.right, true);
         dialValue(c, 68, 308, gain, m.monitorGain.normalized(), L"Monitor Level");
-        c.text(L"Solo Options", 133, 129, 149, 24, 15, ink, true);
+        c.text(L"Solo Options", 133, 129, 149, 24, 15, c.colors.textInk, true);
         for (int i = 0; i < x32::soloOptionCount; ++i)
             check(c, 135, 153 + 20*i, 150, options[i], m.soloOptions[i], i == soloOption);
         c.readout(number(ms * 1.12533f), 315, 131, 77, L"ft");
@@ -133,16 +132,15 @@ void Rack::drawMonitor(lcd::Canvas& c, const x32::Mixer& m) const {
         c.badge(L"Delay", 317, 280, 50, m.monitorDelay.on);
         c.badge(L"Dim", 443, 280, 50, m.monitorDim);
         c.badge(L"Mono", 571, 280, 50, m.monitorMono);
-        c.text(L"Monitor Source", 665, 153, 126, 21, 14, ink, true);
+        c.text(L"Monitor Source", 665, 153, 126, 21, 14, c.colors.textInk, true);
         for (int i = 0; i < 7; ++i)
             listRow(c, 676, 176+i*17, 103, sources[i], i == m.monitorSource, i == monitorCandidate);
-        constexpr DWORD helpInk = 0x586884;
-        c.text(L"Solo Options:", 140, 309, 500, 19, 15, helpInk, false, true);
-        c.text(L"[ON]", 140, 328, 45, 18, 14, helpInk);
-        c.text(help[soloOption][0], 188, 328, 595, 18, 14, helpInk, false, true);
-        c.text(help[soloOption][1], 188, 345, 595, 18, 14, helpInk, false, true);
-        c.text(L"[OFF]", 140, 365, 45, 18, 14, helpInk);
-        c.text(help[soloOption][2], 188, 365, 595, 18, 14, helpInk, false, true);
+        c.text(L"Solo Options:", 140, 309, 500, 19, 15, c.colors.helpText, false, true);
+        c.text(L"[ON]", 140, 328, 45, 18, 14, c.colors.helpText);
+        c.text(help[soloOption][0], 188, 328, 595, 18, 14, c.colors.helpText, false, true);
+        c.text(help[soloOption][1], 188, 345, 595, 18, 14, c.colors.helpText, false, true);
+        c.text(L"[OFF]", 140, 365, 45, 18, 14, c.colors.helpText);
+        c.text(help[soloOption][2], 188, 365, 595, 18, 14, c.colors.helpText, false, true);
         e[0] = {L"Level", gain, L"Mute", m.monitorGain.normalized(), m.monitorMute};
         e[1] = {L"Select", shortOptions[soloOption], L"Set", soloOption/6.f};
         e[2] = {L"Delay", number(ms), L"Delay", delayPos, m.monitorDelay.on};
@@ -156,11 +154,11 @@ void Rack::drawMonitor(lcd::Canvas& c, const x32::Mixer& m) const {
         const std::wstring suffix = path ? L" B" : L" A";
         const auto& dest = path ? m.talkDestB : m.talkDest;
         bool active = path ? m.talkActiveB : m.talkActive;
-        c.line(265, 90, 265, 389, outlineColor, 2);
-        c.line(666, 90, 666, 389, outlineColor, 2);
-        c.text(L"Talk Signal A/B", 23, 94, 212, 24, 15, ink, true);
+        c.line(265, 90, 265, 389, c.colors.monitorOutline, 2);
+        c.line(666, 90, 666, 389, c.colors.monitorOutline, 2);
+        c.text(L"Talk Signal A/B", 23, 94, 212, 24, 15, c.colors.textInk, true);
         // The GR scale increases downward.
-        c.box(106, 123, 23, 90, well);
+        c.box(106, 123, 23, 90, c.colors.well);
         c.gainReduction(109, 127, 17, 82, meters.talkReduction, 20, 1);
         for (int i : {0, 2, 6, 10, 14, 18})
             c.text(i ? std::to_wstring(i) : L"Thr", 77, 122 + i * 82 / 20, 28, 13, 9);
@@ -168,18 +166,18 @@ void Rack::drawMonitor(lcd::Canvas& c, const x32::Mixer& m) const {
         c.text(L"GR", 94, 214, 45, 18, 14);
         c.text(L"Out", 138, 214, 42, 18, 14);
         c.text(L"Level", 137, 231, 45, 18, 14);
-        c.text(L"Talkback A/B", 12, 267, 112, 22, 14, ink, true);
+        c.text(L"Talkback A/B", 12, 267, 112, 22, 14, c.colors.textInk, true);
         c.badge(L"Enable", 40, 302, 55, active);
-        c.text(L"Microphone A/B", 130, 267, 132, 22, 14, ink, true);
+        c.text(L"Microphone A/B", 130, 267, 132, 22, 14, c.colors.textInk, true);
         c.badge(L"Ext", 174, 302, 48, true);
         c.text(L"External", 148, 327, 100, 18, 14);
         c.text(L"Microphone", 140, 343, 116, 18, 14);
         c.dial(335, 249, 21, m.talkTrim[path].normalized());
         c.text(L"Talk Level"+suffix, 276, 270, 118, 20, 14);
-        c.text(L"Talk Destination"+suffix, 396, 94, 233, 24, 15, ink, true, true);
-        c.panel(405, 122, 254, 195, face, 5);
-        c.text(L"Buses", 421, 122, 91, 20, 14, ink, true);
-        c.text(L"Main", 559, 245, 76, 19, 14, ink, true);
+        c.text(L"Talk Destination"+suffix, 396, 94, 233, 24, 15, c.colors.textInk, true, true);
+        c.panel(405, 122, 254, 195, c.colors.face, 5);
+        c.text(L"Buses", 421, 122, 91, 20, 14, c.colors.textInk, true);
+        c.text(L"Main", 559, 245, 76, 19, 14, c.colors.textInk, true);
         for (int i = 0; i < 18; ++i) {
             int y = i < 10 ? 141+i*17 : i < 16 ? 141+(i-10)*17 : 266+(i-16)*17;
             auto name = i < 16 ? L"Mix " + std::to_wstring(i+1) + L" Sends" : i == 16 ? L"LR" : L"C/M";
@@ -189,7 +187,7 @@ void Rack::drawMonitor(lcd::Canvas& c, const x32::Mixer& m) const {
         c.badge(L"Latch", 574, 332, 52, m.talkLatch[path]);
         c.text(L"Monitor Dim Mode"+suffix, 269, 357, 151, 22, 13);
         c.text(L"Button Mode"+suffix, 536, 357, 127, 22, 13);
-        c.text(L"Lamp Dim", 676, 201, 111, 21, 15, ink, true);
+        c.text(L"Lamp Dim", 676, 201, 111, 21, 15, c.colors.textInk, true);
         c.dial(732, 248, 20, m.lampBrightness/100.f);
         c.text(L"min      max", 682, 271, 102, 20, 14);
         c.badge(L"Lamp", 705, 302, 55, m.lampOn);
@@ -214,10 +212,10 @@ void Rack::drawMonitor(lcd::Canvas& c, const x32::Mixer& m) const {
             e[i+1] = {L"Freq", frequency, L"", osc.frequency[i]/120.f};
             e[i+1].unit = L"Hz";
         }
-        c.text(L"Oscillator Type", 404, 149, 145, 24, 16, ink, true);
+        c.text(L"Oscillator Type", 404, 149, 145, 24, 16, c.colors.textInk, true);
         for (int i=0; i<3; ++i)
             listRow(c, 422, 176+i*18, 115, types[i], i == osc.type, i == oscillatorType);
-        c.text(L"Destination", 626, 100, 151, 24, 16, ink, true);
+        c.text(L"Destination", 626, 100, 151, 24, 16, c.colors.textInk, true);
         int start = std::clamp(oscillatorDestination-6, 0, 12);
         for (int i=start; i<start+14; ++i)
             listRow(c, 635, 128+(i-start)*18, 135, destination(i), i == osc.destination, i == oscillatorDestination);

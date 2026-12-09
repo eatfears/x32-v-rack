@@ -113,6 +113,7 @@ void setupControls() {
             restored.view.setup.addresses[0][3]==69 && restored.view.setup.dhcp==0,
             "committed setup state survives restart");
     auto legacy = encodeSettings(saved);
+    legacy.resize(legacy.rfind(' ', legacy.find_last_not_of(' ')) + 1); // LCD profile (v29).
     legacy.resize(legacy.rfind(' ', legacy.find_last_not_of(' ')) + 1);
     legacy.replace(0, legacy.find('\n'), "X32Rack 27");
     restored = decodeSettings(legacy);
@@ -197,7 +198,7 @@ void configInitialization() {
     auto detached = decodeSettings(encodeSettings(saved));
     require(detached.ethernetCable, "restore rear Ethernet cable");
     auto legacy = bytes;
-    for (int i = 0; i <= Settings::usbFile + 1; ++i)
+    for (int i = 0; i <= Settings::usbFile + 2; ++i)
         legacy.resize(legacy.rfind(' ', legacy.find_last_not_of(' ')) + 1);
     legacy.replace(0, legacy.find('\n'), "X32Rack 25");
     require(decodeSettings(legacy).audio.frames == 128, "older settings use the default physical buffer size");
@@ -753,29 +754,34 @@ void spectrumPixels() {
 void meterPixels() {
     for (int height : {78, 82, 200, 331}) {
         Gdiplus::Bitmap target(24, height, PixelFormat32bppARGB);
-        auto bands = [&](float peak) {
+        auto bands = [&](float peak, const lcd::Palette& palette = lcd::classicPalette) {
             {
                 Gdiplus::Graphics g(&target);
-                lcd::Canvas(g).meter(0, 0, 24, height, lcd::meterDb(peak));
+                lcd::Canvas(g, nullptr, palette).meter(0, 0, 24, height, lcd::meterDb(peak));
             }
             std::vector<DWORD> colors;
-            DWORD previous = lcd::well;
+            DWORD previous = palette.well;
             for (int y = 0; y < height; ++y) {
                 Gdiplus::Color pixel;
                 target.GetPixel(12, y, &pixel);
                 DWORD color = pixel.GetValue() & 0xffffff;
-                if (color != previous && color != lcd::well) colors.push_back(color);
+                if (color != previous && color != palette.well) colors.push_back(color);
                 previous = color;
             }
             return colors;
         };
         auto full = bands(1.f), idle = bands(0.f);
         require(full.size() == 20 && idle.size() == 20, "twenty separate LCD meter segments");
-        require(full[0] == 0xef7051 && std::count(full.begin(), full.end(), lcd::amber) == 10 &&
+        require(full[0] == 0xef7051 && std::count(full.begin(), full.end(), lcd::classicPalette.amber) == 10 &&
                 std::count(full.begin(), full.end(), 0x85c45f) == 9, "one clip, ten yellow, nine green");
         auto nearClip = bands(.999f);
         full[0] = idle[0];
         require(nearClip == full, "clip stays dim below full scale");
+        auto alternate = lcd::classicPalette;
+        std::swap(alternate.clipLit, alternate.meterGreenLit);
+        auto alternateBands = bands(1.f, alternate);
+        require(alternateBands.size() == full.size() && alternateBands.front() == alternate.clipLit &&
+                alternateBands.back() == alternate.meterGreenLit, "LCD meter uses its canvas palette");
     }
 }
 void processingPages() {

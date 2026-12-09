@@ -1,9 +1,11 @@
 #pragma once
 #include "console/setup.h"
+#include "lcd/profile.h"
 
 namespace rackart {
 enum class PanelMode { front, rear, both };
 enum ControlId {
+    // Section keys through usbKey are also persisted in panel settings.
     homeKey,
     metersKey,
     routingKey,
@@ -40,6 +42,7 @@ enum ControlId {
 };
 
 struct PanelView {
+    lcd::Profile profile = lcd::Profile::classic;
     struct LibraryTab { int load=0,store=0,focus=0,scope=63,scopeRow=0; };
     std::array<LibraryTab,3> libraryTabs{};
     int lastLibraryTab=0;

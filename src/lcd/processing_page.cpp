@@ -334,12 +334,11 @@ void HomePage::editProcessing(int id, const rackart::PanelView &v, int e, int st
 
 namespace {
 using namespace lcd;
-constexpr DWORD bandColors[] = {0x49cbd0, 0xf3cb43, 0xcf74c8, 0xe29d4d, 0x68bf75, 0x889bdd};
 void eqGraph(Canvas &c, int id, const Processing &p, const Mixer::RtaSettings& rta, const Spectrum& spectrum, unsigned rate) {
     constexpr int x = 108, y = 108, w = 669, h = 143;
     constexpr int center = y + h / 2;
     auto xpos = [=](double hz) { return x + int(w * std::log(hz / 20) / std::log(1000.)); };
-    c.panel(78, 98, 711, 180, well, 3);
+    c.panel(78, 98, 711, 180, c.colors.well, 3);
     int count = id < busStrip ? 4 : 6;
     std::array<PeakingFilter, 13> filters{};
     int n = 0;
@@ -358,7 +357,7 @@ void eqGraph(Canvas &c, int id, const Processing &p, const Mixer::RtaSettings& r
         for (int j = 0; j < n; ++j)
             db += filters[j].responseDb(hz, rate);
         int level = center - int(std::clamp(db, -18., 18.) * h / 36);
-        c.line(x + i, center, x + i, level, p.eq ? 0x7ea8d4 : 0x8192a3, 2);
+        c.line(x + i, center, x + i, level, p.eq ? c.colors.eqFill : c.colors.eqFillBypassed, 2);
         trace[i / 2] = level;
     }
     if (spectrum.tap == RtaTap{id,rta.eqPre})
@@ -369,25 +368,25 @@ void eqGraph(Canvas &c, int id, const Processing &p, const Mixer::RtaSettings& r
             if (hz < 20 || hz > 20000)
                 continue;
             int xx = xpos(hz);
-            c.line(xx, y, xx, y + h, 0x62707e);
+            c.line(xx, y, xx, y + h, c.colors.eqGrid);
             if (k == 1 || k == 2 || k == 4 || k == 8) {
                 auto name = std::to_wstring(hz >= 1000 ? hz / 1000 : hz) + (hz >= 1000 ? L"k" : L"");
-                c.text(name, xx - 14, 251, 29, 20, 11, paper);
+                c.text(name, xx - 14, 251, 29, 20, 11, c.colors.paper);
             }
         }
     for (int db = -15; db <= 15; db += 5) {
         int yy = center - db * h / 36;
-        c.line(x, yy, x + w, yy, db ? 0x62707e : tab);
-        c.text(std::to_wstring(db), 79, yy - 7, 29, 14, 11, paper);
+        c.line(x, yy, x + w, yy, db ? c.colors.eqGrid : c.colors.tab);
+        c.text(std::to_wstring(db), 79, yy - 7, 29, 14, 11, c.colors.paper);
     }
     for (int i = 2; i <= w; i += 2)
-        c.line(x + i - 2, trace[i / 2 - 1], x + i, trace[i / 2], p.eq ? 0xafcdec : 0x98aabc, 1.5f);
+        c.line(x + i - 2, trace[i / 2 - 1], x + i, trace[i / 2], p.eq ? c.colors.eqCurve : c.colors.eqCurveBypassed, 1.5f);
     for (int k = 0; k < count; ++k) {
         if (!bandAvailable(p.bands, k))
             continue;
         int xx = xpos(p.bands[k].hz());
-        c.line(xx, y + 15, xx, center, bandColors[k]);
-        c.text(std::to_wstring(k + 1), xx - 8, y, 16, 15, 13, bandColors[k], true);
+        c.line(xx, y + 15, xx, center, c.colors.eqBands[k]);
+        c.text(std::to_wstring(k + 1), xx - 8, y, 16, 15, 13, c.colors.eqBands[k], true);
     }
 }
 void eqPage(Canvas &c, int id, int layer, const Processing &p, const Mixer::RtaSettings& rta, const Spectrum& spectrum, unsigned rate) {
@@ -399,7 +398,7 @@ void eqPage(Canvas &c, int id, int layer, const Processing &p, const Mixer::RtaS
     eqGraph(c, id, p, rta, spectrum, rate);
     int count = id < busStrip ? 4 : 6;
     if (id < channelCount) {
-        c.panel(8, 295, 122, 81, tab);
+        c.panel(8, 295, 122, 81, c.colors.tab);
         c.text(L"Low Cut", 9, 297, 120, 23, 16);
         c.readout(frequency(p.lowCutHz()), 16, 337, 106, L"Hz");
     }
@@ -408,11 +407,11 @@ void eqPage(Canvas &c, int id, int layer, const Processing &p, const Mixer::RtaS
     for (int k = 0; k < count; ++k) {
         int x = 8 + (k + (count == 4)) * 131;
         const auto &b = p.bands[k];
-        c.panel(x, 295, 122, 81, tab);
-        c.box(x + 3, 296, 116, 4, bandColors[k]);
+        c.panel(x, 295, 122, 81, c.colors.tab);
+        c.box(x + 3, 296, 116, 4, c.colors.eqBands[k]);
         c.text(std::to_wstring(k + 1) + L"   " + (count == 4 ? four[k] : six[k]), x + 2, 301, 118, 20, 14);
         if (!bandAvailable(p.bands, k)) {
-            c.text(L"Crossover", x, 328, 122, 24, 14, border);
+            c.text(L"Crossover", x, 328, 122, 24, 14, c.colors.border);
             continue;
         }
         c.text(L"Mode", x + 2, 322, 37, 21, 13);
@@ -423,25 +422,25 @@ void eqPage(Canvas &c, int id, int layer, const Processing &p, const Mixer::RtaS
 }
 void dynamicsGraph(Canvas &c, bool gate, const Processing &p, float gr) {
     constexpr int x = 143, y = 109, w = 208, h = 191;
-    c.panel(132, 99, 307, 252, well, 4);
+    c.panel(132, 99, 307, 252, c.colors.well, 4);
     int floor = gate ? -80 : -60;
     for (int i = 0; i <= 10; ++i)
-        c.line(x + i * w / 10, y, x + i * w / 10, y + h, 0x66707c);
+        c.line(x + i * w / 10, y, x + i * w / 10, y + h, c.colors.dynamicsGrid);
     for (int i = 0; i <= 10; ++i)
-        c.line(x, y + i * h / 10, x + w, y + i * h / 10, 0x66707c);
+        c.line(x, y + i * h / 10, x + w, y + i * h / 10, c.colors.dynamicsGrid);
     auto ordinate = [&](int px) {
         float in = floor * (1.f - float(px) / w);
         float out = p.outputDb(gate,in);
         return y + h - int(h * std::clamp(1 - out / floor, 0.f, 1.f));
     };
     for (int i = 1; i <= w; ++i)
-        c.line(x + i - 1, ordinate(i - 1), x + i, ordinate(i), amber, 2);
+        c.line(x + i - 1, ordinate(i - 1), x + i, ordinate(i), c.colors.amber, 2);
     int dbPerRow = gate ? 3 : 1;
     c.gainReduction(366, y, 24, 180, gr, 20, dbPerRow);
     for (int i = 0; i < 20; i += 2)
-        c.text(i ? std::to_wstring(i * dbPerRow) : L"Thr", 394, y - 5 + i * 9, 38, 16, 12, paper);
-    c.text(L"Thresh", x, 304, 70, 19, 15, paper);
-    c.text(gate ? L"Range" : L"Ratio", x + 87, 304, 75, 19, 15, paper);
+        c.text(i ? std::to_wstring(i * dbPerRow) : L"Thr", 394, y - 5 + i * 9, 38, 16, 12, c.colors.paper);
+    c.text(L"Thresh", x, 304, 70, 19, 15, c.colors.paper);
+    c.text(gate ? L"Range" : L"Ratio", x + 87, 304, 75, 19, 15, c.colors.paper);
     c.readout(decimal((gate ? p.gateThreshold : p.compThreshold) / 10.f) + L" dB", x, 325, 78);
     c.readout(gate ? std::to_wstring(p.range) + L" dB" : valueText(Unit::ratio, p.ratio, p, p.dynKey), x + 88,
               325, 78);
@@ -456,9 +455,9 @@ void HomePage::drawProcessing(lcd::Canvas &c, int id, const rackart::PanelView &
     }
     bool gate = v.tab == 2;
     const auto &key = gate ? p.gateKey : p.dynKey;
-    c.panel(29, 112, 65, 215, lcd::well, 4);
+    c.panel(29, 112, 65, 215, c.colors.well, 4);
     c.meter(33, 121, 31, 200, lcd::meterDb(levels.strips[id]));
-    c.meterLabels(64, 121, 28, 200, 12, lcd::paper, false);
+    c.meterLabels(64, 121, 28, 200, 12, c.colors.paper, false);
     dynamicsGraph(c, gate, p, gate ? levels.reduction[id].gate : levels.reduction[id].compressor);
     c.panel(465, 98, 320, 104);
     auto knob = [&](int x, int y, const lcd::Encoder &d) {
@@ -480,11 +479,11 @@ void HomePage::drawProcessing(lcd::Canvas &c, int id, const rackart::PanelView &
     int selected = std::min(key.filterType, 4);
     for (int i = 0; i < 5; ++i) {
         int x = 555, y = 263 + i * 10;
-        c.box(x, y, 19, 10, i == selected ? lcd::amber : lcd::tab);
+        c.box(x, y, 19, 10, i == selected ? c.colors.amber : c.colors.tab);
         int a = i < 2 || i == 4 ? y + 8 : y + 2;
         int b = i >= 2 ? y + 8 : y + 2;
-        c.line(x + 2, a, x + 8, y + 2, lcd::ink);
-        c.line(x + 8, y + 2, x + 16, b, lcd::ink);
+        c.line(x + 2, a, x + 8, y + 2, c.colors.ink);
+        c.line(x + 8, y + 2, x + 16, b, c.colors.ink);
     }
     c.text(L"Key Source", 662, 215, 119, 21, 14);
     int pending = keyCandidate < 0 ? key.source : keyCandidate;
@@ -492,8 +491,8 @@ void HomePage::drawProcessing(lcd::Canvas &c, int id, const rackart::PanelView &
     int rows = id < matrixStrip ? 7 : 1;
     for (int i = start; i < start + rows; ++i) {
         int y = 237 + (i - start) * 16;
-        c.box(667, y, 108, 16, i == pending ? lcd::amber : i == key.source ? lcd::tab : lcd::paper);
-        c.text(keyName(i), 669, y, 105, 16, 13, lcd::ink, i == key.source, true);
+        c.box(667, y, 108, 16, i == pending ? c.colors.amber : i == key.source ? c.colors.tab : c.colors.paper);
+        c.text(keyName(i), 669, y, 105, 16, 13, c.colors.textInk, i == key.source, true);
     }
     if (!gate) {
         c.text(p.expand ? L"Expander" : L"Compressor", 135, 354, 124, 23, 15);

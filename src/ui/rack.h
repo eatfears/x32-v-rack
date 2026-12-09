@@ -19,7 +19,7 @@ public:
     Rack();
     bool load();
     x32::ConsoleStatus remoteStatus() const override {
-        return {ethernetCable, poweredOn(), ready(), displayStrip, page, tab,
+        return {ethernetCable, poweredOn(), ready(), displayStrip, page, lcd::section(profile, page).tabs[tab].id,
                 locked(), muteGroupsOpen, utilityOpen()};
     }
     bool poweredOn() const { return acConnected && powerSwitchOn; }
@@ -43,6 +43,7 @@ public:
     const rackart::PanelView& view() const { return *this; }
     x32::ConsoleSetup& consoleSetup() override { return setup; }
     void restoreView(const rackart::PanelView&, const x32::Mixer&);
+    void setLcdProfile(lcd::Profile, const x32::Mixer&);
     int socketAt(int x, int y) const;
     bool point(HWND window, POINT pixel, int &x, int &y) const;
     bool interactive(int x, int y) const;
@@ -264,8 +265,7 @@ private:
     void editRouting(int enc, int steps, bool push, x32::Mixer&);
     void drawRouting(Gdiplus::Graphics&, lcd::Canvas&, const x32::Mixer&, const x32::Connections&) const;
     void click(int id, x32::Mixer&);
-    static int lastTab(int page);
-    static bool homeTabAvailable(int strip, int tab);
+    void drawTabs(lcd::Canvas&) const;
     static int mixRows(int strip);
     void editEncoder(int enc, int steps, bool push, x32::Mixer&);
     void control(int id, int steps, bool push, x32::Mixer&);

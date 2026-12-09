@@ -6,7 +6,7 @@ namespace x32 {
 // UI-independent control boundary used by remote protocols and their test hosts.
 struct ConsoleStatus {
     bool ethernetConnected = false, powered = false, ready = false;
-    int selected = 0, page = 0, tab = 0;
+    int selected = 0, page = 0, tab = 0; // Stable section-local tab ID used on the wire.
     bool locked = false, muteGroups = false, utility = false;
 };
 class ConsoleControl {

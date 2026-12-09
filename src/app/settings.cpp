@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "lcd/navigation.h"
 #include "console/strip_icons.h"
 #include "console/scenes.h"
 #include "effects/effects.h"
@@ -154,7 +155,7 @@ template <class Archive> void pairPanFields(Archive& io, x32::Mixer& m) {
         for (int k=0;k<x32::sendCount(id);k+=2) stereoPan(pans.at(k));
     }
 }
-template <class Archive> void viewFields(Archive& io, Settings& state) {
+template <class Archive> void viewFields(Archive& io, Settings& state, int version) {
     auto flag = [&](bool& field) {
         int value = field;
         io.integer(value, 0, 1);
@@ -167,8 +168,13 @@ template <class Archive> void viewFields(Archive& io, Settings& state) {
     for (auto rect : {&state.beforeZoom, &state.afterZoom, &state.audioRect})
         for (auto& coordinate : *rect) io.integer(coordinate, -1000000, 1000000);
     io.integer(view.page, rackart::homeKey, rackart::usbKey);
-    io.integer(view.tab, 0, view.page == rackart::routingKey || view.page == rackart::effectsKey ? 8 : 6);
-    io.integer(view.layer, 0, view.page==rackart::effectsKey ? 10 : view.page == rackart::homeKey && view.tab == 4 ? 5 : 1);
+    if (version >= 29) {
+        io.integer(view.tab, 0, INT_MAX);
+        io.integer(view.layer, 0, INT_MAX);
+    } else {
+        io.integer(view.tab, 0, view.page == rackart::routingKey || view.page == rackart::effectsKey ? 8 : 6);
+        io.integer(view.layer, 0, view.page==rackart::effectsKey ? 10 : view.page == rackart::homeKey && view.tab == 4 ? 5 : 1);
+    }
     io.integer(view.mixRow, 0, x32::stereoStrip - 1);
     io.integer(view.sendStart, 0, 12);
     io.integer(view.dca, 0, 7);
@@ -352,7 +358,7 @@ template<class Archive> void panFollowFields(Archive& io, x32::Mixer& mixer) {
         }
     }
 }
-constexpr int settingsVersion = 28;
+constexpr int settingsVersion = 29;
 template<class Archive> void effectFields(Archive& io,x32::Mixer& mixer) {
     for (auto& fx:mixer.effects) {
         io.integer(fx.type,0,int(std::size(x32::effectTypes))-1);
@@ -491,7 +497,10 @@ std::string encodeSettings(const Settings& state) {
     writer.line();
     writer.integer(state.panelStrip, 0, x32::stripCount - 1);
     writer.line();
-    viewFields(writer, copy);
+    const auto section = lcd::section(copy.view.profile, copy.view.page);
+    if (copy.view.tab >= 0 && copy.view.tab < section.count)
+        copy.view.tab = section.tabs[copy.view.tab].id;
+    viewFields(writer, copy, settingsVersion);
     writer.line();
     processingFields(writer,copy.mixer);
     writer.integer(copy.view.muteGroup,0,5);
@@ -527,6 +536,7 @@ std::string encodeSettings(const Settings& state) {
     writer.integer(state.audio.frames, PortSetup::frameOptions.front(), PortSetup::frameOptions.back());
     for (int i = 0; i < Settings::usbFile; ++i) writer.integer(state.files[i].right, 0, 1);
     writer.integer(state.view.setup.dhcp, 0, 1);
+    writer.integer(int(state.view.profile), int(lcd::Profile::classic), int(lcd::Profile::v4_13));
     return writer.stream.str();
 }
 Settings decodeSettings(const std::string& bytes) {
@@ -550,7 +560,7 @@ Settings decodeSettings(const std::string& bytes) {
     else state.mixer.links.fill(false);
     state.panelStrip = state.selected;
     if (version >= 4) reader.integer(state.panelStrip, 0, x32::stripCount - 1);
-    if (version >= 5) viewFields(reader, state);
+    if (version >= 5) viewFields(reader, state, version);
     if (version >= 7) {
         processingFields(reader,state.mixer);
         reader.integer(state.view.muteGroup,0,5);
@@ -629,6 +639,16 @@ Settings decodeSettings(const std::string& bytes) {
         }
     }
     if (version >= 28) reader.integer(state.view.setup.dhcp, 0, 1);
+    if (version >= 29) {
+        int profile;
+        reader.integer(profile, int(lcd::Profile::classic), int(lcd::Profile::v4_13));
+        state.view.profile = lcd::Profile(profile);
+        state.view.tab = lcd::section(state.view.profile, state.view.page).indexOf(state.view.tab);
+        if (state.view.tab < 0) {
+            state.view.page = rackart::homeKey;
+            state.view.tab = state.view.layer = 0;
+        }
+    }
     if (state.view.page == rackart::muteGroupKey) {
         state.view.page = rackart::homeKey;
         state.view.tab = state.view.layer = 0;

@@ -1,5 +1,6 @@
 #pragma once
 #include "lcd.h"
+#include "navigation.h"
 #include "ui/panel_view.h"
 #include "signal/ports.h"
 
@@ -33,12 +34,10 @@ enum class HomeControl {
 };
 struct HomePage {
     static bool supports(int strip, int tab) {
-        return processingTab(strip, tab) || (strip < matrixStrip && (tab == 0 || tab == 1)) || (tab == 5 && sendCount(strip)) || tab == 6;
+        return lcd::tabAvailable(rackart::homeKey, strip, tab) && (tab != 0 || strip < matrixStrip);
     }
     static bool processingTab(int strip, int tab) {
-        if (tab == 2) return strip < channelCount;
-        if (tab == 3) return strip < channelCount || (strip >= busStrip && strip < dcaStrip);
-        return tab == 4 && strip < dcaStrip;
+        return tab >= 2 && tab <= 4 && lcd::tabAvailable(rackart::homeKey, strip, tab);
     }
     static int layers(int strip, int tab) {
         if (tab == 4 && processingTab(strip,tab)) return strip < busStrip ? 4 : 6;

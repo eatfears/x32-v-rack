@@ -1,11 +1,10 @@
 #pragma once
+#include "palette.h"
 #include "platform/graphics.h"
 #include <string>
 
 namespace x32 { struct Spectrum; }
 namespace lcd {
-constexpr DWORD background = 0x18202a, face = 0xb6cfe2, tab = 0x7793b1, border = 0x51677e, ink = 0x253442,
-                well = 0x38434c, paper = 0xe9eff0, amber = 0xffc64b;
 struct Encoder {
     std::wstring name, value, button;
     float position = -1;
@@ -18,17 +17,26 @@ float meterDb(float peak);
 // LCD pixel coordinates (800 x 480), independent of panel scale.
 class Canvas {
 public:
-    explicit Canvas(Gdiplus::Graphics &target, Gdiplus::Bitmap* icons = nullptr) : g(target), stripIcons(icons) {}
+    explicit Canvas(Gdiplus::Graphics &target, Gdiplus::Bitmap* icons = nullptr, const Palette& palette = classicPalette)
+        : colors(palette), g(target), stripIcons(icons) {}
+    const Palette& colors;
     void box(int x, int y, int w, int h, DWORD color);
     void ellipse(int x, int y, int w, int h, DWORD fill, DWORD outline);
     void stripIcon(int icon, int x, int y);
     void check(int x, int y, const wchar_t* name, bool enabled, int width = 86);
     void spectrum(int x, int y, int w, int h, const x32::Spectrum&, bool history, int gainDb, bool autoGain, int opacity);
-    void panel(int x, int y, int w, int h, DWORD color = face, int radius = 5);
+    void panel(int x, int y, int w, int h, DWORD color, int radius = 5);
+    void panel(int x, int y, int w, int h) { panel(x, y, w, h, colors.face); }
     void line(float x, float y, float xx, float yy, DWORD color, float width = 1);
-    void text(const std::wstring &, int x, int y, int w, int h, int size = 17, DWORD color = ink,
+    void text(const std::wstring& s, int x, int y, int w, int h, int size = 17) {
+        text(s, x, y, w, h, size, colors.textInk);
+    }
+    void text(const std::wstring &, int x, int y, int w, int h, int size, DWORD color,
               bool bold = false, bool left = false, bool italic = false, const wchar_t* family = L"Tahoma");
-    void textRight(const std::wstring &, int x, int y, int w, int h, int size = 17, DWORD color = ink,
+    void textRight(const std::wstring& s, int x, int y, int w, int h, int size = 17) {
+        textRight(s, x, y, w, h, size, colors.textInk);
+    }
+    void textRight(const std::wstring &, int x, int y, int w, int h, int size, DWORD color,
                    bool bold = false, bool italic = false, const wchar_t* family = L"Tahoma");
     void badge(const std::wstring &, int x, int y, int w, bool on);
     void readout(const std::wstring &, int x, int y, int w, const std::wstring &unit = L"");

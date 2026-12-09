@@ -1,0 +1,75 @@
+#include "navigation.h"
+#include "ui/panel_view.h"
+
+namespace lcd {
+namespace {
+constexpr Tab home[] = {{0,L"home"}, {1,L"config"}, {2,L"gate"}, {3,L"dyn"}, {4,L"eq"}, {5,L"sends"}, {6,L"main"}};
+constexpr Tab meters[] = {{0,L"channel"}, {1,L"mix bus"}, {2,L"aux/fx"}, {3,L"in/out"}, {4,L"rta"}};
+constexpr Tab routing[] = {{0,L"home",68}, {5,L"analog out",117}, {6,L"aux out",89}, {7,L"p16 out",89},
+                           {3,L"card out",95}, {1,L"aes50-a",89}, {2,L"aes50-b",89}, {4,L"xlr out",86}, {8,L"user",68}};
+constexpr Tab library[] = {{0,L"channel"}, {1,L"effects"}, {2,L"routing"}};
+constexpr Tab effects[] = {{0,L"home"}, {1,L"fx1",60}, {2,L"fx2",60}, {3,L"fx3",60}, {4,L"fx4",60},
+                           {5,L"fx5",60}, {6,L"fx6",60}, {7,L"fx7",60}, {8,L"fx8",60}};
+constexpr Tab setup[] = {{0,L"global",79}, {1,L"config",75}, {2,L"remote",87}, {3,L"network",97},
+                         {4,L"scribble strip",142}, {5,L"preamps",99}, {6,L"card",62}};
+constexpr Tab monitor[] = {{0,L"monitor"}, {1,L"talkback A",111}, {2,L"talkback B",111}, {3,L"oscillator"}};
+constexpr Tab scenes[] = {{0,L"home",101}, {5,L"MIDI"}, {3,L"param safe",116}, {4,L"chan safe",121}};
+constexpr Tab usb[] = {{0,L"home"}, {1,L"config"}};
+
+template<std::size_t N>
+constexpr Section listed(const Tab (&tabs)[N], int visible = int(N)) {
+    return {tabs, int(N), visible};
+}
+
+Section classicSection(int page) {
+    using namespace rackart;
+    switch (page) {
+    case homeKey: return listed(home);
+    case metersKey: return listed(meters);
+    case routingKey: return listed(routing, 7);
+    case libraryKey: return listed(library);
+    case effectsKey: return listed(effects);
+    case setupKey: return listed(setup);
+    case monitorKey: return listed(monitor);
+    case scenesKey: return listed(scenes);
+    case usbKey: return listed(usb);
+    default: return {};
+    }
+}
+}
+
+Section section(Profile profile, int page) {
+    switch (profile) {
+    case Profile::v4_13: // Each section uses Classic until its replacement is available.
+    case Profile::classic: return classicSection(page);
+    }
+    return {};
+}
+
+int Section::indexOf(int id) const {
+    for (int i = 0; i < count; ++i)
+        if (tabs[i].id == id) return i;
+    return -1;
+}
+
+bool tabAvailable(int page, int strip, int id) {
+    using namespace x32;
+    if (page != rackart::homeKey) return true;
+    switch (id) {
+    case 0: case 6: return true;
+    case 1: return strip < matrixStrip;
+    case 2: return strip < channelCount;
+    case 3: return strip < channelCount || (strip >= busStrip && strip < dcaStrip);
+    case 4: return strip < dcaStrip;
+    case 5: return sendCount(strip) != 0;
+    default: return false;
+    }
+}
+
+int nextTab(Profile profile, int page, int strip, int index, int direction) {
+    const auto list = section(profile, page);
+    for (int i = index + direction; i >= 0 && i < list.count; i += direction)
+        if (tabAvailable(page, strip, list.tabs[i].id)) return i;
+    return index;
+}
+}

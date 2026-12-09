@@ -53,6 +53,7 @@ struct App {
     Rack rack;
     HWND front{};
     HMENU hiddenMenu{};
+    HMENU lcdMenu{};
     HMENU openMenu{};
     PanelTooltip tooltip;
     WINDOWPLACEMENT windowed{sizeof(WINDOWPLACEMENT)};
@@ -304,6 +305,8 @@ void updateTooltip(App& app) {
             case ID_CYCLE_PANELS: text = L"Cycle panel views (F3)"; break;
             case ID_CABLES: text = L"Assign cables and WAV files (F4)"; break;
             case ID_SHOW_AUDIO_CABLES: text = L"Show or hide analog cables on both panels"; break;
+            case ID_LCD_CLASSIC: text = L"Use the Classic LCD profile"; break;
+            case ID_LCD_413: text = L"Select firmware 4.13 preview (currently uses Classic screens)"; break;
             case ID_FULLSCREEN: text = L"Toggle full screen (F11)"; break;
             }
         }
@@ -803,6 +806,10 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
                 auto r = info.rcMonitor;
                 SetWindowPos(window, HWND_TOP, r.left, r.top, r.right-r.left, r.bottom-r.top, SWP_FRAMECHANGED);
             }
+        } else if (LOWORD(w) == ID_LCD_CLASSIC || LOWORD(w) == ID_LCD_413) {
+            app->rack.setLcdProfile(LOWORD(w) == ID_LCD_413 ? lcd::Profile::v4_13 : lcd::Profile::classic, app->mixer);
+            CheckMenuRadioItem(app->lcdMenu, ID_LCD_CLASSIC, ID_LCD_413, LOWORD(w), MF_BYCOMMAND);
+            InvalidateRect(window, nullptr, FALSE);
         } else if (LOWORD(w) == ID_SHOW_AUDIO_CABLES) {
             app->rack.showAudioCables = !app->rack.showAudioCables;
             HMENU menu = app->hiddenMenu ? app->hiddenMenu : GetMenu(window);
@@ -939,6 +946,12 @@ int run(HINSTANCE instance, int show) {
     AppendMenuW(options, MF_STRING, ID_CABLES, L"Connections and Input WAVs…\tF4");
     AppendMenuW(options, MF_STRING | (app.rack.showAudioCables ? MF_CHECKED : MF_UNCHECKED),
                 ID_SHOW_AUDIO_CABLES, L"More cables");
+    app.lcdMenu = CreatePopupMenu();
+    AppendMenuW(app.lcdMenu, MF_STRING, ID_LCD_CLASSIC, L"Classic");
+    AppendMenuW(app.lcdMenu, MF_STRING, ID_LCD_413, L"4.13 (Preview)");
+    CheckMenuRadioItem(app.lcdMenu, ID_LCD_CLASSIC, ID_LCD_413,
+                       app.rack.view().profile == lcd::Profile::classic ? ID_LCD_CLASSIC : ID_LCD_413, MF_BYCOMMAND);
+    AppendMenuW(options, MF_POPUP, reinterpret_cast<UINT_PTR>(app.lcdMenu), L"LCD Firmware");
     HMENU asioMenu = CreatePopupMenu();
     AppendMenuW(asioMenu,MF_STRING,ID_INSTALL_ASIO,L"Install…");
     AppendMenuW(asioMenu,MF_STRING,ID_REMOVE_ASIO,L"Uninstall…");
