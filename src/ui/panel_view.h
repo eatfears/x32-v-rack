@@ -42,7 +42,7 @@ enum ControlId {
 };
 
 struct PanelView {
-    lcd::Profile profile = lcd::Profile::classic;
+    lcd::Profile profile = lcd::Profile::v4_13;
     struct LibraryTab { int load=0,store=0,focus=0,scope=63,scopeRow=0; };
     std::array<LibraryTab,3> libraryTabs{};
     int lastLibraryTab=0;

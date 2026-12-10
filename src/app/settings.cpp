@@ -699,10 +699,17 @@ Settings decodeSettings(const std::string& bytes) {
         }
     }
     if (version >= 28) reader.integer(state.view.setup.dhcp, 0, 1);
+    if (version < 29) {
+        // Legacy settings store a Classic tab index rather than a stable tab ID.
+        const auto legacy = lcd::section(lcd::Profile::classic, state.view.page);
+        state.view.tab = state.view.tab < legacy.count ? legacy.tabs[state.view.tab].id : 0;
+    }
     if (version >= 29) {
         int profile;
         reader.integer(profile, int(lcd::Profile::classic), int(lcd::Profile::v4_13));
         state.view.profile = lcd::Profile(profile);
+    }
+    {
         state.view.tab = lcd::section(state.view.profile, state.view.page).indexOf(state.view.tab);
         if (state.view.tab < 0) {
             state.view.page = rackart::homeKey;

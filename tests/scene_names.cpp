@@ -19,6 +19,7 @@ void names() {
     Folder folder;
     auto rack=std::make_unique<Rack>();
     auto mixer=std::make_unique<Mixer>();
+    rack->setLcdProfile(lcd::Profile::classic,*mixer);
     const auto input=folder.path/"dark_illusion.scn";
     const std::string unnamed="#4.0# \"\" \"Keep notes\" %000000010 1\n/ch/01/mix ON -10 ON 0 OFF -oo\n/custom/node 42\n";
     writeSceneFile(input,unnamed);

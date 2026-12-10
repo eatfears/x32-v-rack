@@ -215,7 +215,7 @@ void Canvas::actionIcon413(int x,int y,ActionIcon icon) {
         Pen stroke(rgb(colors.paper),2*shaftWidth);
         g.DrawArc(&stroke,x-radius,y-4,2*radius,2*radius,180,180);
         const int tip=x+direction*radius;
-        const Point head[]={{tip-headWidth,y+1},{tip+headWidth,y+1},{tip,y+9}};
+        const Gdiplus::Point head[]={{tip-headWidth,y+1},{tip+headWidth,y+1},{tip,y+9}};
         g.FillPolygon(&fill,head,3);
         return;
     }
@@ -227,7 +227,7 @@ void Canvas::actionIcon413(int x,int y,ActionIcon icon) {
     auto state=g.Save();
     g.TranslateTransform(float(x),float(y));
     if (icon==ActionIcon::importFile || icon==ActionIcon::exportFile) {
-        const Point rim[]={{-10,-9},{-4,-15},{10,-15},{10,14},{-10,14},{-10,-9}};
+        const Gdiplus::Point rim[]={{-10,-9},{-4,-15},{10,-15},{10,14},{-10,14},{-10,-9}};
         for (size_t i=1;i<std::size(rim);++i)
             line(float(rim[i-1].X),float(rim[i-1].Y),float(rim[i].X),float(rim[i].Y),colors.paper,3);
         g.ScaleTransform(.57f,.57f);
@@ -237,12 +237,12 @@ void Canvas::actionIcon413(int x,int y,ActionIcon icon) {
     if (icon==ActionIcon::down || icon==ActionIcon::importFile) g.RotateTransform(180);
     if (icon==ActionIcon::horizontal) g.RotateTransform(90);
     if (icon==ActionIcon::select || icon==ActionIcon::horizontal) {
-        const Point points[]={{0,-halfHeight},{headWidth,-shoulder},{shaftWidth,-shoulder},
+        const Gdiplus::Point points[]={{0,-halfHeight},{headWidth,-shoulder},{shaftWidth,-shoulder},
                               {shaftWidth,shoulder},{headWidth,shoulder},{0,halfHeight},
                               {-headWidth,shoulder},{-shaftWidth,shoulder},{-shaftWidth,-shoulder},{-headWidth,-shoulder}};
         g.FillPolygon(&fill,points,int(std::size(points)));
     } else {
-        const Point points[]={{0,-halfHeight},{headWidth,-shoulder},{shaftWidth,-shoulder},
+        const Gdiplus::Point points[]={{0,-halfHeight},{headWidth,-shoulder},{shaftWidth,-shoulder},
                               {shaftWidth,halfHeight},{-shaftWidth,halfHeight},{-shaftWidth,-shoulder},{-headWidth,-shoulder}};
         g.FillPolygon(&fill,points,int(std::size(points)));
     }

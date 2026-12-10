@@ -294,7 +294,7 @@ void Rack::drawEffects(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
 }
 
 namespace {
-std::wstring wide(const std::string& value) { return {value.begin(),value.end()}; }
+std::wstring wideText(const std::string& value) { return {value.begin(),value.end()}; }
 
 void fxMeters(lcd::Canvas& c,int x,int y,const std::array<float,16>& peaks,int slot) {
     c.box(x,y,41,51,c.colors.well);
@@ -337,10 +337,10 @@ void signalPath413(lcd::Canvas& c,int x,int y,const x32::EffectType& type) {
 
 lcd::Encoder parameter413(const x32::Mixer::Effect& fx,int index) {
     const auto& param=effectControls(fx.type)[index];
-    auto name=wide(param.name);
+    auto name=wideText(param.name);
     for (size_t i=1;i<name.size();++i)
         if (name[i-1]==L' ' || name[i-1]==L'/') name[i]=wchar_t(std::towupper(name[i]));
-    lcd::Encoder e{name,wide(param.display(fx.values[index])),{},param.normalized(fx.values[index])};
+    lcd::Encoder e{name,wideText(param.display(fx.values[index])),{},param.normalized(fx.values[index])};
     const auto& n=param.name;
     int decimals=-1;
     if (fx.type==fxdsp::StereoDelay || fx.type==fxdsp::Chorus || fx.type==fxdsp::Hall || fx.type==fxdsp::VintageRoom) {
@@ -357,7 +357,7 @@ lcd::Encoder parameter413(const x32::Mixer::Effect& fx,int index) {
         if (n=="Feed hi cut") e.name=L"Feed HiCut";
     }
     if (lcd::EffectLayout413{fx.type}.graphic()) {
-        auto band=wide(effectControls(fx.type)[index%32].name);
+        auto band=wideText(effectControls(fx.type)[index%32].name);
         const auto side=band.find(L' ');
         if (side!=band.npos) band.resize(side);
         if (band.find_first_of(L".k")==band.npos) band+=L".0";
@@ -416,7 +416,7 @@ void Rack::drawEffects413(Gdiplus::Graphics& g,lcd::Canvas& c,const Mixer& m) co
                 if (strip>=0) {
                     const auto& tag=setup.strips[strip];
                     c.stripIcon(tag.icon,Gdiplus::Rect(tx+23,y+5,31,31),true);
-                    c.text(tag.name.empty()?stripName(strip):wide(tag.name),tx,y+36,77,25,type413::heading,p.paper);
+                    c.text(tag.name.empty()?stripName(strip):wideText(tag.name),tx,y+36,77,25,type413::heading,p.paper);
                     c.box(tx+3,y+60,70,6,stripColors[tag.color%8]);
                 }
                 if (EffectLayout413{fx.type}.layers()==2 && EffectLayout413{fx.type}.graphic() && lr==layer)
@@ -448,7 +448,7 @@ void Rack::drawEffects413(Gdiplus::Graphics& g,lcd::Canvas& c,const Mixer& m) co
             for (int row=0;row<4;++row) slotRow(group*4+row,x,110+row*69,false);
         }
         const int type=fxTypeChoice.value_or(m.effects[fxSlot].type);
-        knobs[4]={L"Type",wide(effectTypes[type].code)};
+        knobs[4]={L"Type",wideText(effectTypes[type].code)};
         knobs[5]={L"Select",L"FX "+std::to_wstring(fxSlot+1),L"EDIT"};
         footer413(c,knobs);
         if (type!=m.effects[fxSlot].type) c.outline(frame413::columnLeft(4)+56,430,54,20,p.amber);

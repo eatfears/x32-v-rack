@@ -244,7 +244,7 @@ void updateTooltip(App& app) {
             case ID_CABLES: text = L"Assign cables and audio files (F4)"; break;
             case ID_SHOW_AUDIO_CABLES: text = L"Show or hide analog cables on both panels"; break;
             case ID_LCD_CLASSIC: text = L"Use the Classic LCD profile"; break;
-            case ID_LCD_413: text = L"Use the firmware 4.13 LCD preview"; break;
+            case ID_LCD_413: text = L"Use the firmware 4.13 LCD"; break;
             case ID_FULLSCREEN: text = L"Toggle full screen (F11)"; break;
             }
         }
@@ -852,7 +852,7 @@ int run(HINSTANCE instance, int show) {
                 ID_SHOW_AUDIO_CABLES, L"More cables");
     app.lcdMenu = CreatePopupMenu();
     AppendMenuW(app.lcdMenu, MF_STRING, ID_LCD_CLASSIC, L"Classic");
-    AppendMenuW(app.lcdMenu, MF_STRING, ID_LCD_413, L"4.13 (Preview)");
+    AppendMenuW(app.lcdMenu, MF_STRING, ID_LCD_413, L"4.13");
     CheckMenuRadioItem(app.lcdMenu, ID_LCD_CLASSIC, ID_LCD_413,
                        app.rack.view().profile == lcd::Profile::classic ? ID_LCD_CLASSIC : ID_LCD_413, MF_BYCOMMAND);
     AppendMenuW(options, MF_POPUP, reinterpret_cast<UINT_PTR>(app.lcdMenu), L"LCD Firmware");

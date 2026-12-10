@@ -720,7 +720,7 @@ struct App {
         auto firmware = [emulator.submenu addItemWithTitle:@"LCD Firmware" action:nullptr keyEquivalent:@""];
         firmware.submenu = [NSMenu new];
         for (auto profile : {lcd::Profile::classic, lcd::Profile::v4_13}) {
-            auto entry = [firmware.submenu addItemWithTitle:(profile == lcd::Profile::classic ? @"Classic" : @"4.13 (Preview)")
+            auto entry = [firmware.submenu addItemWithTitle:(profile == lcd::Profile::classic ? @"Classic" : @"4.13")
                                                     action:@selector(lcdFirmware:) keyEquivalent:@""];
             entry.target = self;
             entry.tag = static_cast<NSInteger>(profile);

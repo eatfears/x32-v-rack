@@ -580,7 +580,7 @@ void Rack::drawDp48(lcd::Canvas& c,const Mixer& m) const {
         groups.row(i,{left+33,groupRight},{std::to_wstring(i+1),wideText(d.names[i])},true,
                    i==dpGroup ? p.effectTitle : p.paper);
 
-    constexpr int banks=d.lanes/bankSize, matrixX=300, matrixY=192, pitch=30;
+    constexpr int banks=x32::Dp48Config::lanes/bankSize, matrixX=300, matrixY=192, pitch=30;
     const int base=4+banks*d.port;
     const int code=m.bankSource(m.digital[base+dpLane/bankSize],dpLane%bankSize);
     const int index=outputPatchIndex(code);

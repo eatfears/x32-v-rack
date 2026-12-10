@@ -14,6 +14,7 @@ void classicNavigation() {
     using namespace rackart;
     Rack rack;
     x32::Mixer mixer;
+    rack.setLcdProfile(lcd::Profile::classic, mixer);
     const auto press = [&](ControlId key) {
         const auto& c = controls[key];
         rack.press(c.x, c.y, mixer);
@@ -301,7 +302,8 @@ void profileSwitch() {
         rack.press(c.x, c.y, mixer);
         rack.release(c.x, c.y, mixer);
     };
-    require(rack.view().profile == lcd::Profile::classic, "Default LCD profile");
+    require(rack.view().profile == lcd::Profile::v4_13, "Default LCD profile");
+    rack.setLcdProfile(lcd::Profile::classic, mixer);
     rack.select(x32::busStrip, mixer);
     press(routingKey);
     press(pageRight);
@@ -323,6 +325,9 @@ void profileSwitch() {
             reopened.remoteStatus().tab == 5, "Restore profile and stable tab ID");
     reopened.setLcdProfile(lcd::Profile::classic, mixer);
     require(reopened.view().page == routingKey && reopened.view().tab == 1, "Return to Classic");
+    settings->view = reopened.view();
+    require(decodeSettings(encodeSettings(*settings)).view.profile == lcd::Profile::classic,
+            "Preserve explicitly saved Classic profile");
 
     // In v28 the same saved number (5) was the index of AES50-A.
     bytes.resize(bytes.rfind('\n')); // v34 library settings.
@@ -333,8 +338,8 @@ void profileSwitch() {
     bytes.resize(bytes.rfind(' ', bytes.find_last_not_of(' ')) + 1);
     bytes.replace(0, bytes.find('\n'), "X32Rack 28");
     reopened.restoreView(decodeSettings(bytes).view, mixer);
-    require(reopened.view().profile == lcd::Profile::classic && reopened.view().tab == 5 &&
-            reopened.remoteStatus().tab == 1, "Restore legacy positional route");
+    require(reopened.view().profile == lcd::Profile::v4_13 &&
+            reopened.remoteStatus().tab == 1, "Migrate legacy positional route to default profile");
 
     press(routingKey);
     const auto bank = mixer.inputPatch().banks[0];
