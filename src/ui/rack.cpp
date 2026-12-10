@@ -379,7 +379,7 @@ void Rack::syncSource(const x32::Mixer& m) {
     oscillatorTypeChoice.reset();
     oscillatorDestinationChoice.reset();
     rtaCandidate = -1;
-    homePage.sync(m, displayStrip);
+    homePage.resetChoices();
 }
 void Rack::previewStrip(int strip) {
     if (strip != panelStrip) {

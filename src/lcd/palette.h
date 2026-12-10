@@ -73,7 +73,9 @@ struct Palette {
 
 inline constexpr Palette classicPalette{};
 namespace color413 {
+inline constexpr std::uint32_t dynamicsPlot = 0x22252b;
 inline constexpr std::uint32_t routeActive = 0x83cee8;
+inline constexpr std::uint32_t lowCut = routeActive;
 inline constexpr std::uint32_t noisePink = 0xea8bdc;
 }
 inline constexpr Palette palette413 = [] {

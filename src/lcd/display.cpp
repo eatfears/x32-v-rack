@@ -160,7 +160,8 @@ x32::RtaView Rack::rtaView(const x32::Mixer& mixer, bool windowVisible) const {
 
 void Rack::screen(Graphics &g, const x32::Mixer &mixer, const x32::Connections& connections, const SYSTEMTIME& now) {
     auto save = g.Save();
-    lcd::Canvas canvas(g,stripIcons.get());
+    const bool home413 = page == homeKey && profile == lcd::Profile::v4_13 && notice.empty();
+    lcd::Canvas canvas(g,stripIcons.get(),home413 ? lcd::palette413 : lcd::classicPalette);
     g.SetClip(Gdiplus::Rect(0, 0, 800, 480));
     if (consoleLocked) {
         canvas.box(0,0,800,480,canvas.colors.background);
@@ -269,7 +270,8 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
         const auto& item=list.tabs[i];
         const int top=i==tab ? 47 : 51;
         c.box(x,top,item.width-1,78-top,i==tab ? p.face : p.tab);
-        c.text(item.title,x,top,item.width-1,78-top,i==tab ? type::activeTab : type::heading,tabText(i==tab));
+        const auto color = lcd::tabAvailable(page,displayStrip,item.id) ? tabText(i==tab) : p.face;
+        c.text(item.title,x,top,item.width-1,78-top,i==tab ? type::activeTab : type::heading,color);
         x+=item.width;
     }
 }
@@ -289,7 +291,9 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
         else drawMonitor(preview,mixer);
         return;
     }
-    canvas.status(x32::stripName(headerStrip), !tag.name.empty() ? std::wstring(tag.name.begin(),tag.name.end()) :
+    const bool home413 = profile == lcd::Profile::v4_13 && page == homeKey && notice.empty();
+    if (home413) drawHeader413(canvas,mixer,now,elapsed);
+    else canvas.status(x32::stripName(headerStrip), !tag.name.empty() ? std::wstring(tag.name.begin(),tag.name.end()) :
                   headerStrip<x32::fxStrip ? x32::slotName(mixer.sourceSlot[headerStrip]) : L"",now,
                   tag.icon,tag.color,setup.clockSource,mixer.rate(),show.current,
                   show.current < 0 ? L"" : sceneTitle(show.current),
@@ -327,7 +331,7 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
     }
     bool isHome = page == homeKey, routePage = page == routingKey;
     bool meterPage = page == metersKey;
-    if (isHome || routePage || meterPage || page == monitorKey) drawTabs(canvas);
+    if (!home413 && (isHome || routePage || meterPage || page == monitorKey)) drawTabs(canvas);
     if (notice.empty() && routePage) {
         drawRouting(g, canvas, mixer, connections);
         return;
@@ -337,7 +341,8 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
         return;
     }
     if (notice.empty() && isHome && x32::HomePage::supports(displayStrip,tab)) {
-        homePage.draw(canvas,displayStrip,*this,mixer,meters,mainDb,spectrum);
+        const bool safe=show.channels[displayStrip/16]&(1u<<(displayStrip%16));
+        homePage.draw(canvas,displayStrip,*this,mixer,meters,mainDb,spectrum,safe);
         return;
     }
     if (!meterPage || onRta()) canvas.pageBody();
@@ -443,6 +448,11 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
     } else {
         label(g, notice.empty() ? controls[page].name : notice, 0, 146, 800, 72, 48, canvas.colors.mixInk, true, true);
     }
-    for (int i = 0; i < 6; ++i)
-        canvas.encoder(i, {{}, knobs[i], buttons[i]});
+    lcd::Encoders row{};
+    for (int i = 0; i < 6; ++i) {
+        row[i] = {{}, knobs[i], buttons[i]};
+        if (!home413) canvas.encoder(i,row[i]);
+        else if (!knobs[i].empty()) row[i].name = i == 0 ? L"Source" : i == 5 ? L"Fader" : L"Send";
+    }
+    if (home413) lcd::footer413(canvas,row);
 }

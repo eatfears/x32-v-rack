@@ -105,6 +105,7 @@ if(WIN32 OR APPLE)
     src/lcd/library_screen.cpp
     src/lcd/meters_screen.cpp
     src/lcd/meters_413.cpp
+    src/lcd/rta_413.cpp
     src/lcd/monitor_screen.cpp
     src/lcd/routing_screen.cpp
     src/lcd/scenes_screen.cpp
@@ -226,6 +227,13 @@ if(BUILD_TESTING)
       target_compile_definitions(scenes_413_test PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     endif()
     add_test(NAME scenes_413 COMMAND scenes_413_test)
+    add_executable(home_413_test tests/home_413.cpp)
+    target_link_libraries(home_413_test PRIVATE x32_panel)
+    if(WIN32)
+      target_sources(home_413_test PRIVATE src/resources/panel.rc)
+      target_compile_definitions(home_413_test PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    endif()
+    add_test(NAME home_413 COMMAND home_413_test)
   endif()
   if(WIN32)
     add_executable(xusb_test tests/xusb.cpp src/audio/xusb_card.cpp)

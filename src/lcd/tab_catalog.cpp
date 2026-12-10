@@ -4,6 +4,8 @@
 namespace lcd {
 namespace {
 constexpr Tab home[] = {{0,L"home"}, {1,L"config"}, {2,L"gate"}, {3,L"dyn"}, {4,L"eq"}, {5,L"sends"}, {6,L"main"}};
+constexpr Tab home413[] = {{0,L"HOME",101}, {1,L"CONFIG",100}, {2,L"GATE",100}, {3,L"DYN",100},
+                           {4,L"EQ",100}, {5,L"SENDS",100}, {6,L"MAIN",100}};
 constexpr Tab meters[] = {{0,L"channel"}, {1,L"mix bus"}, {2,L"aux/fx"}, {3,L"in/out"}, {4,L"rta"}};
 constexpr Tab meters413[] = {{0,L"CHANNEL",115}, {1,L"MIX BUS",105}, {2,L"AUX/FX",95},
                              {3,L"IN/OUT",89}, {4,L"RTA",65}, {5,L"AUTOMIX",110}};
@@ -48,6 +50,7 @@ Section classicSection(int page) {
 Section section(Profile profile, int page) {
     switch (profile) {
     case Profile::v4_13:
+        if (page == rackart::homeKey) return listed(home413);
         if (page == rackart::scenesKey) return listed(scenes413);
         if (page == rackart::routingKey) return listed(routing413);
         if (page == rackart::metersKey) return listed(meters413);

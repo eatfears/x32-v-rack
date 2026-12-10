@@ -5,6 +5,14 @@
 
 namespace x32 {
 using C = HomeControl;
+namespace {
+bool channelSends413(int id,const rackart::PanelView& v) {
+    return v.profile==lcd::Profile::v4_13 && v.tab==5 && id<channelCount;
+}
+int sendNumber(int id,const rackart::PanelView& v,int encoder) {
+    return v.sendStart + encoder - (channelSends413(id,v) ? 2 : 0);
+}
+}
 std::wstring decimal(float v, int precision) {
     wchar_t result[32];
     swprintf_s(result, L"%.*f", precision, v);
@@ -20,13 +28,11 @@ std::wstring insertName(int i) {
         return L"Aux " + std::to_wstring(i - firstAuxInsertSlot + 1);
     return L"FX " + std::to_wstring((i + 1) / 2) + (i % 2 ? L"L" : L"R");
 }
-void HomePage::sync(const Mixer &m, int id) {
+void HomePage::resetChoices() {
     keyCandidate = -1;
-    if (id < fxStrip)
-        source = m.sourceSlot[id];
-    insert = m.channel(id).processing.insert;
-    if (id >= busStrip && id < matrixStrip)
-        busTap = int(m.channel(0).taps[(id - busStrip) / 2]);
+    source.reset();
+    insert.reset();
+    busTap.reset();
 }
 HomeControl HomePage::binding(int id, const rackart::PanelView &v, int e, const Mixer &m) const {
     bool input = id < auxStrip, aux = id >= auxStrip && id < busStrip,
@@ -37,6 +43,12 @@ HomeControl HomePage::binding(int id, const rackart::PanelView &v, int e, const 
                          aux ? C::none : C::compressor,     C::pan};
         return row[e];
     }
+    const bool preview = v.profile == lcd::Profile::v4_13;
+    if (preview && v.tab == 0 && id < channelCount) {
+        const C row[] = {C::selectStrip, C::faderPolarity, C::dcaGroup, C::muteGroup,
+                         C::autoGroupSolo, C::autoWeightMute};
+        return row[e];
+    }
     if (v.tab == 0) {
         const C row[] = {C::selectStrip, id < fxStrip ? C::polarity : C::none,
                          C::dcaGroup,    C::muteGroup,
@@ -44,6 +56,10 @@ HomeControl HomePage::binding(int id, const rackart::PanelView &v, int e, const 
         return row[e];
     }
     if (v.tab == 1) {
+        if (preview && input) {
+            const C row[] = {C::source, C::gain, C::delay, C::lowCut, C::insertPosition, C::insertSlot};
+            return row[e];
+        }
         const C row[] = {id >= fxStrip ? C::link : C::gain,
                          input ? C::lowCut : C::none,
                          bus            ? C::busConfig
@@ -56,6 +72,13 @@ HomeControl HomePage::binding(int id, const rackart::PanelView &v, int e, const 
     }
     if (v.tab == 5) {
         int count = sendCount(id);
+        if (channelSends413(id,v)) {
+            if (e == 0) return C::scroll;
+            if (e == 1) return C::none;
+            if (v.layer) return e % 2 ? C::none : C::sendTap;
+            if (e % 2 && m.linked(busStrip + sendNumber(id,v,e))) return C::stereoSendPan;
+            return C::sendLevel;
+        }
         if (count == 16 && e >= 4)
             return e == 5 ? C::scroll : C::none;
         if (!v.layer)
@@ -84,7 +107,7 @@ int HomePage::edit(int id, rackart::PanelView &v, int e, int steps, bool push, M
     }
     auto &ch = m.channel(id);
     auto &p = ch.processing;
-    int k = v.sendStart + e;
+    const int k = sendNumber(id,v,e);
     auto change = [&](int &n, int lo, int hi, int increment = 1) {
         n = std::clamp(n + steps * increment, lo, hi);
     };
@@ -135,6 +158,24 @@ int HomePage::edit(int id, rackart::PanelView &v, int e, int steps, bool push, M
         else
             m.setPan(id, m.pan(id) + steps);
         break;
+    case C::faderPolarity:
+        if (push) p.reverse = !p.reverse;
+        else fader(m.level(id).fader);
+        break;
+    case C::autoGroupSolo:
+        if (push) m.setSolo(id, !ch.solo);
+        else if (id < Automix::inputs) change(m.automix.group[id], 0, Automix::groups);
+        break;
+    case C::autoWeightMute:
+        if (push) m.level(id).on = !m.level(id).on;
+        else if (id < Automix::inputs) change(m.automix.weight[id], -Automix::maxWeight, Automix::maxWeight);
+        break;
+    case C::stereoSendPan: {
+        auto& send = m.send(id,k);
+        if (push) send.panFollow = !send.panFollow;
+        else if (!send.panFollow) m.setPan(id,m.pan(id,k)+steps,k);
+        break;
+    }
     case C::selectStrip:
         if (!push)
             return std::clamp(id + steps, 0, monoStrip);
@@ -174,10 +215,10 @@ int HomePage::edit(int id, rackart::PanelView &v, int e, int steps, bool push, M
             change(p.lowCutStep, 0, 100);
         break;
     case C::source:
-        if (push)
-            m.sourceSlot[id] = source;
-        else
-            change(source, 0, matrixStrip);
+        if (push) {
+            m.sourceSlot[id] = sourceChoice(m,id);
+            source.reset();
+        } else source = std::clamp(sourceChoice(m,id)+steps,0,matrixStrip);
         break;
     case C::delay:
         if (push)
@@ -186,17 +227,17 @@ int HomePage::edit(int id, rackart::PanelView &v, int e, int steps, bool push, M
             change(p.delayTenths, 3, 5000);
         break;
     case C::insertSlot:
-        if (push)
-            m.assignInsert(id,insert);
-        else
-            change(insert, 0, maxInsertSlot);
+        if (push) {
+            m.assignInsert(id,insertChoice(m,id));
+            insert.reset();
+        } else insert = std::clamp(insertChoice(m,id)+steps,0,maxInsertSlot);
         break;
     case C::busConfig:
-        if (push)
-            for (int i = 0; i < busStrip; ++i)
-                m.channels[i].taps[(id - busStrip) / 2] = Tap(busTap);
-        else
-            change(busTap, 0, int(Tap::subgroup));
+        if (push) {
+            const auto tap = Tap(tapChoice(m,id));
+            for (int i = 0; i < busStrip; ++i) m.channels[i].taps[(id-busStrip)/2] = tap;
+            busTap.reset();
+        } else busTap = std::clamp(tapChoice(m,id)+steps,0,int(Tap::subgroup));
         break;
     case C::mono:
         if (push)
@@ -231,10 +272,27 @@ int HomePage::edit(int id, rackart::PanelView &v, int e, int steps, bool push, M
     return id;
 }
 lcd::Encoder HomePage::legend(int id, const rackart::PanelView &v, int e, const Mixer &m) const {
-    if (processingTab(id,v.tab)) return processingLegend(id,v,e,m);
+    auto result=processingTab(id,v.tab) ? processingLegend(id,v,e,m) : boundLegend(id,v,e,m);
+    if (v.profile!=lcd::Profile::v4_13) return result;
+    switch (binding(id,v,e,m)) {
+    case C::gain: result.arcOrigin=(id<channelCount && m.input(id)<localCount) ? 12.f/72.f : .5f; break;
+    case C::pan: case C::stereoSendPan: case C::sendPan: case C::autoWeightMute: result.arcOrigin=.5f; break;
+    case C::gate: case C::lowCut: result.arcOrigin=0.f; break;
+    case C::compressor: result.arcOrigin=1.f; break;
+    default: break;
+    }
+    if (v.tab==2 && e==0) result.arcOrigin=0.f;
+    if (v.tab==3 && e==0) result.arcOrigin=1.f;
+    if (v.tab==4 && e==0) result.arcOrigin=0.f;
+    if (v.tab==4 && e==2) result.arcOrigin=.5f;
+    return result;
+}
+lcd::Encoder HomePage::boundLegend(int id, const rackart::PanelView &v, int e, const Mixer &m) const {
     const auto &ch = m.channel(id);
     const auto &p = ch.processing;
-    int src = m.input(id), k = v.sendStart + e;
+    const bool preview = v.profile == lcd::Profile::v4_13;
+    const int src = m.input(id);
+    const int k = sendNumber(id,v,e);
     auto position = [](int n, int lo, int hi) { return float(n - lo) / (hi - lo); };
     auto db = [](const Fader &f) { return f.step() ? decimal(f.db()) + L" dB" : L"−∞ dB"; };
     auto pre = [](bool post) { return post ? L"POST" : L"PRE"; };
@@ -242,13 +300,15 @@ lcd::Encoder HomePage::legend(int id, const rackart::PanelView &v, int e, const 
     case C::gain: {
         bool ha = id < channelCount && src < localCount;
         float value = ha ? m.headAmp[src] / 10.f : p.trimStep / 4.f;
-        return {ha ? L"Gain" : L"Trim", decimal(value, ha ? 1 : 2), L"Link",
+        auto label=decimal(value,ha || preview ? 1 : 2);
+        if (preview && value>=0) label=L"+"+label;
+        return {ha ? L"Gain" : L"Trim", label, L"Link",
                 ha ? (value + 12) / 72 : (value + 18) / 36, m.linked(id), {}, {}, L"dB"};
     }
     case C::link:
         return {{}, {}, L"Link", -1, m.linked(id)};
     case C::gate:
-        return {L"Threshold", decimal(p.gateThreshold / 10.f) + L" dB", L"Gate",
+        return {L"Threshold", decimal(p.gateThreshold / 10.f) + L" dB", preview ? L"Gate/Exp/Duck" : L"Gate",
                 position(p.gateThreshold, -800, 0), p.gate};
     case C::insertPosition:
         return {v.tab ? L"Ins Pos" : L"Insert", pre(p.insertPost), L"Insert", float(p.insertPost),
@@ -258,11 +318,38 @@ lcd::Encoder HomePage::legend(int id, const rackart::PanelView &v, int e, const 
     case C::eq:
         return {{}, {}, L"EQ", -1, p.eq};
     case C::compressor:
-        return {L"Threshold", decimal(p.compThreshold / 10.f) + L" dB", L"Dynamics",
+        return {L"Threshold", decimal(p.compThreshold / 10.f) + L" dB", preview ? L"Comp/Exp" : L"Dynamics",
                 position(p.compThreshold, -600, 0), p.compressor};
     case C::pan:
-        return {m.linked(id) ? L"Balance" : L"Pan", lcdPan(m.pan(id)), L"LR", position(m.pan(id), -50, 50),
+        return {m.linked(id) ? L"Balance" : L"Pan", preview && !m.pan(id) ? L"+0" : lcdPan(m.pan(id)), L"LR", position(m.pan(id), -50, 50),
                 ch.mainLR};
+    case C::faderPolarity:
+        return {L"Fader", db(m.level(id).fader), L"Polarity", m.level(id).fader.normalized(), p.reverse};
+    case C::autoGroupSolo: {
+        lcd::Encoder out{{}, {}, L"Solo", -1, ch.solo};
+        if (id < Automix::inputs) {
+            constexpr const wchar_t* names[] = {L"OFF", L"X", L"Y"};
+            out.name = L"Auto Group";
+            out.value = names[m.automix.group[id]];
+            out.position = float(m.automix.group[id]) / Automix::groups;
+        }
+        return out;
+    }
+    case C::autoWeightMute: {
+        lcd::Encoder out{{}, {}, L"Mute", -1, !m.level(id).on};
+        if (id < Automix::inputs) {
+            out.name = L"Auto Weight";
+            out.value = decimal(m.automix.weight[id] * .5f);
+            out.unit = L"dB";
+            out.position = position(m.automix.weight[id], -Automix::maxWeight, Automix::maxWeight);
+        }
+        return out;
+    }
+    case C::stereoSendPan: {
+        const auto& send = m.send(id,k);
+        if (send.panFollow) return {{}, {}, L"Follow LR Pan", -1, true};
+        return {L"Pan", lcdPan(m.pan(id,k)), L"Follow LR Pan", position(m.pan(id,k),-50,50)};
+    }
     case C::selectStrip:
         return {L"Channel", stripName(id), src < localCount ? L"+48 V" : L"", position(id, 0, monoStrip),
                 src < localCount && m.phantom[src]};
@@ -279,25 +366,31 @@ lcd::Encoder HomePage::legend(int id, const rackart::PanelView &v, int e, const 
     case C::fader:
         return {L"Fader", db(m.level(id).fader), L"Mute", m.level(id).fader.normalized(), !m.level(id).on};
     case C::lowCut:
-        return {L"Lo Cut", decimal(p.lowCutHz(), 0), L"Lo Cut", p.lowCutStep / 100.f, p.lowCut, {}, {}, L"Hz"};
+        return {L"Lo Cut", decimal(p.lowCutHz(), 0), preview ? L"Low Cut" : L"Lo Cut",
+                p.lowCutStep / 100.f, p.lowCut, {}, {}, L"Hz"};
     case C::source:
-        return {L"Source", slotName(source), L"Select", source / float(matrixStrip)};
+        return {L"Source", slotName(sourceChoice(m,id)), L"Select", sourceChoice(m,id) / float(matrixStrip)};
     case C::delay:
         return {L"Delay", decimal(p.delayTenths / 10.f), L"Delay", p.delayTenths / 5000.f, p.delay, {}, {}, L"ms"};
     case C::insertSlot:
-        return {L"Insert", insertName(insert), L"Connect", float(insert) / maxInsertSlot};
+        return {L"Insert", insertName(insertChoice(m,id)), L"Connect", float(insertChoice(m,id)) / maxInsertSlot};
     case C::busConfig:
-        return {L"Send Pos.", tapName(Tap(busTap)), L"Bus Sends", busTap / 5.f};
+        return {L"Send Pos.", tapName(Tap(tapChoice(m,id))), L"Bus Sends", tapChoice(m,id) / 5.f};
     case C::mono:
-        return {L"Mono Lvl", db(ch.monoLevel), L"Mono", ch.monoLevel.normalized(), ch.mono};
+        return {preview ? L"Level" : L"Mono Lvl", db(ch.monoLevel), preview ? L"Sub" : L"Mono",
+                ch.monoLevel.normalized(), ch.mono};
     case C::sendLevel: {
         const auto &send = m.send(id, k).level;
         if (ch.taps[k / 2] == Tap::subgroup)
             return {{}, {}, L"Mute", -1, !send.on};
-        return {L"Level " + channelNumber(k), db(send.fader), L"Mute", send.fader.normalized(), !send.on};
+        auto label = channelNumber(k);
+        if (preview && m.linked((id < busStrip ? busStrip : matrixStrip)+k))
+            label = std::to_wstring((k & ~1)+1) + L"/" + std::to_wstring((k & ~1)+2);
+        return {L"Level " + label, db(send.fader), L"Mute", send.fader.normalized(), !send.on};
     }
     case C::sendTap:
-        return {L"Signal Tap", tapName(ch.taps[k / 2]), {}, int(ch.taps[k / 2]) / 5.f};
+        return {preview ? L"Mode " + std::to_wstring(k+1) + L"/" + std::to_wstring(k+2) : L"Signal Tap",
+                tapName(ch.taps[k / 2]), {}, preview ? -1.f : int(ch.taps[k / 2]) / 5.f};
     case C::sendPan:
         return {L"Pan", lcdPan(m.pan(id,k)), {}, position(m.pan(id,k), -50, 50)};
     case C::scroll:

@@ -205,6 +205,7 @@ private:
     void confirmLibrary(bool yes,x32::Mixer&);
     void editLibrary(int enc,int steps,bool push,x32::Mixer&);
     void drawEffectPicture(Gdiplus::Graphics&,lcd::Canvas&,const x32::Mixer::Effect&,int x,int y,int w,int h,int activeLayer=-1) const;
+    void drawHomeLibrary413(lcd::Canvas&) const;
     void drawLibrary(Gdiplus::Graphics&,lcd::Canvas&,const x32::Mixer&) const;
     x32::Show show;
     unsigned showRevision = 0;

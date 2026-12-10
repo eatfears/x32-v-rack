@@ -4,6 +4,7 @@
 #include "sample_rate.h"
 #include <algorithm>
 #include <cmath>
+#include <cwctype>
 
 namespace lcd {
 using namespace Gdiplus;
@@ -34,8 +35,8 @@ void drawText(Gdiplus::Graphics& g, const std::wstring& s, int x, int y, int w, 
 float meterDb(float peak) {
     return 20.f * std::log10(std::max(peak, 0.00001f));
 }
-void Canvas::box(int x, int y, int w, int h, DWORD color) {
-    SolidBrush brush(rgb(color));
+void Canvas::box(int x, int y, int w, int h, DWORD color, int opacity) {
+    SolidBrush brush(Color((DWORD(255*opacity/100)<<24) | color));
     g.FillRectangle(&brush, x, y, w, h);
 }
 void Canvas::ellipse(int x, int y, int w, int h, DWORD fill, DWORD outline) {
@@ -172,6 +173,20 @@ void Canvas::selectorRing(int x, int y, int radius) {
 void Canvas::selectArrows413(int x, int y) {
     actionIcon413(x,y,ActionIcon::select);
 }
+void Canvas::panIndicator413(int x, int y, int w, int h, int pan) {
+    constexpr int markerWidth = 3;
+    box(x, y, w, h, colors.face);
+    const float left = float(x + 1), right = float(x + w - 1);
+    const float top = float(y + 2), bottom = float(y + h - 2);
+    const PointF center{(left + right) / 2, (top + bottom) / 2};
+    const PointF leftWing[] = {{left, top}, center, {left, bottom}};
+    const PointF rightWing[] = {{right, top}, {right, bottom}, center};
+    SolidBrush fill(rgb(colors.meterSlot));
+    g.FillPolygon(&fill, leftWing, 3);
+    g.FillPolygon(&fill, rightWing, 3);
+    const int travel = w - 2 - markerWidth;
+    box(x + 1 + (pan + 50) * travel / 100, y + 1, markerWidth, h - 2, colors.amber);
+}
 void Canvas::actionIcon413(int x,int y,ActionIcon icon) {
     constexpr int halfHeight = 14, headWidth = 7, shaftWidth = 3, shoulder = 6;
     if (icon==ActionIcon::none) return;
@@ -202,7 +217,8 @@ void Canvas::actionIcon413(int x,int y,ActionIcon icon) {
     if (icon==ActionIcon::right) g.RotateTransform(90);
     if (icon==ActionIcon::left) g.RotateTransform(-90);
     if (icon==ActionIcon::down || icon==ActionIcon::importFile) g.RotateTransform(180);
-    if (icon==ActionIcon::select) {
+    if (icon==ActionIcon::horizontal) g.RotateTransform(90);
+    if (icon==ActionIcon::select || icon==ActionIcon::horizontal) {
         const Point points[]={{0,-halfHeight},{headWidth,-shoulder},{shaftWidth,-shoulder},
                               {shaftWidth,shoulder},{headWidth,shoulder},{0,halfHeight},
                               {-headWidth,shoulder},{-shaftWidth,shoulder},{-shaftWidth,-shoulder},{-headWidth,-shoulder}};
@@ -221,6 +237,21 @@ void listRowFrame413(Canvas& c,int x,int y,int width,int height,bool focused,boo
     c.box(x+inset,y+inset,width-2*inset,height-2*inset,applied ? p.selectedTap : p.tab);
 }
 
+// Coordinates describe the plotting surface. Both bands of the rim sit outside it.
+void plotFrame413(Canvas& c,int x,int y,int w,int h,int rim,DWORD field) {
+    c.box(x-2*rim,y-2*rim,w+4*rim,h+4*rim,c.colors.well);
+    c.box(x-rim,y-rim,w+2*rim,h+2*rim,c.colors.border);
+    c.box(x,y,w,h,field);
+}
+void bracketHeading413(Canvas& c,int x,int y,int w,const wchar_t* name,int labelWidth) {
+    const int center=x+w/2;
+    for (int side:{-1,1}) {
+        const int edge=center+side*(w/2-4);
+        c.line(edge,y+9,center+side*(labelWidth/2+2),y+9,c.colors.border,2);
+        c.line(edge,y+9,edge,y+17,c.colors.border,2);
+    }
+    c.text(name,x,y,w,21,type413::caption,c.colors.paper);
+}
 void value413(Canvas& c, int x, int y, int w, const std::wstring& label, const std::wstring& unit) {
     c.box(x,y,w,18,c.colors.paper);
     c.text(label,x,y,w,18,type413::value,c.colors.ink);
@@ -232,26 +263,48 @@ void button413(Canvas& c, int x, int y, int w, const std::wstring& label, bool o
     c.text(label,x,y,w,20,type413::value,c.colors.ink);
 }
 
+std::wstring uppercase(std::wstring text) {
+    std::transform(text.begin(),text.end(),text.begin(),[](wchar_t ch){return wchar_t(std::towupper(ch));});
+    return text;
+}
+void Encoder::capitalizeLabels() {
+    name=uppercase(name);
+    button=uppercase(button);
+    leftChoice=uppercase(leftChoice);
+    rightChoice=uppercase(rightChoice);
+}
+void Encoder::separateUnit() {
+    if (!unit.empty()) return;
+    const auto space=value.rfind(L' ');
+    if (space==std::wstring::npos) return;
+    const auto suffix=value.substr(space+1);
+    if (suffix==L"dB" || suffix==L"ms" || suffix==L"%" || suffix==L"Hz") {
+        unit=suffix;
+        value.resize(space);
+    }
+}
 void knob413(Canvas& c, int x, int y, const Encoder& e, float origin) {
-    c.dial(x,y,18,e.position,origin,4.f,c.colors.paper,e.unit == L"Hz");
+    const bool marker=e.arcOrigin ? e.position==*e.arcOrigin : e.unit==L"Hz";
+    c.dial(x,y,18,e.position,e.arcOrigin.value_or(origin),4.f,c.colors.paper,marker);
 }
 
-void footer413(Canvas& c, const Encoders& encoders, const std::array<float,6>& origins) {
+void footer413(Canvas& c, const Encoders& encoders, const std::array<float,6>& origins,const TextStyle& names) {
     for (int i=0; i<int(encoders.size()); ++i) {
         const auto& e = encoders[i];
         const int x=i*800/6, w=(i+1)*800/6-x-2;
         c.box(x,401,w,56,c.colors.well);
         if (!e.name.empty()) {
             if (e.position < 0) {
-                c.selectorRing(x+30,432,19);
-                c.text(e.name,x+57,403,52,23,type413::label,c.colors.paper);
+                if (e.turnIcon == ActionIcon::none) c.selectorRing(x+30,432,19);
+                else c.actionIcon413(x+30,432,e.turnIcon);
+                c.text(e.name,x+49,403,w-49,23,names,c.colors.paper);
                 if (!e.value.empty()) {
                     c.box(x+57,431,52,18,c.colors.choiceField);
                     c.text(e.value,x+57,431,52,18,type413::value,c.colors.ink);
                 }
             } else {
                 knob413(c,x+27,432,e,origins[i]);
-                c.text(e.name,x+49,403,w-49,23,type413::label,c.colors.paper);
+                c.text(e.name,x+49,403,w-49,23,names,c.colors.paper);
                 value413(c,x+54,431,51,e.value,e.unit);
             }
         }
@@ -264,14 +317,28 @@ void footer413(Canvas& c, const Encoders& encoders, const std::array<float,6>& o
     }
 }
 
+namespace {
+DWORD segmentColor(const Palette& colors,int i,float db) {
+    const bool lit=db>=levelDb[i];
+    if (i==0) return lit ? colors.clipLit : colors.clipUnlit;
+    if (i<=levelRows/2) return lit ? colors.amber : colors.meterAmberUnlit;
+    return lit ? colors.meterGreenLit : colors.meterGreenUnlit;
+}
+}
+void Canvas::horizontalMeter(int x,int y,int w,int h,float db,bool scale) {
+    for (int i=0;i<levelRows;++i) {
+        const int left=x+(levelRows-i-1)*w/levelRows;
+        const int width=x+(levelRows-i)*w/levelRows-left;
+        box(left,y,width-1,h,segmentColor(colors,i,db));
+        const int threshold=levelDb[i];
+        if (scale && (i==0 || threshold==-6 || threshold==-18 || threshold==-42))
+            text(i ? std::to_wstring(threshold) : L"Clip",left+width/2-13,y+h,26,15,type413::scale,colors.paper);
+    }
+}
 void Canvas::meter(int x, int y, int w, int h, float db) {
     box(x, y, w, h, colors.well);
     for (int i = 0; i < levelRows; ++i) {
-        bool lit = db >= levelDb[i];
-        DWORD color = i == 0 ? (lit ? colors.clipLit : colors.clipUnlit)
-                    : i <= levelRows / 2 ? (lit ? colors.amber : colors.meterAmberUnlit)
-                                         : (lit ? colors.meterGreenLit : colors.meterGreenUnlit);
-        box(x + 2, y + i * h / levelRows, w - 4, rowHeight(i, h, levelRows), color);
+        box(x + 2, y + i * h / levelRows, w - 4, rowHeight(i, h, levelRows), segmentColor(colors,i,db));
     }
 }
 void Canvas::meterLabels(int x, int y, int w, int h, int fontSize, DWORD color, bool compact) {

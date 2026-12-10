@@ -630,7 +630,9 @@ Preset capturePreset(PresetBank bank,int target,const Mixer& m,const x32::Consol
     return preset;
 }
 
-static int applyPresetNodes(const Preset& preset,PresetBank bank,int target,int scope,Mixer& m,x32::ConsoleSetup& setup) {
+static int applyPresetNodes(const Preset& preset,PresetBank bank,int target,int scope,Mixer& m,x32::ConsoleSetup& setup,
+                            ChannelScopeLayout layout=ChannelScopeLayout::classic) {
+    const bool identity=bank==PresetBank::channel && layout==ChannelScopeLayout::separateIdentity;
     Nodes all=presetNodes(preset.nodes), nodes;
     auto state=std::make_unique<SceneMix>();
     auto& next=state->mixer;
@@ -645,8 +647,9 @@ static int applyPresetNodes(const Preset& preset,PresetBank bank,int target,int 
     for (const auto& entry:all) {
         const auto& path=entry.first;
         int group=bank==PresetBank::channel ? channelGroup(path) : routeGroup(path);
+        if (identity && (path=="delay" || path=="insert")) group=0;
         if ((group>=0 && (scope & (1<<group))) ||
-            (bank==PresetBank::channel && path=="preamp" && (scope&2)) ||
+            (!identity && bank==PresetBank::channel && path=="preamp" && (scope&2)) ||
             (bank==PresetBank::routing && path=="config/userrout/out" && scope==63))
             nodes.emplace(path=="config/routing/routswitch" ? "config/routing" : path,entry.second);
     }
@@ -670,7 +673,7 @@ static int applyPresetNodes(const Preset& preset,PresetBank bank,int target,int 
     auto& p=ch.processing;
     const auto& old=m.channel(target).processing;
     if (!(scope&1)) p.trimStep=old.trimStep;
-    if (!(scope&2)) { p.reverse=old.reverse; p.lowCut=old.lowCut; p.lowCutStep=old.lowCutStep; }
+    if (!(scope&(identity ? 1 : 2))) { p.reverse=old.reverse; p.lowCut=old.lowCut; p.lowCutStep=old.lowCutStep; }
     if (target>=matrixStrip) p.dynKey.source=0;
     if (target>=busStrip) for (auto& tap:ch.taps) if (tap==Tap::subgroup) tap=Tap::postFader;
     for (int i=0;i<6;++i)
@@ -703,8 +706,9 @@ static int applyPresetNodes(const Preset& preset,PresetBank bank,int target,int 
     return io.matched;
 }
 
-void recallPreset(const Preset& preset,PresetBank bank,int target,int scope,Mixer& m,x32::ConsoleSetup& setup) {
-    applyPresetNodes(preset,bank,target,scope,m,setup);
+void recallPreset(const Preset& preset,PresetBank bank,int target,int scope,Mixer& m,x32::ConsoleSetup& setup,
+                  ChannelScopeLayout layout) {
+    applyPresetNodes(preset,bank,target,scope,m,setup,layout);
 }
 
 std::string presetSlotFields(const Preset* slot,int row) {

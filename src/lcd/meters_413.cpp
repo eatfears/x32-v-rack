@@ -1,5 +1,6 @@
 #include "ui/rack.h"
 #include "mix_labels.h"
+#include "rta_413.h"
 #include <algorithm>
 #include <cmath>
 
@@ -127,45 +128,9 @@ std::wstring sourceName(int index) {
 
 void rtaGraph(Canvas& c,const Spectrum& spectrum,const RtaSettings& r,RtaTap tap) {
     const auto& p=c.colors;
-    constexpr int left=39, right=767, top=94, bottom=313, range=36;
-    c.box(6,84,778,251,p.well);
-    c.box(10,88,770,243,p.border);
-    c.box(14,92,762,235,p.background);
-    if (tap.strip>=0 && spectrum.tap==tap && spectrum.rowsWritten) {
-        if (r.meterSpec) c.spectrum(left,top,right-left,bottom-top,spectrum,true,r.gain*6,r.autoGain,100,range);
-        else {
-            const auto& latest=spectrum.latest();
-            const int gain=r.autoGain ? std::clamp(122-int(*std::max_element(latest.begin(),latest.end())),0,24) : r.gain*6;
-            const auto height=[&](float value) {
-                return int((bottom-top)*std::clamp((value-128+gain+range)/range,0.f,1.f));
-            };
-            const int rows=int(std::min<std::uint64_t>(spectrum.rowsWritten,Spectrum::rows));
-            const float fallPerRow=6.f/r.decaySeconds();
-            for (int band=0;band<Spectrum::bands;++band) {
-                float bar=latest[band], held=bar;
-                for (int age=1;age<rows;++age) {
-                    const float prior=spectrum.history[(spectrum.next()+Spectrum::rows-1-age)%Spectrum::rows][band];
-                    bar=std::max(bar,prior-age*fallPerRow);
-                    if (age<=r.peakHold*10) held=std::max(held,prior);
-                }
-                const int x=left+band*(right-left)/Spectrum::bands;
-                const int w=left+(band+1)*(right-left)/Spectrum::bands-x-1;
-                const int h=height(bar);
-                if (h) {
-                    if (r.colouredBars) {
-                        constexpr int zones=6;
-                        for (int z=0;z<zones;++z) {
-                            const int base=z*(bottom-top)/zones;
-                            if (h<=base) break;
-                            const int end=std::min(h,(z+1)*(bottom-top)/zones);
-                            c.box(x,bottom-end,w,end-base,p.spectrum[z+1]);
-                        }
-                    } else c.box(x,bottom-h,w,h,p.amber);
-                }
-                if (r.peakHold && height(held)>h) c.box(x,bottom-height(held),w,2,p.paper);
-            }
-        }
-    }
+    constexpr int left=39, right=767, top=94, bottom=313, range=rtaRange413;
+    plotFrame413(c,14,92,762,235,4);
+    drawRta413(c,{left,top,right-left,bottom-top},spectrum,tap,r,r.meterSpec,100);
     for (int db=-6;db>-range;db-=6) {
         const int y=top-db*(bottom-top)/range;
         c.line(left,y,right,y,p.border);

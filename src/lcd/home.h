@@ -14,6 +14,10 @@ enum class HomeControl {
     compressor,
     pan,
     selectStrip,
+    faderPolarity,
+    autoGroupSolo,
+    autoWeightMute,
+    stereoSendPan,
     polarity,
     dcaGroup,
     muteGroup,
@@ -49,13 +53,20 @@ struct HomePage {
     lcd::Encoder processingLegend(int, const rackart::PanelView&, int, const Mixer&) const;
     void editProcessing(int, const rackart::PanelView&, int, int, bool, Mixer&);
     void drawProcessing(lcd::Canvas&, int, const rackart::PanelView&, const Mixer&, const MeterLevels&, const Spectrum&) const;
-    int source = 1, insert = 0, busTap = 0;
-    void sync(const Mixer &, int strip);
+    std::optional<int> source, insert, busTap;
+    int sourceChoice(const Mixer& m,int id) const { return source.value_or(m.sourceSlot[id]); }
+    int insertChoice(const Mixer& m,int id) const { return insert.value_or(m.channel(id).processing.insert); }
+    int tapChoice(const Mixer& m,int id) const {
+        return busTap.value_or(int(m.channel(0).taps[(id-busStrip)/2]));
+    }
+    void resetChoices();
     HomeControl binding(int strip, const rackart::PanelView &, int encoder, const Mixer &) const;
     lcd::Encoder legend(int strip, const rackart::PanelView &, int encoder, const Mixer &) const;
     int edit(int strip, rackart::PanelView &, int encoder, int steps, bool push, Mixer &);
     void draw(lcd::Canvas &, int strip, const rackart::PanelView &, const Mixer &, const MeterLevels &,
-              const std::array<int, 2> &mainDb, const Spectrum&) const;
+              const std::array<int, 2> &mainDb, const Spectrum&, bool safe = false) const;
+private:
+    lcd::Encoder boundLegend(int strip, const rackart::PanelView &, int encoder, const Mixer &) const;
 };
 std::wstring insertName(int index);
 std::wstring lcdPan(int position);

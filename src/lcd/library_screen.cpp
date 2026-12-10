@@ -86,7 +86,8 @@ void Rack::confirmLibrary(bool yes,x32::Mixer& m) {
     try {
         switch (dialog) {
         case LibraryDialog::load:
-            if (slots[t.load]) recallPreset(*slots[t.load],bank,target,channelUtility ? channelScope() : t.scope,m,setup);
+            if (slots[t.load]) recallPreset(*slots[t.load],bank,target,channelUtility ? channelScope() : t.scope,m,setup,
+                channelUtility && profile==lcd::Profile::v4_13 ? ChannelScopeLayout::separateIdentity : ChannelScopeLayout::classic);
             syncSource(m);
             return;
         case LibraryDialog::name:
@@ -205,7 +206,8 @@ void Rack::editLibrary(int enc,int steps,bool push,x32::Mixer& m) {
                 copiedChannel = capturePreset(PresetBank::channel, displayStrip, m, setup,
                                              tab >= 2 && tab <= 4 ? 1 << tab : 63);
             } else if (copiedChannel) {
-                recallPreset(*copiedChannel, PresetBank::channel, displayStrip, channelScope(), m, setup);
+                recallPreset(*copiedChannel, PresetBank::channel, displayStrip, channelScope(), m, setup,
+                    profile==lcd::Profile::v4_13 ? ChannelScopeLayout::separateIdentity : ChannelScopeLayout::classic);
                 syncSource(m);
             }
             return;
@@ -259,8 +261,7 @@ void Rack::editLibrary(int enc,int steps,bool push,x32::Mixer& m) {
 }
 
 namespace {
-void processIcon(lcd::Canvas& c,int x,int y,int index,bool enabled) {
-    DWORD color=enabled ? c.colors.amber : c.colors.border;
+void processIcon(lcd::Canvas& c,int x,int y,int index,DWORD color) {
     int w=index==3 ? 41 : 21;
     c.panel(x,y,w,16,color,3);
     c.box(x+2,y+2,w-4,12,c.colors.controlTrack);
@@ -303,10 +304,79 @@ void actionIcon(lcd::Canvas& c,int index,bool clipboard=false) {
     c.line(x+25,tip,x+30,tip+d,c.colors.ink,2);
 }
 }
+void Rack::drawHomeLibrary413(lcd::Canvas& c) const {
+    using namespace lcd;
+    const auto& t=libraryTabs[0];
+    const bool section=tab>=2 && tab<=4;
+    const int scope=channelScope(), row=section ? tab : t.scopeRow;
+    constexpr const wchar_t* labels[]={L"HA Config",L"Name / Icon",L"Gate",L"Compressor",L"Equalizer",L"Sends / Main"};
+    c.box(0,79,800,321,c.colors.choiceField);
+    c.box(0,81,135,27,c.colors.amber);
+    c.text(L"UTILITY",0,81,135,27,type413::heading,c.colors.ink);
+    c.box(138,81,662,27,c.colors.tab);
+    c.text(L"Preset Library",138,81,662,27,type413::heading,c.colors.paper);
+    c.box(7,116,148,24,c.colors.tab);
+    c.text(L"RECALL SCOPE",6,115,148,25,type413::caption,c.colors.paper);
+    for (int i=0;i<6;++i) {
+        const int y=146+i*29;
+        listRowFrame413(c,7,y,148,27,i==row,false);
+        c.box(14,y+8,11,11,c.colors.border);
+        c.box(16,y+10,7,7,(scope&(1<<i)) ? c.colors.amber : c.colors.tab);
+        c.text(labels[i],32,y,117,27,type413::label,c.colors.paper,true);
+    }
+    const int selected=focusedPreset();
+    constexpr int rows=11;
+    const int first=std::clamp(selected-rows/2,0,int(presets[0].size())-rows);
+    for (int i=0;i<rows;++i) {
+        const int slot=first+i,y=117+i*24;
+        const auto& preset=presets[0][slot];
+        listRowFrame413(c,164,y,397,23,slot==selected,slot==selected);
+        c.text(number(slot),168,y,36,23,type413::value,c.colors.paper);
+        if (!preset) continue;
+        c.text(wideText(preset->name),209,y,190,23,type413::label,c.colors.paper,true);
+        constexpr int iconX[]={389,416,442,470,515};
+        if (preset->flags&(1<<8)) c.text(L"▷",360,y,24,23,type413::value,
+                                         (preset->flags&1) ? c.colors.paper : c.colors.border);
+        for (int k=0;k<5;++k) {
+            const int mask=2<<k;
+            if (preset->flags&(mask<<8))
+                processIcon(c,iconX[k],y+3,k,(preset->flags&mask) ? c.colors.paper : c.colors.border);
+        }
+    }
+    c.box(571,226,221,94,c.colors.tab);
+    c.box(578,257,207,54,c.colors.background);
+    c.text(L"COPIED CHANNEL",571,230,221,24,type413::heading,c.colors.paper);
+    c.text(copiedChannel ? wideText(copiedChannel->name) : L"Nothing to paste",
+           578,268,207,40,type413::label,c.colors.paper);
+    Encoders encoders{};
+    constexpr const wchar_t* shortNames[]={L"HA",L"Name",L"Gate",L"Dyn",L"EQ",L"Sends"};
+    if (!section) encoders[0]={L"Select",shortNames[row],L"Scope",-1,bool(scope&(1<<row))};
+    encoders[1]={L"Scroll",number(t.load),L"Load Preset"};
+    encoders[2]={L"Scroll",number(t.store),L"Save Preset"};
+    encoders[1].turnIcon=encoders[2].turnIcon=ActionIcon::select;
+    encoders[3].button=L"Delete";
+    encoders[4].button=L"Copy";
+    encoders[5].button=L"Paste";
+    for (auto& e:encoders) e.capitalizeLabels();
+    footer413(c,encoders);
+    c.actionIcon413(466,430,ActionIcon::cancel);
+    for (int i=4;i<6;++i) {
+        const int x=(2*i+1)*800/12-12;
+        c.box(x-4,418,21,21,c.colors.paper);
+        c.box(x-1,421,15,15,c.colors.well);
+        c.box(x+3,425,21,21,c.colors.paper);
+        if (i==4) c.box(x+6,428,15,15,c.colors.well);
+    }
+}
 void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) const {
     const int bankIndex = libraryBank();
     using namespace lcd;
     constexpr const wchar_t* buttons[]={L"",L"Load Preset",L"Save Preset",L"Delete",L"Import",L"Export"};
+    const bool home413=channelUtility && profile==Profile::v4_13;
+    if (home413 && libraryDialog==LibraryDialog::none) {
+        drawHomeLibrary413(c);
+        return;
+    }
     if (!channelUtility) {
         drawTabs(c);
         c.pageBody();
@@ -354,7 +424,7 @@ void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
         if (!bankIndex) {
             constexpr int bits[]={1,2,3,4,5},places[]={436,470,504,539,604};
             for (int k=0;k<5;++k) if (p->flags&(256<<bits[k]))
-                processIcon(c,places[k],y+1,k,(p->flags&(1<<bits[k]))!=0);
+                processIcon(c,places[k],y+1,k,(p->flags&(1<<bits[k])) ? c.colors.amber : c.colors.border);
         } else if (bankIndex==1) {
             auto fx=std::find_if(std::begin(effectTypes),std::end(effectTypes),[&](const auto& e){return e.flags==p->flags;});
             if (fx!=std::end(effectTypes)) c.text(fx->name,397,y,228,18,13,c.colors.face,false,true);
@@ -383,6 +453,7 @@ void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
         }
         return;
     }
+    if (home413) drawHomeLibrary413(c);
     bool importing=libraryDialog==LibraryDialog::importUsb,exporting=libraryDialog==LibraryDialog::exportUsb;
     bool naming=libraryDialog==LibraryDialog::name || exporting;
     wstring title;
@@ -439,7 +510,10 @@ void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
     }
     int cancel=profile==lcd::Profile::v4_13 && !naming && !importing ? 0 : 1;
     knobs[cancel].button=importing ? L"Exit" : L"Cancel";
-    for (int i=0;i<6;++i) c.encoder(i,knobs[i]);
+    if (home413) {
+        if (!naming && !importing && libraryDialog!=LibraryDialog::error) knobs[5].button=L"Confirm";
+        footer413(c,knobs);
+    } else for (int i=0;i<6;++i) c.encoder(i,knobs[i]);
 }
 
 void Rack::openUsbFolders() {

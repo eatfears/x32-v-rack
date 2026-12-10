@@ -8,15 +8,20 @@
 
 namespace x32 { struct Spectrum; }
 namespace lcd {
+enum class ActionIcon { none, select, up, down, left, right, skip, undo, importFile, exportFile, cancel, horizontal };
 struct Encoder {
     std::wstring name, value, button;
     float position = -1;
     bool lit = false;
     std::wstring leftChoice, rightChoice, unit;
+    ActionIcon turnIcon = ActionIcon::none;
+    std::optional<float> arcOrigin;
+    void capitalizeLabels();
+    void separateUnit();
 };
-enum class ActionIcon { none, select, up, down, left, right, skip, undo, importFile, exportFile, cancel };
 constexpr DWORD stripColors[] = {0,0xff0000,0x00ff00,0xffff00,0x0000ff,0xff00ff,0x00ffff,0xffffff};
 float meterDb(float peak);
+std::wstring uppercase(std::wstring text);
 
 // LCD pixel coordinates (800 x 480), independent of panel scale.
 class Canvas {
@@ -24,7 +29,7 @@ public:
     explicit Canvas(Gdiplus::Graphics &target, Gdiplus::Bitmap* icons = nullptr, const Palette& palette = classicPalette)
         : colors(palette), g(target), stripIcons(icons) {}
     const Palette& colors;
-    void box(int x, int y, int w, int h, DWORD color);
+    void box(int x, int y, int w, int h, DWORD color, int opacity=100);
     void ellipse(int x, int y, int w, int h, DWORD fill, DWORD outline);
     void stripIcon(int icon, int x, int y);
     void stripIcon(int icon, Gdiplus::Rect bounds, bool light);
@@ -50,8 +55,10 @@ public:
               std::optional<DWORD> face = std::nullopt, bool positionMarker = false);
     void selectorRing(int x, int y, int radius);
     void selectArrows413(int x, int y);
+    void panIndicator413(int x, int y, int w, int h, int pan);
     void actionIcon413(int x,int y,ActionIcon);
     void meter(int x, int y, int w, int h, float db);
+    void horizontalMeter(int x,int y,int w,int h,float db,bool scale);
     void meterLabels(int x, int y, int w, int h, int fontSize, DWORD color, bool compact);
     void gainReduction(int x, int y, int w, int h, float db, int rows, int dbPerRow);
     void fader(int x, int y, int w, int h, float position, float db);
@@ -72,8 +79,10 @@ private:
 };
 using Encoders = std::array<Encoder,6>;
 void listRowFrame413(Canvas&,int x,int y,int width,int height,bool focused,bool applied);
+void plotFrame413(Canvas&,int x,int y,int width,int height,int rim,DWORD field=palette413.background);
+void bracketHeading413(Canvas&,int x,int y,int width,const wchar_t* name,int labelWidth);
 void value413(Canvas&,int x,int y,int width,const std::wstring&,const std::wstring& unit);
 void button413(Canvas&,int x,int y,int width,const std::wstring&,bool on);
 void knob413(Canvas&,int x,int y,const Encoder&,float origin=0.f);
-void footer413(Canvas&,const Encoders&,const std::array<float,6>& origins={});
+void footer413(Canvas&,const Encoders&,const std::array<float,6>& origins={},const TextStyle& names=type413::label);
 } // namespace lcd

@@ -7,6 +7,7 @@
 #include "app/settings.h"
 #include "app/show_store.h"
 #include "signal/meter_ballistics.h"
+#include "lcd/rta_413.h"
 #include "math_constants.h"
 #include "sample_rate.h"
 #include <iostream>
@@ -749,6 +750,28 @@ void spectrumPixels() {
     require(pixel(82,1) && pixel(282,3) && !pixel(82,185),"spectrogram retains earlier frequency at its time");
     draw(true,0);
     require(!pixel(82,1) && !pixel(282,3),"zero overlay hides spectrum");
+    x32::Mixer::RtaSettings settings;
+    settings.autoGain=false;
+    settings.gain=0;
+    settings.peakHold=1;
+    auto preview=[&](int opacity,x32::RtaTap source) {
+        Gdiplus::Graphics g(&target);
+        g.Clear(Gdiplus::Color::Black);
+        lcd::Canvas canvas(g,nullptr,lcd::palette413);
+        lcd::drawRta413(canvas,{0,0,400,200},spectrum,source,settings,false,opacity);
+    };
+    preview(100,spectrum.tap);
+    require(pixel(82,190)==lcd::palette413.spectrum[1] && !pixel(83,190),"4.13 RTA bar colour and gap");
+    require(pixel(282,0)==lcd::palette413.paper && pixel(282,190)!=0,"4.13 RTA held peak and decaying bar");
+    settings.colouredBars=false;
+    preview(100,spectrum.tap);
+    require(pixel(82,190)==lcd::palette413.amber,"4.13 RTA monochrome setting");
+    preview(50,spectrum.tap);
+    require(pixel(82,190)!=0 && pixel(82,190)!=lcd::palette413.amber,"EQ overlay opacity blends bars");
+    preview(0,spectrum.tap);
+    require(!pixel(82,190),"zero visibility hides EQ RTA");
+    preview(100,{0,true});
+    require(!pixel(82,190),"PRE EQ rejects stale POST EQ spectrum");
     for (bool autoGain : {false,true}) {
         int floorDb = autoGain ? -72 : -48;
         spectrum.history[1][20] = 128 + floorDb;
