@@ -375,8 +375,8 @@ void Rack::syncSource(const x32::Mixer& m) {
     fxCandidates = {};
     fxTypeChoice.reset();
     monitorCandidate.reset();
-    oscillatorType = m.oscillator.type;
-    oscillatorDestination = m.oscillator.destination;
+    oscillatorTypeChoice.reset();
+    oscillatorDestinationChoice.reset();
     rtaCandidate = -1;
     homePage.sync(m, displayStrip);
 }

@@ -1,4 +1,5 @@
 #include "ui/rack.h"
+#include "math_constants.h"
 #include <algorithm>
 #include <cmath>
 #include <cwchar>
@@ -75,42 +76,74 @@ void dialValue(Canvas& c, int x, int y, const std::wstring& value, float pos, co
     c.dial(x, y+43, 21, pos);
     c.text(title, x-60, y+63, 120, 21, 14);
 }
+void value413(Canvas& c, int x, int y, int w, const std::wstring& label, const std::wstring& unit) {
+    c.box(x,y,w,18,c.colors.paper);
+    c.text(label,x,y,w,18,type413::value,c.colors.ink);
+    c.text(unit,x+w+1,y,22,18,type413::detail,c.colors.paper,true);
+}
+
+void button413(Canvas& c, int x, int y, int w, const std::wstring& label, bool on) {
+    c.box(x,y,w,20,on ? c.colors.amber : c.colors.border);
+    c.text(label,x,y,w,20,type413::value,c.colors.ink);
+}
+
+void knob413(Canvas& c, int x, int y, const Encoder& e, float origin = 0.f) {
+    c.dial(x,y,18,e.position,origin,4.f,c.colors.paper,e.unit == L"Hz");
+}
+
+using Encoders = std::array<Encoder,6>;
+void footer413(Canvas& c, const Encoders& encoders, const std::array<float,6>& origins = {}) {
+    for (int i=0; i<int(encoders.size()); ++i) {
+        const auto& e = encoders[i];
+        const int x=i*800/6, w=(i+1)*800/6-x-2;
+        c.box(x,401,w,56,c.colors.well);
+        if (!e.name.empty()) {
+            if (e.position < 0) {
+                c.selectorRing(x+30,432,19);
+                c.text(e.name,x+57,403,52,23,type413::label,c.colors.paper);
+                c.box(x+57,431,52,18,c.colors.choiceField);
+                c.text(e.value,x+57,431,52,18,type413::value,c.colors.ink);
+            } else {
+                knob413(c,x+27,432,e,origins[i]);
+                c.text(e.name,x+49,403,w-49,23,type413::label,c.colors.paper);
+                value413(c,x+54,431,51,e.value,e.unit);
+            }
+        }
+        if (!e.leftChoice.empty()) {
+            const int half=w/2;
+            button413(c,x,460,half,e.leftChoice,e.button==e.leftChoice);
+            button413(c,x+half,460,w-half,e.rightChoice,e.button==e.rightChoice);
+        } else if (e.button.empty()) c.box(x,460,w,20,c.colors.well);
+        else button413(c,x,460,w,e.button,e.lit);
+    }
+}
+
+constexpr int meterThresholds413[] = {0,-1,-2,-4,-6,-9,-12,-18,-24,-30,-42,-48,-54,-60,-66,-72};
+constexpr int meterPitch413 = 11;
+void levelMeter413(Canvas& c, int x, int top, int labelsX, float peak) {
+    const auto& p=c.colors;
+    const float db=meterDb(peak);
+    for (int i=0; i<int(std::size(meterThresholds413)); ++i) {
+        const int threshold=meterThresholds413[i], y=top+meterPitch413*i;
+        const bool lit=db>=threshold;
+        const auto color=i==0 ? (lit?p.clipLit:p.clipUnlit) : i<8 ? (lit?p.amber:p.meterAmberUnlit)
+                                                                  : (lit?p.meterGreenLit:p.meterGreenUnlit);
+        c.box(x,y,31,8,color);
+        if (labelsX>=0 && (i==0 || i==2 || i==4 || i==7 || i==10 || i==13))
+            c.text(i ? std::to_wstring(threshold) : L"Clip",labelsX,y-4,32,17,type413::scale,p.paper);
+    }
+}
+
 void drawMonitor413(Canvas& c, const Mixer& m, const std::array<Encoder,6>& e, int option, int candidate,
                     Stereo peak) {
     const auto& p = c.colors;
-    auto value = [&](const std::wstring& label,const std::wstring& unit,int x,int y,int w) {
-        c.box(x,y,w,18,p.paper);
-        c.text(label,x,y,w,18,type413::value,p.ink);
-        c.text(unit,x+w+1,y,22,18,type413::detail,p.paper,true);
-    };
-    auto knob = [&](int x,int y,int encoder) {
-        constexpr int radius=18;
-        constexpr float trackWidth=4.f;
-        float origin = encoder == 3 ? 1.f : encoder == 4 ? 0.5f : 0.f;
-        c.dial(x,y,radius,e[encoder].position,origin,trackWidth,p.paper);
-    };
-    auto button = [&](const std::wstring& name,int x,int y,int w,bool on) {
-        c.box(x,y,w,20,on ? p.amber : p.border);
-        c.text(name,x,y,w,20,type413::value,p.ink);
-    };
+    const std::array<float,6> origins = {0,0,0,1,0.5f,0};
     c.box(0,78,800,319,p.face);
     c.box(4,88,124,305,p.well);
-    // The photographed meter has sixteen segments and six labelled thresholds.
-    constexpr int thresholds[] = {0,-1,-2,-4,-6,-9,-12,-18,-24,-30,-42,-48,-54,-60,-66,-72};
-    for (int side=0;side<2;++side) {
-        float db = meterDb(side ? peak.right : peak.left);
-        for (int i=0;i<int(std::size(thresholds));++i) {
-            bool lit = db >= thresholds[i];
-            auto color = i==0 ? (lit?p.clipLit:p.clipUnlit) : i<8 ? (lit?p.amber:p.meterAmberUnlit) :
-                                                                   (lit?p.meterGreenLit:p.meterGreenUnlit);
-            int y = 103+11*i;
-            c.box(18+38*side,y,31,8,color);
-            if (!side && (i==0 || i==2 || i==4 || i==7 || i==10 || i==13))
-                c.text(i ? std::to_wstring(thresholds[i]) : L"Clip",91,y-4,32,17,type413::scale,p.paper);
-        }
-    }
-    value(e[0].value,e[0].unit,39,302,47);
-    knob(65,345,0);
+    levelMeter413(c,18,103,91,peak.left);
+    levelMeter413(c,56,103,-1,peak.right);
+    value413(c,39,302,47,e[0].value,e[0].unit);
+    knob413(c,65,345,e[0]);
     c.text(L"MONITOR LVL",6,367,120,21,type413::caption,p.paper);
     c.box(138,88,147,25,p.tab);
     c.text(L"SOLO OPTIONS",138,88,147,25,type413::heading,p.paper);
@@ -134,14 +167,14 @@ void drawMonitor413(Canvas& c, const Mixer& m, const std::array<Encoder,6>& e, i
     float ms = m.monitorDelay.tenths/10.f;
     for (int i=2;i<=4;++i) {
         int x=344+(i-2)*111;
-        button(actions[i],x,i==2 ? 110 : 154,48,e[i].lit);
-        value(e[i].value,e[i].unit,x,180,48);
-        knob(x+24,229,i);
+        button413(c,x,i==2 ? 110 : 154,48,actions[i],e[i].lit);
+        value413(c,x,180,48,e[i].value,e[i].unit);
+        knob413(c,x+24,229,e[i],origins[i]);
         c.text(i==2 ? L"DELAY" : i==3 ? L"DIM" : L"SOURCE",x-18,253,84,20,type413::caption,p.paper);
         if (i==4) c.text(L"TRIM",x-18,270,84,19,type413::caption,p.paper);
     }
-    value(number(ms * feetPerMillisecond),L"ft",344,135,48);
-    value(number(ms * metersPerMillisecond,2),L"m",344,157,48);
+    value413(c,344,135,48,number(ms * feetPerMillisecond),L"ft");
+    value413(c,344,157,48,number(ms * metersPerMillisecond,2),L"m");
     c.box(665,88,124,25,p.tab);
     c.text(L"MONITOR SOURCE",665,88,124,25,type413::compactHeading,p.paper);
     for (int i=0;i<int(std::size(sources));++i) {
@@ -160,28 +193,210 @@ void drawMonitor413(Canvas& c, const Mixer& m, const std::array<Encoder,6>& e, i
     for (int i=0;i<3;++i)
         c.text(help[option][i],212,326+16*i,581,19,type413::detail,p.paper,true);
     constexpr const wchar_t* shortSources[] = {L"OFF",L"LR Bus",L"LR+M/C",L"LR PF",L"LR AF",L"Aux 5/6",L"Aux 7/8"};
-    for (int i=0;i<int(e.size());++i) {
-        int x=i*800/6, w=(i+1)*800/6-x-2;
-        c.box(x,401,w,56,p.well);
-        if (i==1 || i==5) {
-            constexpr int fieldLeft=57, fieldWidth=52;
-            c.selectorRing(x+30,432,19);
-            c.text(e[i].name,x+fieldLeft,403,fieldWidth,23,type413::label,p.paper);
-            c.box(x+fieldLeft,431,fieldWidth,18,p.choiceField);
-            c.text(i==5 ? shortSources[candidate] : e[i].value,x+fieldLeft,431,fieldWidth,18,type413::value,p.ink);
-        } else {
-            knob(x+27,432,i);
-            c.text(e[i].name,x+49,403,w-49,23,type413::label,p.paper);
-            value(e[i].value,e[i].unit,x+54,431,51);
-        }
-        button(actions[i],x,460,w,e[i].lit);
+    auto controls=e;
+    for (int i=0;i<int(controls.size());++i) controls[i].button=actions[i];
+    controls[1].position=controls[5].position=-1;
+    controls[5].value=shortSources[candidate];
+    footer413(c,controls,origins);
+}
+
+void heading413(Canvas& c, int x, int w, const std::wstring& label) {
+    c.box(x,85,w,25,c.colors.tab);
+    c.text(label,x,85,w,25,type413::heading,c.colors.paper);
+}
+
+std::wstring routeLabel(int id, bool oscillator) {
+    if (id < oscMainL) return L"Bus " + std::to_wstring(id + 1);
+    if (!oscillator) return id == oscMainL ? L"LR" : L"M/C";
+    if (id >= oscMatrix) return L"Mtx " + std::to_wstring(id - oscMatrix + 1);
+    constexpr const wchar_t* mains[] = {L"L", L"R", L"LR", L"M/C"};
+    return mains[id - oscMainL];
+}
+
+template<typename Assigned>
+void routes413(Canvas& c, bool osc, int focus, Assigned assigned) {
+    const auto& p=c.colors;
+    const int left=osc ? 565 : 631, top=osc ? 151 : 148, columns=osc ? 6 : 4;
+    constexpr int cell=32;
+    const auto offset=[](int index) { return index*73/2; }; // 36.5 LCD pixels between cell centres.
+    auto rowLabel=[&](const wchar_t* name,int y,int height) {
+        c.text(name,left-58,y,54,height,type413::caption,p.paper);
+        c.line(left-9,y,left-9,y+height,p.tab);
+    };
+    auto item=[&](int id,int x,int y,int w,const std::wstring& name) {
+        const bool on=assigned(id), selected=id==focus;
+        c.box(x,y,w,cell,selected ? p.amber : p.border);
+        const int edge=selected ? 3 : 1;
+        c.box(x+edge,y+edge,w-2*edge,cell-2*edge,on ? color413::routeActive : p.well);
+        c.text(name,x,y,w,cell,type413::heading,on ? p.ink : p.paper);
+    };
+    rowLabel(L"BUS",top,offset((oscMainL-1)/columns)+cell);
+    for (int bus=0;bus<oscMainL;++bus)
+        item(bus,left+offset(bus%columns),top+offset(bus/columns),cell,std::to_wstring(bus+1));
+    const int mainY=osc ? 273 : 323;
+    rowLabel(L"MAIN",mainY,cell);
+    const int wide=offset(1)+cell;
+    if (osc) {
+        item(oscMainL,left,mainY,cell,L"L");
+        item(oscMainR,left+offset(1),mainY,cell,L"R");
+        item(oscMainLR,left+offset(2),mainY,wide,L"LR");
+        item(oscMainMC,left+offset(4),mainY,wide,L"M/C");
+        constexpr int matrixY=323;
+        rowLabel(L"MTX",matrixY,cell);
+        for (int i=0;i<stereoStrip-matrixStrip;++i)
+            item(oscMatrix+i,left+offset(i),matrixY,cell,std::to_wstring(i+1));
+    } else {
+        item(oscMainL,left,mainY,wide,L"LR");
+        item(oscMainL+1,left+offset(2),mainY,wide,L"M/C");
     }
+}
+
+void drawTalk413(Canvas& c, const Mixer& m, const ConsoleSetup& setup, int path, int target,
+                 float peak, float reduction) {
+    const auto& p=c.colors;
+    const std::wstring suffix=path ? L" B" : L" A";
+    const auto& dest=path ? m.talkDestB : m.talkDest;
+    const bool active=path ? m.talkActiveB : m.talkActive;
+    Encoders e{};
+    e[0].button=L"TALKBACK ON"; e[0].lit=active;
+    e[2]={L"Talk Level",levelText(m.talkTrim[path]),L"AUTO DIM",m.talkTrim[path].normalized(),m.talkDim[path]};
+    e[2].unit=L"dB";
+    e[3].button=L"LATCHING"; e[3].lit=m.talkLatch[path];
+    e[5]={L"Select",routeLabel(target,false),L"SET",-1,dest[target]};
+
+    c.box(0,78,800,319,p.face);
+    c.box(5,85,256,306,p.well);
+    heading413(c,5,256,L"TALKBACK MIC SIGNAL");
+    heading413(c,588,203,L"TALKBACK"+suffix+L" DESTINATION");
+    constexpr int meterTop=127, rows=int(std::size(meterThresholds413));
+    levelMeter413(c,134,meterTop,164,peak);
+    // Interpolate the unlabelled segments between the four photographed GR ticks.
+    constexpr float grDb[]={0,1.5f,3,4.5f,6,8,10,12,13,14,15,16,17,18,19,20};
+    static_assert(std::size(grDb)==rows);
+    for (int i=0;i<rows;++i) {
+        const int y=meterTop+i*meterPitch413;
+        c.box(95,y,31,8,reduction>0 && reduction>=grDb[i] ? p.clipLit : p.clipUnlit);
+        if (i==2 || i==4 || i==7 || i==13)
+            c.text(std::to_wstring(-int(grDb[i])),62,y-4,31,17,type413::scale,p.paper);
+    }
+    value413(c,309,185,49,e[2].value,e[2].unit);
+    knob413(c,332,235,e[2]);
+    c.text(L"TB"+suffix+L" LVL",279,257,105,24,type413::caption,p.paper);
+    auto mode=[&](int x,int width,const std::wstring& name,const wchar_t* value,bool on) {
+        c.text(name,x,334,width,24,type413::caption,p.paper);
+        button413(c,x+(width-50)/2,360,50,value,on);
+    };
+    mode(5,117,L"TALKBACK A/B",L"Enable",active);
+    mode(266,135,L"MONITOR DIM"+suffix,L"AUTO",m.talkDim[path]);
+    mode(401,132,L"BUTTON MODE"+suffix,L"LATCH",m.talkLatch[path]);
+
+    const int strip=target<oscMainL ? busStrip+target : stereoStrip+target-oscMainL;
+    const auto& tag=setup.strips[strip];
+    c.text(L"SELECTED",426,118,113,24,type413::caption,p.paper);
+    for (int x : {430,534}) {
+        c.line(x,128,x,139,p.tab);
+        c.line(x,128,x+(x==430 ? 9 : -9),128,p.tab);
+    }
+    c.box(422,147,121,113,p.tab);
+    c.box(424,149,117,19,p.face);
+    const auto name=target<oscMainL ? std::wstring(L"MixBus ")+(target<9 ? L"0" : L"")+std::to_wstring(target+1)
+                                    : routeLabel(target,false);
+    c.text(name,422,146,121,24,type413::label,p.paper);
+    c.box(424,170,116,66,p.background);
+    c.stripIcon(tag.icon,Gdiplus::Rect(455,177,52,52),true);
+    c.box(529,170,10,66,lcd::stripColors[tag.color%8]);
+    c.box(424,239,117,18,p.face);
+    c.text(std::wstring(tag.name.begin(),tag.name.end()),422,237,121,22,type413::label,p.paper);
+    routes413(c,false,target,[&](int id){ return dest[id]; });
+    footer413(c,e);
+}
+
+std::wstring frequency413(float hz) {
+    if (hz<1000.f) return number(hz);
+    auto text=number(hz/1000.f,2);
+    text[text.size()-3]=L'k';
+    return text;
+}
+
+void waveform413(Canvas& c,int type,int y,bool selected,bool applied) {
+    const auto& p=c.colors;
+    constexpr int x=412, width=38, height=39;
+    if (selected) {
+        c.box(406,y-4,82,48,p.amber);
+        c.box(409,y-1,76,42,p.face);
+    }
+    c.box(x,y,width,height,p.background);
+    // Fixed envelopes keep noise thumbnails stable when the display refreshes.
+    constexpr int noise[]={3,9,6,14,10,5,12,15,7,10,4,13,8,11,5,15,6,12,8};
+    for (int i=1;i<width-1;++i) {
+        if (type==0) {
+            const auto wave=[&](int sample){return y+height/2-12.f*std::sin(sample*x32::math::tau<float>/(width-2));};
+            c.line(x+i-1,wave(i-1),x+i,wave(i),p.paper,2);
+        } else {
+            const int a=noise[(i/2)%std::size(noise)], b=noise[(i+7)%std::size(noise)];
+            c.line(x+i,y+height/2-a,x+i,y+height/2+b,type==1 ? color413::noisePink : p.paper);
+        }
+    }
+    c.ellipse(463,y+14,11,11,applied ? p.amber : p.tab,applied ? p.paper : p.tab);
+    if (applied) {
+        c.line(465,y+19,468,y+22,p.ink);
+        c.line(468,y+22,472,y+17,p.ink);
+    }
+}
+
+void drawOscillator413(Canvas& c,const Oscillator& osc,int type,int dest,float peak) {
+    const auto& p=c.colors;
+    Encoders e{};
+    e[0]={L"Level",levelText(osc.level),L"GENERATE",osc.level.normalized(),osc.enabled};
+    e[0].unit=L"dB";
+    e[3]={L"Select",shortTypes[type],L"SET",-1,type==osc.type};
+    e[5]={L"Select",routeLabel(dest,true),L"ASSIGN",-1,dest==osc.destination};
+    c.box(0,78,800,319,p.face);
+    auto section=[&](int x,int w,int h,const wchar_t* title,DWORD fill) {
+        c.box(x,84,w,h,p.tab);
+        c.box(x+1,85,w-2,h-2,fill);
+        heading413(c,x,w,title);
+    };
+    section(5,126,264,L"LEVEL",p.well);
+    section(135,367,302,L"OSCILLATOR PREFERENCES",p.face);
+    section(507,286,302,L"OSCILLATOR DESTINATION",p.face);
+    levelMeter413(c,41,141,72,peak);
+    c.box(5,350,126,35,osc.enabled ? p.amber : p.border);
+    c.text(e[0].button,5,350,126,35,type413::value,p.ink);
+    for (int i=0;i<2;++i) {
+        const int x=197+i*131;
+        e[i+1]={L"Freq",frequency413(osc.hz(i)),L"",osc.frequency[i]/120.f};
+        e[i+1].unit=L"Hz";
+        button413(c,x-24,158,49,i ? L"F2" : L"F1",int(osc.alternate)==i);
+        value413(c,x-24,184,49,e[i+1].value,e[i+1].unit);
+        knob413(c,x,234,e[i+1]);
+        c.text(L"FREQUENCY",x-55,256,110,24,type413::caption,p.paper);
+    }
+    e[2].leftChoice=L"F1"; e[2].rightChoice=L"F2";
+    e[2].button=osc.alternate ? L"F2" : L"F1";
+    c.box(407,127,81,24,p.border);
+    c.text(L"TYPE",407,127,81,24,type413::caption,p.paper);
+    for (int i=0;i<int(std::size(types));++i)
+        waveform413(c,i,159+i*50,type==i,osc.type==i);
+    c.ellipse(151,330,17,17,p.face,p.paper);
+    c.text(L"i",151,329,17,20,type413::detail,p.paper);
+    c.text(L"When activated,",175,328,320,20,type413::detail,p.paper,true);
+    c.text(L"Oscillator replaces destination signal.",175,347,320,20,type413::detail,p.paper,true);
+    routes413(c,true,dest,[&](int id){return id==osc.destination;});
+    footer413(c,e);
 }
 } // namespace
 
 void Rack::editMonitor(int enc, int steps, bool push, x32::Mixer& m) {
     using namespace x32;
     auto turn = [&](int& v, int lo, int hi) { v = std::clamp(v + steps, lo, hi); };
+    auto select = [&](std::optional<int>& candidate, int& applied, int last) {
+        int next = candidate.value_or(applied);
+        if (push) applied = next;
+        else turn(next, 0, last);
+        if (next == applied) candidate.reset();
+        else candidate = next;
+    };
     auto level = [&](Fader& f) { f.setStep(f.step() + steps * 5); };
     if (tab == 0) {
         switch (enc) {
@@ -201,26 +416,26 @@ void Rack::editMonitor(int enc, int steps, bool push, x32::Mixer& m) {
         case 3: if (push) m.monitorDim = !m.monitorDim; else turn(m.dimDb, -40, 0); break;
         case 4: if (push) m.monitorMono = !m.monitorMono; else turn(m.sourceTrimHalfDb, -40, 40); break;
         case 5:
-            if (push) {
-                if (monitorCandidate) m.monitorSource = *monitorCandidate;
-                monitorCandidate.reset();
-            } else {
-                int choice = monitorCandidate.value_or(m.monitorSource);
-                turn(choice, 0, int(std::size(sources)) - 1);
-                if (choice == m.monitorSource) monitorCandidate.reset();
-                else monitorCandidate = choice;
-            }
+            select(monitorCandidate, m.monitorSource, int(std::size(sources)) - 1);
             break;
         }
     } else if (tab == 1 || tab == 2) {
         int path = tab - 1;
         auto& dest = path ? m.talkDestB : m.talkDest;
         auto& active = path ? m.talkActiveB : m.talkActive;
+        const bool preview = profile == lcd::Profile::v4_13;
+        if (enc == (preview ? 5 : 3)) {
+            if (push) dest[talkTarget] = !dest[talkTarget];
+            else turn(talkTarget, 0, int(dest.size()) - 1);
+            return;
+        }
+        if (enc == (preview ? 3 : 4)) {
+            if (push) m.talkLatch[path] = !m.talkLatch[path];
+            return;
+        }
         switch (enc) {
         case 0: if (push) active = !active; break;
         case 2: if (push) m.talkDim[path] = !m.talkDim[path]; else level(m.talkTrim[path]); break;
-        case 3: if (push) dest[talkTarget] = !dest[talkTarget]; else turn(talkTarget, 0, 17); break;
-        case 4: if (push) m.talkLatch[path] = !m.talkLatch[path]; break;
         case 5: if (push) m.lampOn = !m.lampOn; else turn(m.lampBrightness, 0, 100); break;
         }
     } else {
@@ -229,8 +444,8 @@ void Rack::editMonitor(int enc, int steps, bool push, x32::Mixer& m) {
         case 0: if (push) osc.enabled = !osc.enabled; else level(osc.level); break;
         case 1: if (!push) turn(osc.frequency[0], 0, 120); break;
         case 2: if (push) osc.alternate = !osc.alternate; else turn(osc.frequency[1], 0, 120); break;
-        case 3: if (push) osc.type = oscillatorType; else turn(oscillatorType, 0, 2); break;
-        case 5: if (push) osc.destination = oscillatorDestination; else turn(oscillatorDestination, 0, 25); break;
+        case 3: select(oscillatorTypeChoice, osc.type, int(std::size(types)) - 1); break;
+        case 5: select(oscillatorDestinationChoice, osc.destination, oscMatrix + stereoStrip - matrixStrip - 1); break;
         }
     }
 }
@@ -239,7 +454,7 @@ void Rack::drawMonitor(lcd::Canvas& c, const x32::Mixer& m) const {
     using namespace lcd;
     std::array<Encoder, 6> e{};
     const int source = monitorCandidate.value_or(m.monitorSource);
-    const bool preview = profile == lcd::Profile::v4_13 && tab == 0;
+    const bool preview = profile == lcd::Profile::v4_13;
     if (!preview) c.pageBody();
     if (tab == 0) {
         float ms = m.monitorDelay.tenths / 10.f;
@@ -288,6 +503,10 @@ void Rack::drawMonitor(lcd::Canvas& c, const x32::Mixer& m) const {
         const std::wstring suffix = path ? L" B" : L" A";
         const auto& dest = path ? m.talkDestB : m.talkDest;
         bool active = path ? m.talkActiveB : m.talkActive;
+        if (preview) {
+            drawTalk413(c,m,setup,path,talkTarget,meters.talkLevel,meters.talkReduction);
+            return;
+        }
         c.line(265, 90, 265, 389, c.colors.monitorOutline, 2);
         c.line(666, 90, 666, 389, c.colors.monitorOutline, 2);
         c.text(L"Talk Signal A/B", 23, 94, 212, 24, 15, c.colors.textInk, true);
@@ -335,6 +554,12 @@ void Rack::drawMonitor(lcd::Canvas& c, const x32::Mixer& m) const {
         e[5] = {L"Lamp Dim", std::to_wstring(m.lampBrightness), L"Lamp On", m.lampBrightness/100.f, m.lampOn};
     } else {
         const auto& osc = m.oscillator;
+        const int oscillatorType = oscillatorTypeChoice.value_or(osc.type);
+        const int oscillatorDestination = oscillatorDestinationChoice.value_or(osc.destination);
+        if (preview) {
+            drawOscillator413(c,osc,oscillatorType,oscillatorDestination,meters.oscillator);
+            return;
+        }
         meter(c, 43, 100, 61, 190, meters.oscillator, 0, false);
         dialValue(c, 67, 298, levelText(osc.level), osc.level.normalized(), L"Oscillator Level");
         for (int i = 0; i < 2; ++i) {

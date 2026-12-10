@@ -241,7 +241,8 @@ private:
     int userInputSlot = 0, userOutputSlot = 0;
     bool routingPlayback = false, routingUtility = false;
     std::optional<int> monitorCandidate;
-    int soloOption = 0, oscillatorType = 0, oscillatorDestination = 0;
+    int soloOption = 0;
+    std::optional<int> oscillatorTypeChoice, oscillatorDestinationChoice;
     void editMonitor(int enc, int steps, bool push, x32::Mixer&);
     int setupPreference = 5, setupLink = 0, preampBlock = 0, networkField = 0, midiOption = 0;
     int setupSnippet = 0, setupStrip = 0, nameCursor = 0, nameChar = 0, nameAlphabet = 0;

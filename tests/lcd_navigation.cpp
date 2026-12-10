@@ -84,11 +84,45 @@ void monitorPreview() {
     press(enc6);
     require(mixer.monitorSource==5, "Idle source selector tracks external changes");
     turn(enc6,-1); press(pageRight);
-    require(rack.view().tab==1, "Talkback A fallback");
+    require(rack.view().tab==1, "Talkback A page");
     press(enc1);
     require(mixer.talkActive, "Talkback A controls in Preview");
-    press(pageRight); press(pageRight);
-    require(rack.view().tab==3, "Oscillator fallback");
+    const int lamp = mixer.lampBrightness;
+    const bool lampOn = mixer.lampOn;
+    for (auto blank : {enc2,enc5}) { turn(blank,2); press(blank); }
+    require(mixer.lampBrightness==lamp && mixer.lampOn==lampOn &&
+            !mixer.talkLatch[0] && rack.view().talkTarget==0, "Blank Talkback controls are inert");
+    press(enc6); turn(enc6,1); press(enc6);
+    require(mixer.talkDest[0] && mixer.talkDest[1], "Assign two buses to A");
+    press(enc6);
+    require(mixer.talkDest[0] && !mixer.talkDest[1], "Remove only the focused assignment");
+    turn(enc6,17); press(enc6); press(enc4);
+    require(mixer.talkDest.back() && mixer.talkLatch[0], "Talkback A mono destination and latch");
+    press(pageRight);
+    turn(enc6,-16); press(enc6);
+    const auto trim = mixer.talkTrim[1].step();
+    const bool dim = mixer.talkDim[1];
+    turn(enc3,-1); press(enc3);
+    require(mixer.talkDestB[1] && !mixer.talkDestB.front() && !mixer.talkDest[1] &&
+            !mixer.talkDestB.back() && mixer.talkTrim[1].step()<trim &&
+            mixer.talkDim[1]!=dim && !mixer.talkLatch[1], "Talkback B independent controls");
+    press(pageRight);
+    const auto initial = mixer.oscillator;
+    turn(enc5,5); press(enc5); press(enc2);
+    require(mixer.oscillator.frequency==initial.frequency && !mixer.oscillator.alternate &&
+            !mixer.oscillator.enabled, "Unused generator controls are inert");
+    turn(enc1,-1); turn(enc2,2); turn(enc3,-3);
+    require(mixer.oscillator.level.step()<initial.level.step() &&
+            mixer.oscillator.frequency[0]==initial.frequency[0]+2 &&
+            mixer.oscillator.frequency[1]==initial.frequency[1]-3, "Level and both frequencies");
+    turn(enc4,2); turn(enc6,25);
+    require(mixer.oscillator.type==0 && mixer.oscillator.destination==0, "Oscillator pending choices");
+    press(enc4); press(enc6); press(enc1); press(enc3);
+    require(mixer.oscillator.type==2 && mixer.oscillator.destination==25 && mixer.oscillator.enabled &&
+            mixer.oscillator.alternate, "Oscillator type, destination, enable and alternate frequency");
+    mixer.oscillator.destination=x32::oscMainLR;
+    press(enc6);
+    require(mixer.oscillator.destination==x32::oscMainLR, "Idle oscillator selector follows external assignment");
     press(pageLeft); press(pageLeft); press(pageLeft);
     press(enc6);
     require(rack.view().tab==0 && mixer.monitorSource==5, "PAGE discards pending source");

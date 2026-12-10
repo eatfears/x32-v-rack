@@ -25,6 +25,7 @@ public:
     void box(int x, int y, int w, int h, DWORD color);
     void ellipse(int x, int y, int w, int h, DWORD fill, DWORD outline);
     void stripIcon(int icon, int x, int y);
+    void stripIcon(int icon, Gdiplus::Rect bounds, bool light);
     void check(int x, int y, const wchar_t* name, bool enabled, int width = 86);
     void spectrum(int x, int y, int w, int h, const x32::Spectrum&, bool history, int gainDb, bool autoGain, int opacity);
     void panel(int x, int y, int w, int h, DWORD color, int radius = 5);
@@ -44,7 +45,7 @@ public:
     void badge(const std::wstring &, int x, int y, int w, bool on);
     void readout(const std::wstring &, int x, int y, int w, const std::wstring &unit = L"");
     void dial(int x, int y, int radius, float position, float origin = 0.f, float trackWidth = 3.f,
-              std::optional<DWORD> face = std::nullopt);
+              std::optional<DWORD> face = std::nullopt, bool positionMarker = false);
     void selectorRing(int x, int y, int radius);
     void meter(int x, int y, int w, int h, float db);
     void meterLabels(int x, int y, int w, int h, int fontSize, DWORD color, bool compact);

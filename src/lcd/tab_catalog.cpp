@@ -13,7 +13,7 @@ constexpr Tab effects[] = {{0,L"home"}, {1,L"fx1",60}, {2,L"fx2",60}, {3,L"fx3",
 constexpr Tab setup[] = {{0,L"global",79}, {1,L"config",75}, {2,L"remote",87}, {3,L"network",97},
                          {4,L"scribble strip",142}, {5,L"preamps",99}, {6,L"card",62}};
 constexpr Tab monitor[] = {{0,L"monitor"}, {1,L"talkback A",111}, {2,L"talkback B",111}, {3,L"oscillator"}};
-constexpr Tab monitor413[] = {{0,L"MONITOR",102}, {1,L"TALKBACK A",133}, {2,L"TALKBACK B",133}, {3,L"OSCILLATOR",135}};
+constexpr Tab monitor413[] = {{0,L"MONITOR",105}, {1,L"TALKBACK A",135}, {2,L"TALKBACK B",135}, {3,L"OSCILLATOR",136}};
 constexpr Tab scenes[] = {{0,L"home",101}, {5,L"MIDI"}, {3,L"param safe",116}, {4,L"chan safe",121}};
 constexpr Tab usb[] = {{0,L"home"}, {1,L"config"}};
 

@@ -1613,6 +1613,21 @@ void oscMixes() {
         write("/config/solo/source",",i",6);
         press(rackart::enc6);
         require(m.monitorSource==2, "OSC source changes preserve an explicit pending selection");
+        for (int i=0;i<3;++i) press(rackart::pageRight);
+        const auto& typeKnob=rackart::controls[rackart::enc4];
+        monitor.turn(typeKnob.x,typeKnob.y,1,m);
+        monitor.turn(knob.x,knob.y,3,m);
+        write("/config/osc/type",",i",2);
+        write("/config/osc/dest",",i",x32::oscMainLR);
+        press(rackart::enc4); press(rackart::enc6);
+        require(m.oscillator.type==1 && m.oscillator.destination==3, "SET and ASSIGN retain explicit candidates across OSC");
+        monitor.turn(typeKnob.x,typeKnob.y,-1,m);
+        monitor.turn(knob.x,knob.y,-1,m);
+        press(rackart::pageLeft); press(rackart::pageRight);
+        write("/config/osc/type",",i",2);
+        write("/config/osc/dest",",i",x32::oscMainR);
+        press(rackart::enc4); press(rackart::enc6);
+        require(m.oscillator.type==2 && m.oscillator.destination==x32::oscMainR, "PAGE discards candidates and idle selectors follow OSC");
     }
     {
         constexpr int fx3 = fxStrip + 4;
@@ -2324,20 +2339,16 @@ void testSinglePanels(Rack& rack, HWND window, HDC dc, DWORD* pixels, const BITM
         view.setup.strips[0].name="BD";
         view.setup.strips[0].color=4;
         view.setup.strips[0].icon=1;
+        auto& bus = view.setup.strips[x32::busStrip];
+        bus.name = "MON1 L";
+        bus.icon = 52; // Ear icon on the photographed bus.
+        bus.color = 3;
         reference.restoreView(view,mix);
         reference.setLcdProfile(lcd::Profile::v4_13,mix);
         const auto& key=rackart::controls[rackart::monitorKey];
         click(reference,key.x,key.y,mix);
         mix.soloOptions.fill(false);
         mix.monitorSource=4;
-        Gdiplus::Bitmap frame(800,480);
-        {
-            Gdiplus::Graphics graphics(&frame);
-            graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-            graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-            const SYSTEMTIME photographed{2026,12,3,9,21,48,1,0};
-            reference.screen(graphics,mix,connections,photographed);
-        }
         UINT count=0, size=0;
         Gdiplus::GetImageEncodersSize(&count,&size);
         std::vector<BYTE> storage(size);
@@ -2346,8 +2357,34 @@ void testSinglePanels(Rack& rack, HWND window, HDC dc, DWORD* pixels, const BITM
         auto png=std::find_if(codecs,codecs+count,[](const auto& codec) {
             return std::wcscmp(codec.MimeType,L"image/png")==0;
         });
-        require(png!=codecs+count && frame.Save((preview/"monitor-413.png").c_str(),&png->Clsid)==Gdiplus::Ok,
-                "write native Preview LCD frame");
+        require(png != codecs + count, "PNG codec available");
+        const auto capture = [&](const char* name, WORD second) {
+            Gdiplus::Bitmap frame(800,480);
+            {
+                Gdiplus::Graphics graphics(&frame);
+                graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+                const SYSTEMTIME photographed{2026,12,3,9,21,48,second,0};
+                reference.screen(graphics,mix,connections,photographed);
+            }
+            require(frame.Save((preview/name).c_str(),&png->Clsid)==Gdiplus::Ok, "write native Preview LCD frame");
+        };
+        capture("monitor-413.png", 1);
+        const auto& next = rackart::controls[rackart::pageRight];
+        mix.talkActive = mix.talkActiveB = true;
+        mix.talkLatch = {false, true};
+        mix.talkDim = {false, false};
+        for (auto& trim : mix.talkTrim) trim.setNormalized(0.475f); // -12 dB
+        click(reference,next.x,next.y,mix);
+        capture("talkback-a-413.png", 4);
+        click(reference,next.x,next.y,mix);
+        capture("talkback-b-413.png", 5);
+        mix.oscillator.type = 1;
+        mix.oscillator.destination = x32::oscMainLR;
+        mix.oscillator.frequency = {28,68};
+        mix.oscillator.level.setNormalized(0.3625f); // -21 dB
+        click(reference,next.x,next.y,mix);
+        capture("oscillator-413.png", 7);
     }
     rack.home();
     for (int id : {x32::auxStrip, x32::fxStrip, x32::busStrip, x32::matrixStrip,

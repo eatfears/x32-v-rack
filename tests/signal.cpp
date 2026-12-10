@@ -1107,6 +1107,18 @@ void monitorSignal() {
     m.oscillator.enabled = false;
     render();
     check(!b->oscillatorPeak && !b->left[6], "generator disabled");
+    in.local[0].assign(blockSize,0.4f);
+    m.oscillator.type=0;
+    m.oscillator.alternate=false;
+    m.oscillator.destination=oscMainL;
+    m.oscillator.enabled=true;
+    history.reset();
+    render();
+    check(near(b->left[0],0) && near(b->left[6],1), "Generator replaces existing LR program at the selected output");
+    m.oscillator.enabled=false;
+    render();
+    check(near(b->left[6],0.4f), "Disabling generator restores existing program");
+    in.local[0].clear();
     Plane microphone{};
     microphone.fill(1);
     LiveInputs live{};
@@ -1116,6 +1128,18 @@ void monitorSignal() {
     in.process(m, 0, *b, blockSize, live, &history);
     check(near(b->talkPeak, 0.5f) && near(b->talkReduction, 20.f*std::log10(2.f)) &&
           near(b->post[monoStrip][0], 0.5f) && !b->left[0], "talk B metering and assignment");
+    m.talkActive=true;
+    m.talkDest[0]=m.talkDest[1]=true;
+    m.talkTrim[0].setNormalized(0.5f);
+    in.process(m,0,*b,blockSize,live,&history);
+    const float talkA=0.5f*m.talkTrim[0].gain();
+    check(near(b->pre[busStrip][0],talkA) && near(b->pre[busStrip+1][0],talkA) &&
+          near(b->pre[monoStrip][0],0.5f), "Talk A feeds both assigned buses independently of B");
+    m.talkDest[0]=false;
+    m.talkActiveB=false;
+    in.process(m,0,*b,blockSize,live,&history);
+    check(!b->pre[busStrip][0] && near(b->pre[busStrip+1][0],talkA) && !b->pre[monoStrip][0],
+          "Removing an assignment and releasing B leaves the other A bus active");
 }
 void sampleRateSwitch() {
     using namespace x32;

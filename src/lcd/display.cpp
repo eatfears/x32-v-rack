@@ -174,7 +174,7 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
     const auto& p = c.colors;
     c.box(0,0,800,480,p.background);
     c.box(0,0,92,77,p.tab);
-    c.stripIcon(tag.icon,1,1);
+    c.stripIcon(tag.icon,Gdiplus::Rect(5,1,31,31),true);
     c.box(63,5,16,18,p.border);
     c.box(65,7,12,14,p.tab);
     c.text(L"C",65,6,12,16,type::detail,p.paper);
@@ -225,11 +225,12 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
     c.textRight(time,667,0,91,44,28,p.amber,true);
     c.text(seconds,758,12,42,30,17,p.amber,true,true);
     const auto list = lcd::section(profile,page);
-    int x = 95;
+    int x = 97;
     for (int i=0;i<list.count;++i) {
         const auto& item=list.tabs[i];
-        c.box(x,48,item.width-1,30,i==tab ? p.face : p.tab);
-        c.text(item.title,x,48,item.width-1,30,i==tab ? type::activeTab : type::heading,p.paper);
+        const int top=i==tab ? 47 : 51;
+        c.box(x,top,item.width-1,78-top,i==tab ? p.face : p.tab);
+        c.text(item.title,x,top,item.width-1,78-top,i==tab ? type::activeTab : type::heading,p.paper);
         x+=item.width;
     }
 }
@@ -240,7 +241,7 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
     const auto& tag = setup.strips[headerStrip];
     wchar_t elapsed[32];
     swprintf_s(elapsed,L"%02u:%02u:%02u",recordSeconds/3600,recordSeconds/60%60,recordSeconds%60);
-    if (profile == lcd::Profile::v4_13 && page == monitorKey && tab == 0 && notice.empty()) {
+    if (profile == lcd::Profile::v4_13 && page == monitorKey && notice.empty()) {
         lcd::Canvas preview(g, stripIcons.get(), lcd::monitor413Palette);
         drawHeader413(preview,mixer,now,elapsed);
         drawMonitor(preview,mixer);

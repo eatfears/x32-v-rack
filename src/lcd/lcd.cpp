@@ -45,9 +45,13 @@ void Canvas::ellipse(int x, int y, int w, int h, DWORD fill, DWORD outline) {
     g.DrawEllipse(&pen, x, y, w, h);
 }
 void Canvas::stripIcon(int icon, int x, int y) {
+    stripIcon(icon, Gdiplus::Rect(x+4,y,31,31), false);
+}
+void Canvas::stripIcon(int icon, Gdiplus::Rect bounds, bool light) {
     if (!stripIcons || icon <= 0 || icon >= x32::stripIconCount) return;
     constexpr int tile = 52, columns = 11;
-    g.DrawImage(stripIcons, Gdiplus::Rect(x+4,y,31,31), icon%columns*tile, icon/columns*tile, tile,tile,UnitPixel);
+    constexpr int rows = (x32::stripIconCount + columns - 1) / columns;
+    g.DrawImage(stripIcons, bounds, icon%columns*tile, (icon/columns + (light ? rows : 0))*tile, tile,tile,UnitPixel);
 }
 void Canvas::check(int x, int y, const wchar_t* name, bool enabled, int width) {
     box(x, y+3, 11, 11, colors.border);
@@ -127,12 +131,17 @@ void Canvas::readout(const std::wstring &s, int x, int y, int w, const std::wstr
     box(x + 1, y + 1, w - 2, 20, colors.paper);
     text(s, x, y, w, 22, 16, colors.textInk, false, false, false, L"Segoe UI Semibold");
 }
-void Canvas::dial(int x, int y, int r, float position, float origin, float trackWidth, std::optional<DWORD> face) {
+void Canvas::dial(int x, int y, int r, float position, float origin, float trackWidth, std::optional<DWORD> face,
+                  bool positionMarker) {
     float sweep = 280 * std::clamp(position, 0.f, 1.f);
     Pen ring(rgb(colors.border), trackWidth), indicator(rgb(colors.ink), 3.f), active(rgb(colors.amber), trackWidth+1.f);
     g.DrawArc(&ring, x - r, y - r, 2 * r, 2 * r, 130, 280);
     float from = 280 * origin;
-    if (sweep != from)
+    if (positionMarker) {
+        constexpr float markerDegrees = 11.f;
+        g.DrawArc(&active, RectF(float(x-r),float(y-r),2.f*r,2.f*r),
+                  130.f + std::clamp(sweep-markerDegrees/2,0.f,280.f-markerDegrees),markerDegrees);
+    } else if (sweep != from)
         g.DrawArc(&active, RectF(float(x - r), float(y - r), 2.f * r, 2.f * r), 130.f + std::min(from,sweep), std::abs(sweep-from));
     const int innerRadius = r - 4;
     if (face)
