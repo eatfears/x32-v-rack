@@ -1,4 +1,6 @@
 #include "scenes.h"
+#include <algorithm>
+#include <iterator>
 
 namespace x32 {
 std::array<unsigned, 2> SceneMidi::messages() const {
@@ -9,6 +11,39 @@ std::array<unsigned, 2> SceneMidi::messages() const {
     case note: return {0x90u | status | data | velocity, 0x80u | status | data};
     default: return {};
     }
+}
+
+std::optional<Cue> Show::cue(int index) const {
+    if (independentCues) {
+        auto it=cues.find(index);
+        if (it!=cues.end()) return it->second;
+    } else if (index>=0 && index<int(slots.size()) && slots[index].mix) {
+        const auto& slot=slots[index];
+        return Cue{(index+1)*Cue::mainIndex,index,-1,slot.skip,slot.name,slot.midi};
+    }
+    return std::nullopt;
+}
+
+void Show::detachCues() {
+    if (independentCues) return;
+    for (int i=0;i<int(slots.size());++i)
+        if (auto item=cue(i)) cues.emplace(i,std::move(*item));
+    independentCues=true;
+}
+
+int Show::adjacentCueRow(int from,int direction) const {
+    if (independentCues) {
+        if (direction>0) {
+            auto next=cues.upper_bound(from);
+            return next==cues.end() ? -1 : next->first;
+        }
+        auto next=cues.lower_bound(from);
+        return next==cues.begin() ? -1 : std::prev(next)->first;
+    }
+    int start=direction>0 ? from+1 : std::min(from-1,int(slots.size())-1);
+    for (int i=start;i>=0 && i<int(slots.size());i+=direction)
+        if (slots[i].mix) return i;
+    return -1;
 }
 
 int Show::next(int from) const {

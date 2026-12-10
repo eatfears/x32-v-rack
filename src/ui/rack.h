@@ -86,6 +86,9 @@ public:
     bool setShowMask(int field,int value) override;
     void setShowName(std::string name) override;
     void setSceneSafes(int row,int mask) override;
+    void setCue(int row,x32::Cue) override;
+    void setSnippet(int row,x32::Snippet) override;
+    bool loadSnippet(int row,x32::Mixer&) override;
     bool locked() const { return consoleLocked; }
     bool utilityOpen() const { return channelUtility || libraryOrigin || usbFoldersOpen || routingUtility || sceneUtility; }
     void restartForRateChange(x32::Mixer&);
@@ -205,22 +208,36 @@ private:
     void drawLibrary(Gdiplus::Graphics&,lcd::Canvas&,const x32::Mixer&) const;
     x32::Show show;
     unsigned showRevision = 0;
-    int sceneRow = 0, skipRow = 0, storeRow = 0, sceneFocus = 0, safeRow = 0, undoRow = 0;
+    int sceneRow = 0, sceneFocus = 0, safeRow = 0, undoRow = 0;
+    int cueRow = 0, snippetRow = 0, cueDepth = 0;
+    int pendingCueNumber = 0;
+    std::array<std::optional<int>,2> cueTargets{};
+    std::array<int,4> snippetRows{};
     std::array<int,4> paramRows{};
     std::array<int,6> chanRows{};
-    struct RecallUndo { int previous, loaded; x32::SceneMix mix; };
+    struct RecallUndo { int previous, previousCue, previousSnippet, loaded; x32::SceneMix mix; };
     std::vector<std::unique_ptr<RecallUndo>> sceneUndo;
     std::optional<x32::Scene> copiedScene;
-    enum class ScenePrompt { none, go, store, paste, rename, loadScene, loadShow };
+    enum class ScenePrompt { none, go, store, paste, rename, loadScene, loadShow, noUsb, storeSnippet, addCue };
     ScenePrompt scenePrompt = ScenePrompt::none;
     bool sceneUtility = false, importShow = false;
     std::string sceneName;
+    std::string sceneNotes;
+    bool editingNotes = false;
     int sceneLetter = 0, sceneCaret = 0;
+    char sceneCharacter() const;
     SceneFile requestedFile = SceneFile::none;
     std::array<unsigned,2> outgoingMidi{};
     void confirmScene(bool yes, x32::Mixer&);
     void editScenes(int enc,int steps,bool push,x32::Mixer&);
     void drawScenes(lcd::Canvas&) const;
+    void editScenes413(int enc,int steps,bool push,x32::Mixer&);
+    void drawScenes413(lcd::Canvas&) const;
+    void selectCue(int);
+    std::vector<int> cueIndexChoices() const;
+    void insertNamedCue();
+    bool goCue(int,x32::Mixer&);
+    void drawMuteGroups413(lcd::Canvas&,const x32::Mixer&) const;
     std::wstring sceneLabel(int row) const;
     std::wstring sceneTitle(int row) const;
     int pressedControl = -1, pressedSocket = -1, pressX = 0, pressY = 0, lastY = 0;
@@ -262,6 +279,7 @@ private:
     std::string nameDraft;
     bool editingName = false, confirmingInit = false;
     void enterSetupTab();
+    void confirmInit(bool yes,x32::Mixer&);
     void editSetup(int enc, int steps, bool push, x32::Mixer&);
     void drawSetup(lcd::Canvas&, const x32::Mixer&, const SYSTEMTIME&) const;
     void drawMonitor(lcd::Canvas&, const x32::Mixer&) const;

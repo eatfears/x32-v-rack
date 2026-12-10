@@ -51,6 +51,20 @@ unsigned long long readState(const fs::path& path,Show& show,std::array<std::str
             if (!in.eof()) invalidState();
             return generation;
         }
+        if (key=="lastSnippet") {
+            if (!(in>>show.currentSnippet) || show.currentSnippet<0 || show.currentSnippet>=100) invalidState();
+            auto it=show.snippets.find(show.currentSnippet);
+            if (it==show.snippets.end() || !it->second.file) invalidState();
+            continue;
+        }
+        if (key=="cueState") {
+            int independent;
+            if (!(in>>independent>>show.currentCue) || independent<0 || independent>1 ||
+                show.currentCue < -1 || show.currentCue>=Show::cueCount) invalidState();
+            if (independent) show.detachCues();
+            if (show.currentCue>=0 && !show.cue(show.currentCue)) invalidState();
+            continue;
+        }
         if (key=="name") {
             if (!(in>>std::quoted(show.name)) || show.name.size()>64) invalidState();
             continue;
@@ -90,7 +104,8 @@ Show ShowStore::open() {
     }
     // Never replace a missing index with an empty bank.
     if (fs::exists(folder/stateFile)) invalidState();
-    for (int i=0;i<100;++i) if (fs::exists(showScenePath(index,i))) invalidState();
+    for (int i=0;i<100;++i)
+        if (fs::exists(showScenePath(index,i)) || fs::exists(showSnippetPath(index,i))) invalidState();
     Show show;
     saveLocked(show);
     return show;
@@ -107,8 +122,7 @@ void ShowStore::finishCommit() {
                 MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
             throw std::runtime_error("Could not finish saving the show folder.");
     };
-    for (int i=0;i<100;++i) {
-        auto name=showScenePath(manifest,i);
+    auto applyFile=[&](const fs::path& name) {
         auto removed=journal/(name.wstring()+L".delete");
         if (fs::exists(removed)) {
             auto target=folder/name;
@@ -116,6 +130,10 @@ void ShowStore::finishCommit() {
             fs::remove(target);
             fs::remove(removed);
         } else install(name);
+    };
+    for (int i=0;i<100;++i) {
+        applyFile(showScenePath(manifest,i));
+        applyFile(showSnippetPath(manifest,i));
     }
     install(stateFile);
     install(manifest);
@@ -141,6 +159,20 @@ void ShowStore::saveLocked(const Show& show) {
     auto diskShow=show;
     std::ostringstream state;
     state<<"X32Rack State 1\n"<<generation+1<<' '<<show.current<<' '<<show.midiSafe<<'\n';
+    state<<"cueState "<<int(show.independentCues)<<' '<<show.currentCue<<'\n';
+    if (show.currentSnippet>=0) state<<"lastSnippet "<<show.currentSnippet<<'\n';
+    for (int i=0;i<int(show.slots.size());++i) {
+        auto file=showSnippetPath(stage/manifest,i);
+        auto it=show.snippets.find(i);
+        const auto data=it==show.snippets.end() ? nullptr : it->second.file;
+        if (previous) {
+            auto old=previous->snippets.find(i);
+            const auto prior=old==previous->snippets.end() ? nullptr : old->second.file;
+            if (prior==data) continue;
+            if (!data && prior) writeSceneFile(file.wstring()+L".delete",{});
+        }
+        if (data) writeSceneFile(file,*data);
+    }
     if (multiline(show.name)) {
         state<<"name "<<std::quoted(show.name)<<'\n';
         diskShow.name.clear();

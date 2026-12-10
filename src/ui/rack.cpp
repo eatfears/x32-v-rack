@@ -370,6 +370,7 @@ void Rack::setLcdProfile(lcd::Profile requested, const x32::Mixer& m) {
 }
 
 void Rack::syncSource(const x32::Mixer& m) {
+    cueTargets = {};
     routingChoices = {};
     routingPlayback = m.playback;
     fxCandidates = {};
@@ -491,13 +492,19 @@ void Rack::click(int id, x32::Mixer& m) {
     }
     if (page==libraryKey || channelUtility) {
         if (libraryDialog!=LibraryDialog::none) {
-            if (id==pageLeft || id==pageRight) { confirmLibrary(id==pageRight,m); return; }
+            if (id==pageLeft || id==pageRight) {
+                if (profile==lcd::Profile::classic) confirmLibrary(id==pageRight,m);
+                return;
+            }
             if (id==muteGroupKey || id==channelSelect || id==utilityKey) return;
             if (id<=usbKey) { libraryDialog=LibraryDialog::none; pendingImport.reset(); }
         }
     }
     if (page == scenesKey && scenePrompt != ScenePrompt::none) {
-        if (id == pageLeft || id == pageRight) { confirmScene(id == pageRight,m); return; }
+        if (id == pageLeft || id == pageRight) {
+            if (profile==lcd::Profile::classic) confirmScene(id==pageRight,m);
+            return;
+        }
         if (id == muteGroupKey || id == utilityKey) return;
     }
     if (id == muteGroupKey) {
@@ -573,20 +580,7 @@ void Rack::click(int id, x32::Mixer& m) {
         else m.level(panelStrip).on = !m.level(panelStrip).on;
     } else if (id == pageLeft || id == pageRight) {
         if (page == setupKey && confirmingInit) {
-            if (id == pageRight && initTarget == 0) {
-                x32::Mixer initial;
-                initial.rateIndex = m.rateIndex;
-                initial.cardMode = m.cardMode;
-                m = std::move(initial);
-                const x32::ConsoleSetup defaults;
-                setup.linkPreferences = defaults.linkPreferences;
-                setup.strips = defaults.strips;
-                setup.busPreset = defaults.busPreset;
-                syncSource(m);
-            }
-            if (id == pageRight && initTarget == 1) restoreShow({}, false);
-            if (id == pageRight && initTarget == 2) restoreLibrary(x32::factoryLibrary());
-            enterSetupTab();
+            if (profile==lcd::Profile::classic) confirmInit(id==pageRight,m);
             return;
         }
         tab = lcd::nextTab(profile, page, displayStrip, tab, id == pageRight ? 1 : -1);

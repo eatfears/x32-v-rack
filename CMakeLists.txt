@@ -108,6 +108,7 @@ if(WIN32 OR APPLE)
     src/lcd/monitor_screen.cpp
     src/lcd/routing_screen.cpp
     src/lcd/scenes_screen.cpp
+    src/lcd/scenes_413.cpp
     src/lcd/setup_screen.cpp
     src/lcd/usb_screen.cpp
   )
@@ -218,6 +219,13 @@ if(BUILD_TESTING)
       target_compile_definitions(lcd_navigation_test PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     endif()
     add_test(NAME lcd_navigation COMMAND lcd_navigation_test)
+    add_executable(scenes_413_test tests/scenes_413.cpp)
+    target_link_libraries(scenes_413_test PRIVATE x32_panel)
+    if(WIN32)
+      target_sources(scenes_413_test PRIVATE src/resources/panel.rc)
+      target_compile_definitions(scenes_413_test PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    endif()
+    add_test(NAME scenes_413 COMMAND scenes_413_test)
   endif()
   if(WIN32)
     add_executable(xusb_test tests/xusb.cpp src/audio/xusb_card.cpp)

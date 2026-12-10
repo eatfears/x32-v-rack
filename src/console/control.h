@@ -28,6 +28,9 @@ public:
     virtual bool setShowMask(int field, int value) = 0;
     virtual void setShowName(std::string name) = 0;
     virtual void setSceneSafes(int row, int mask) = 0;
+    virtual void setCue(int row,Cue) = 0;
+    virtual void setSnippet(int row,Snippet) = 0;
+    virtual bool loadSnippet(int row,Mixer&) = 0;
     virtual unsigned sceneRevision() const = 0;
     virtual const PresetLibrary& library() const = 0;
     virtual unsigned libraryRevision() const = 0;

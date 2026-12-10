@@ -86,7 +86,7 @@ void sceneFiles(HWND window, App& app) {
         bool show = action == File::loadShow || action == File::saveShow;
         auto path = chooseFile(window,action != File::loadShow && action != File::loadScene,
             show ? L"X32 Show (*.shw)\0*.shw\0\0" : L"X32 Scene (*.scn)\0*.scn\0\0",
-            show ? L"shw" : L"scn",app.rack.sceneFileName(action));
+            show ? L"shw" : L"scn",app.rack.sceneFileName(action),app.rack.presetUsb);
         app.rack.sceneFile(action,path,app.mixer);
     } catch (const std::exception& e) {
         wchar_t message[512]{};
@@ -306,7 +306,7 @@ void updateTooltip(App& app) {
             case ID_CABLES: text = L"Assign cables and WAV files (F4)"; break;
             case ID_SHOW_AUDIO_CABLES: text = L"Show or hide analog cables on both panels"; break;
             case ID_LCD_CLASSIC: text = L"Use the Classic LCD profile"; break;
-            case ID_LCD_413: text = L"Use the firmware 4.13 preview for the Monitor section"; break;
+            case ID_LCD_413: text = L"Use the firmware 4.13 LCD preview"; break;
             case ID_FULLSCREEN: text = L"Toggle full screen (F11)"; break;
             }
         }

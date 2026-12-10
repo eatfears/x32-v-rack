@@ -39,13 +39,17 @@ void exchangeShow() {
           editorIndex.find("showfile/snippet/099 \"\" 0 0 0 0 0\n")!=editorIndex.npos &&
           fs::exists(editor.parent_path()/"scene.099") && showIndex(importShw(editor))==showIndex(source),"X32-Edit Xshow layout");
     auto header=readSceneFile(index);
-    for (const char* record : {"cue/000 100 \"Repeat\" 0 99 -1 0 1 0 0",
-                               "cue/000 100 \"Lights\" 0 -1 -1 1 1 3 0",
-                               "snippet/000 \"Vocal\" 1 1 0 0 1"}) {
+    writeSceneFile(index,header+"cue/499 105 \"Repeat\" 0 99 -1 0 1 0 0\n");
+    auto repeated=importShw(index);
+    check(repeated.cue(499)->scene==99 && repeated.cue(499)->number==105 &&
+          repeated.cue(99)->scene==99,"independent cue at last position");
+    for (const char* record : {"cue/500 100 \"Outside\" 0 99 -1 0 1 0 0",
+                               "cue/099 100 \"Duplicate\" 0 99 -1 0 1 0 0",
+                               "snippet/000 \"Missing payload\" 1 1 0 0 1"}) {
         writeSceneFile(index,header+record+"\n");
         bool rejected=false;
         try { importShw(index); } catch (const std::runtime_error&) { rejected=true; }
-        check(rejected,"unsupported Cue/Snippet must not disappear during import");
+        check(rejected,"bad index or missing snippet must reject the import");
     }
 }
 

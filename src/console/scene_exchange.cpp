@@ -10,6 +10,7 @@
 #include <iomanip>
 #include <iterator>
 #include <map>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 
@@ -27,6 +28,8 @@ public:
     explicit NodesIO(std::ostream& out, std::string_view filter = {},bool live = false)
         : liveValues(live), output(&out), selected(filter) {}
     bool liveValues = false;
+    bool snippet = false;
+    std::set<string> visited;
     explicit NodesIO(const Nodes& in, std::string_view filter = {}, bool live = false)
         : liveValues(live), selected(filter), input(&in) {}
     bool node(const string& path) {
@@ -37,6 +40,7 @@ public:
         if (it==input->end()) return false;
         line.clear();
         line.str(it->second);
+        if (snippet) visited.insert(address);
         ++matched;
         return true;
     }
@@ -284,7 +288,18 @@ void stripMixNodes(NodesIO& io,int id,SceneMix& mix,const string& prefix,bool pr
         }
     };
     auto& level=id==stereoStrip ? m.master : ch.level;
-    if (io.node(id<dcaStrip ? prefix+"/mix" : prefix)) {
+    const string levelPath=id<dcaStrip ? prefix+"/mix" : prefix;
+    if (io.snippet) {
+        if (io.node(levelPath+"/on")) io.flag(level.on);
+        if (io.node(levelPath+"/fader")) io.fader(level.fader);
+        if (id<matrixStrip) {
+            if (io.node(levelPath+"/pan")) panField(m.channels[id].pan);
+            if (io.node(levelPath+"/st")) io.flag(ch.mainLR);
+            if (io.node(levelPath+"/mono")) io.flag(ch.mono);
+            if (io.node(levelPath+"/mlevel")) io.fader(ch.monoLevel);
+        } else if (id==stereoStrip && io.node(levelPath+"/pan")) io.scaled(ch.pan,-50,50,2);
+    }
+    if ((!io.snippet || io.reading()) && io.node(levelPath)) {
         io.flag(level.on);
         io.fader(level.fader);
         if (id<matrixStrip) {
@@ -328,16 +343,18 @@ void stripMixNodes(NodesIO& io,int id,SceneMix& mix,const string& prefix,bool pr
         }
     }
 }
+string stripPrefix(int id) {
+    if (id<auxStrip) return "ch/"+padded(id+1,2);
+    else if (id<fxStrip) return "auxin/"+padded(id-auxStrip+1,2);
+    else if (id<busStrip) return "fxrtn/"+padded(id-fxStrip+1,2);
+    else if (id<matrixStrip) return "bus/"+padded(id-busStrip+1,2);
+    else if (id<stereoStrip) return "mtx/"+padded(id-matrixStrip+1,2);
+    else if (id<dcaStrip) return id==stereoStrip ? "main/st" : "main/m";
+    else return "dca/"+std::to_string(id-dcaStrip+1);
+}
 void stripNodes(NodesIO& io,int id,SceneMix& mix,bool preset=false) {
     auto& m=mix.mixer;
-    string prefix;
-    if (id<auxStrip) prefix="ch/"+padded(id+1,2);
-    else if (id<fxStrip) prefix="auxin/"+padded(id-auxStrip+1,2);
-    else if (id<busStrip) prefix="fxrtn/"+padded(id-fxStrip+1,2);
-    else if (id<matrixStrip) prefix="bus/"+padded(id-busStrip+1,2);
-    else if (id<stereoStrip) prefix="mtx/"+padded(id-matrixStrip+1,2);
-    else if (id<dcaStrip) prefix=id==stereoStrip ? "main/st" : "main/m";
-    else prefix="dca/"+std::to_string(id-dcaStrip+1);
+    string prefix=stripPrefix(id);
     if (preset) prefix.clear();
     if (!io.includesStrip(prefix)) return;
     if (!preset && id<Automix::inputs && io.node(prefix+"/automix")) {
@@ -779,6 +796,75 @@ std::string mixNodeLines(const Mixer& mixer, const x32::ConsoleSetup& setup) {
     return stream.str();
 }
 
+namespace {
+int snippetEvent(const string& path,int strip) {
+    if (path=="mix/on" || path=="on") return scopeMute;
+    if (path=="mix/fader" || path=="mix/pan" || path=="fader") return scopeFader;
+    if (path=="mix/st" || path=="mix/mono" || path=="mix/mlevel") return 11;
+    if (starts(path,"mix/")) {
+        int bus=std::stoi(path.substr(4));
+        return strip>=busStrip ? 12 : bus<=8 ? 8 : bus<=12 ? 9 : 10;
+    }
+    if (path=="preamp" || path=="delay") return scopeHeadAmpOrSends;
+    if (path=="config") return scopeConfiguration;
+    if (starts(path,"eq")) return scopeEqualizer;
+    if (starts(path,"dyn") || starts(path,"gate")) return scopeDynamics;
+    if (path=="insert") return scopeInsert;
+    if (path=="grp") return scopeGroups;
+    return -1;
+}
+}
+void captureSnippet(Snippet& sn,const Mixer& mixer,const ConsoleSetup& setup) {
+    SceneMix mix{mixer,setup.strips,setup.busPreset,setup.linkPreferences};
+    std::ostringstream result;
+    result<<"#4.0# "<<std::quoted(sn.name);
+    for (auto mask:sn.scope) result<<' '<<int32_t(mask);
+    result<<" 1\n";
+    auto selected=[&](int bit){return bit>=0 && (sn.scope[0] & (1u<<bit));};
+    auto append=[&](const string& path,const string& args,int bit){
+        if (selected(bit)) result<<'/'<<path<<' '<<args<<'\n';
+    };
+    std::set<int> amps;
+    for (int id=0;id<stripCount;++id) {
+        if (!(sn.scope[1+id/32] & (1u<<(id%32)))) continue;
+        auto prefix=stripPrefix(id);
+        std::ostringstream part;
+        NodesIO io(part);
+        io.snippet=true;
+        stripNodes(io,id,mix);
+        for (auto& [path,args]:presetNodes(part.str()))
+            append(path,args,snippetEvent(path.substr(prefix.size()+1),id));
+        if (id<channelCount && mixer.input(id)>=0 && mixer.input(id)<localCount) amps.insert(mixer.input(id));
+    }
+    for (const auto& [path,args]:presetNodes(mixNodeLines(mixer,setup))) {
+        if (starts(path,"fx/")) append(path,args,13+std::stoi(path.substr(3))-1);
+        else if (path=="config/solo") append(path,args,21);
+        else if (starts(path,"config/talk")) append(path,args,22);
+        else if (starts(path,"config/routing")) append(path,args,23);
+        else if (starts(path,"outputs/")) append(path,args,24);
+        else if (path=="config/userrout/in") append(path,args,25);
+        else if (path=="config/userrout/out") append(path,args,26);
+        else if (starts(path,"headamp/") && amps.count(std::stoi(path.substr(8)))) append(path,args,0);
+    }
+    sn.file=std::make_shared<const string>(result.str());
+}
+
+bool recallSnippet(const Snippet& sn,Mixer& mixer,ConsoleSetup& setup) {
+    if (!sn.file) return false;
+    SceneMix mix{mixer,setup.strips,setup.busPreset,setup.linkPreferences};
+    try {
+        auto nodes=presetNodes(*sn.file);
+        NodesIO io(nodes,{},true);
+        io.snippet=true;
+        mixNodes(io,mix);
+        if (io.visited.size()!=nodes.size()) return false;
+    } catch (const std::runtime_error&) { return false; }
+    mixer=std::move(mix.mixer);
+    setup.strips=std::move(mix.strips);
+    setup.linkPreferences=mix.linkPreferences;
+    return true;
+}
+
 std::string readMixNode(const std::string& path, const Mixer& mixer, const x32::ConsoleSetup& setup) {
     if (path.empty()) return {};
     SceneMix snapshot{mixer,setup.strips,setup.busPreset,setup.linkPreferences};
@@ -902,6 +988,11 @@ std::filesystem::path showScenePath(const std::filesystem::path& manifest,int in
     file.replace_extension("."+padded(index,3)+".scn");
     return file;
 }
+std::filesystem::path showSnippetPath(const std::filesystem::path& manifest,int index) {
+    auto file=manifest;
+    file.replace_extension("."+padded(index,3)+".snp");
+    return file;
+}
 namespace {
 bool editorShowHeader(const string& firstLine) { return firstLine.rfind("showfile/show ",0)==0; }
 std::filesystem::path exchangeScenePath(const std::filesystem::path& manifest,int i,bool editor) {
@@ -924,8 +1015,8 @@ Show importShw(const std::filesystem::path& path,bool useIndexNotes) {
     else if (!versionTag(raw)) badShow();
     Show show;
     bool header=false;
-    std::array<std::string,100> cueNames;
-    std::bitset<100> assignedCues;
+    std::bitset<Show::cueCount> seenCues;
+    std::bitset<100> seenScenes,seenSnippets;
     while (std::getline(input,raw)) {
         std::istringstream line(raw);
         string key;
@@ -950,6 +1041,8 @@ Show importShw(const std::filesystem::path& path,bool useIndexNotes) {
         if (type=="scene") {
             string name,notes,flags;
             if (i>=100 || !(line>>std::quoted(name)>>std::quoted(notes)>>flags) || name.size()>32) badShow();
+            if (seenScenes.test(i)) badShow();
+            seenScenes.set(i);
             int safes=parseSafes(flags);
             if (!readInt(line,0,1)) continue;
             auto& slot=show.slots[i];
@@ -961,6 +1054,7 @@ Show importShw(const std::filesystem::path& path,bool useIndexNotes) {
             slot.safes=safes;
         } else if (type=="cue") {
             string name;
+            // Older emulator builds wrote main indices through 999. Preserve imported labels.
             int cueNumber=readInt(line,0,99999);
             if (!(line>>std::quoted(name))) badShow();
             int skip=readInt(line,0,1), slot=readInt(line,-1,99);
@@ -970,30 +1064,51 @@ Show importShw(const std::filesystem::path& path,bool useIndexNotes) {
             midi.channel=readInt(line,1,16)-1;
             midi.number=readInt(line,0,127);
             midi.value=readInt(line,0,127);
-            // On this Rack version, Skip and MIDI belong to the scene slot. A separate
-            // cue order or repeated scene triggers cannot be represented by one slot.
-            if (snippet>=0 || (slot<0 && (!name.empty() || skip || midi.type!=SceneMidi::off)) ||
-                (slot>=0 && (i!=slot || cueNumber!=(slot+1)*100 || assignedCues[slot])))
-                throw std::runtime_error("This show uses an independent cue/snippet list.");
-            if (slot>=0) {
-                assignedCues.set(slot);
-                cueNames[slot]=std::move(name);
-                show.slots[slot].skip=skip;
-                show.slots[slot].midi=midi;
-            }
+            if (i>=Show::cueCount || seenCues.test(i) || name.size()>32) badShow();
+            seenCues.set(i);
+            if (cueNumber || !name.empty() || slot>=0 || snippet>=0 || skip || midi.type)
+                show.cues.emplace(i,Cue{cueNumber,slot,snippet,skip,std::move(name),midi});
         } else if (type=="snippet") {
-            string name;
-            if (!(line>>std::quoted(name))) badShow();
-            // Snippets belong to later firmware with a dedicated tab.
-            int a,b,c,d,present;
-            if (!(line>>a>>b>>c>>d>>present) || present)
-                throw std::runtime_error("This show contains a snippet from a newer X32 firmware version.");
+            if (i>=100 || seenSnippets.test(i)) badShow();
+            seenSnippets.set(i);
+            Snippet item;
+            if (!(line>>std::quoted(item.name)) || item.name.size()>32) badShow();
+            for (auto& mask:item.scope) {
+                long long value;
+                if (!(line>>value) || value<INT32_MIN || value>UINT32_MAX) badShow();
+                mask=uint32_t(value);
+            }
+            if (readInt(line,0,1)) {
+                auto source=editor ? path.parent_path()/("snippet."+padded(i,3)) : showSnippetPath(path,i);
+                auto file=readSceneFile(source);
+                std::istringstream meta(file.substr(0,file.find('\n')));
+                string version,name;
+                if (!(meta>>version>>std::quoted(name)) || !versionTag(version)) badShow();
+                auto probe=std::make_unique<SceneMix>();
+                item.file=std::make_shared<const string>(std::move(file));
+                ConsoleSetup setup;
+                if (!recallSnippet(item,probe->mixer,setup)) badShow();
+            }
+            if (item.file || !item.name.empty() || item.scope!=Snippet{}.scope)
+                show.snippets.emplace(i,std::move(item));
         } else badShow();
     }
     if (!header) badShow();
-    for (size_t i=0;i<show.slots.size();++i) if (assignedCues[i]) {
-        if (!show.slots[i].mix || (!cueNames[i].empty() && cueNames[i]!=show.slots[i].name))
-            throw std::runtime_error("This show uses an independent cue list.");
+    // Recover the Classic one-to-one representation only when every occupied slot matches.
+    for (int i=0;i<Show::cueCount;++i) {
+        auto it=show.cues.find(i);
+        bool hasScene=i<int(show.slots.size()) && show.slots[i].mix;
+        if (it==show.cues.end()) { if (hasScene) show.independentCues=true; continue; }
+        const auto& cue=it->second;
+        if (!hasScene || cue.scene!=i || cue.snippet!=-1 || cue.number!=(i+1)*Cue::mainIndex ||
+            cue.name!=show.slots[i].name) show.independentCues=true;
+    }
+    if (!show.independentCues) {
+        for (const auto& [i,cue]:show.cues) {
+            show.slots[i].skip=cue.skip;
+            show.slots[i].midi=cue.midi;
+        }
+        show.cues.clear();
     }
     return show;
 }
@@ -1009,21 +1124,25 @@ std::string showIndex(const Show& show,bool editor) {
         const auto& s=show.slots[i];
         index<<prefix<<"scene/"<<padded(i,3)<<' '<<std::quoted(s.name)<<' '<<std::quoted(s.notes)<<' '<<safeFlags(s.safes)<<" 1\n";
     };
-    for (int i=0;i<(editor ? 500 : 100);++i) {
-        if (i<100 && show.slots[i].mix) {
-            const auto& s=show.slots[i];
-            const auto& midi=s.midi;
-            index<<prefix<<"cue/"<<padded(i,3)<<' '<<(i+1)*100<<' '<<std::quoted(s.name)<<' '<<s.skip<<' '<<i
-                 <<" -1 "<<midi.type<<' '<<midi.channel+1<<' '<<midi.number<<' '<<midi.value<<"\n";
-            if (!editor) sceneRow(i);
+    for (int i=0;i<Show::cueCount;++i) {
+        if (auto cue=show.cue(i)) {
+            const auto& midi=cue->midi;
+            index<<prefix<<"cue/"<<padded(i,3)<<' '<<cue->number<<' '<<std::quoted(cue->name)<<' '<<cue->skip
+                 <<' '<<cue->scene<<' '<<cue->snippet<<' '<<midi.type<<' '<<midi.channel+1<<' '<<midi.number<<' '<<midi.value<<"\n";
         } else if (editor) index<<prefix<<"cue/"<<padded(i,3)<<" 0 \"\" 0 -1 -1 0 1 0 0\n";
     }
-    if (editor) {
-        for (int i=0;i<100;++i) {
-            if (show.slots[i].mix) sceneRow(i);
-            else index<<prefix<<"scene/"<<padded(i,3)<<" \"\" \"\" %000000000 0\n";
-        }
-        for (int i=0;i<100;++i) index<<prefix<<"snippet/"<<padded(i,3)<<" \"\" 0 0 0 0 0\n";
+    for (int i=0;i<int(show.slots.size());++i) {
+        if (show.slots[i].mix) sceneRow(i);
+        else if (editor) index<<prefix<<"scene/"<<padded(i,3)<<" \"\" \"\" %000000000 0\n";
+    }
+    for (int i=0;i<int(show.slots.size());++i) {
+        auto it=show.snippets.find(i);
+        if (it!=show.snippets.end()) {
+            const auto& sn=it->second;
+            index<<prefix<<"snippet/"<<padded(i,3)<<' '<<std::quoted(sn.name);
+            for (auto mask:sn.scope) index<<' '<<int32_t(mask);
+            index<<' '<<int(bool(sn.file))<<"\n";
+        } else if (editor) index<<prefix<<"snippet/"<<padded(i,3)<<" \"\" 0 0 0 0 0\n";
     }
     return index.str();
 }
@@ -1047,6 +1166,14 @@ void exportShw(const std::filesystem::path& manifest,const Show& show) {
                 throw std::runtime_error("A scene file with this name already exists. Choose another show name.");
             files.push_back({path});
             writeSceneFile(stage/files.back().name.filename(),storedScn(s));
+        }
+        for (const auto& [i,sn]:show.snippets) {
+            if (!sn.file) continue;
+            auto path=editor ? manifest.parent_path()/("snippet."+padded(i,3)) : showSnippetPath(manifest,i);
+            if (!fs::exists(manifest) && fs::exists(path))
+                throw std::runtime_error("A snippet with this name already exists.");
+            files.push_back({path});
+            writeSceneFile(stage/path.filename(),*sn.file);
         }
         files.push_back({manifest});
         writeSceneFile(stage/manifest.filename(),(editor ? "" : "#4.0#\n")+showIndex(show,editor));

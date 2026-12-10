@@ -292,6 +292,7 @@ void sceneControls() {
     mix.level(1).fader.setStep(767);
     mix.channels[1].processing.bands[0].gain = 40;
     mix.outputs[0].signal = mainR;
+    turn(enc4,1);
     press(enc4); press(enc6);
     require(rack.scenes().slots[0].mix && rack.scenes().slots[1].mix,"save independent scene slots");
     turn(enc4,-2); press(enc4); press(pageLeft);

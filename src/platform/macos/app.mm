@@ -169,7 +169,8 @@ struct App {
         if (action == F::none)
             return;
         bool showFile = action == F::loadShow || action == F::saveShow;
-        auto path = nativeChoose(action != F::loadShow && action != F::loadScene, showFile ? @"shw" : @"scn", false, rack.sceneFileName(action));
+        auto path = nativeChoose(action != F::loadShow && action != F::loadScene, showFile ? @"shw" : @"scn",
+                                 false, rack.sceneFileName(action),rack.presetUsb);
         rack.sceneFile(action, path, mixer);
     }
     void load() {

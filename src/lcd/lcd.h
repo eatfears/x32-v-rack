@@ -14,6 +14,7 @@ struct Encoder {
     bool lit = false;
     std::wstring leftChoice, rightChoice, unit;
 };
+enum class ActionIcon { none, select, up, down, left, right, skip, undo, importFile, exportFile, cancel };
 constexpr DWORD stripColors[] = {0,0xff0000,0x00ff00,0xffff00,0x0000ff,0xff00ff,0x00ffff,0xffffff};
 float meterDb(float peak);
 
@@ -49,6 +50,7 @@ public:
               std::optional<DWORD> face = std::nullopt, bool positionMarker = false);
     void selectorRing(int x, int y, int radius);
     void selectArrows413(int x, int y);
+    void actionIcon413(int x,int y,ActionIcon);
     void meter(int x, int y, int w, int h, float db);
     void meterLabels(int x, int y, int w, int h, int fontSize, DWORD color, bool compact);
     void gainReduction(int x, int y, int w, int h, float db, int rows, int dbPerRow);
@@ -61,6 +63,7 @@ public:
     void tabTitle(int x, int w, const wchar_t *name, bool selected, bool available);
     void encoder(int index, const Encoder &);
     void verticalText(const std::wstring&,int x,int bottom,int width,int height);
+    void verticalText(const std::wstring&,int x,int bottom,int width,int height,const TextStyle&,DWORD color);
 
 private:
     int activeTabX=0, activeTabWidth=0;

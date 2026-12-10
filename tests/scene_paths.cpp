@@ -178,7 +178,6 @@ void scenePaths() {
     std::memcpy(&bits,&value,sizeof(bits));
     auto knob=field("/ch/32/mix/fader")+field(",f")+word(bits);
     check(udp.exchange(knob)==knob && remote->mix.level(31).fader.step()==426,"UDP fader movement");
-    local->turn(enc4,-1);
     local->press(enc5);
     const auto live=temp.path/"live.scn";
     local->file(File::saveLive,live);
@@ -244,4 +243,22 @@ void scenePaths() {
     }
     udp.scene("/save",",siss",99,field("Openin")+field(""));
     check(remote->rack.scenes().slots[99].notes.empty(),"explicit empty OSC notes must clear the field");
+    // Independent client edits the last cue and saves a scoped CH1 mute snippet.
+    auto parameter=[&](std::string path,int value) {
+        auto packet=field(path)+field(",i")+word(value);
+        check(udp.exchange(packet)==packet && udp.exchange(field(path))==packet,path);
+    };
+    parameter("/-show/showfile/cue/499/numb",Cue::maxNumber);
+    parameter("/-show/showfile/cue/499/scene",0);
+    parameter("/-show/showfile/cue/499/bit",99);
+    parameter("/-show/showfile/snippet/099/eventtyp",1<<scopeMute);
+    parameter("/-show/showfile/snippet/099/channels",1);
+    remote->mix.level(0).on=false;
+    check(udp.exchange(field("/save")+field(",sis")+field("snippet")+word(99)+field("Mute one"))==
+          field("/save")+field(",si")+field("snippet")+word(1),"OSC save snippet");
+    remote->mix.level(0).on=true;
+    remote->mix.level(0).fader.setStep(100);
+    check(udp.exchange(field("/load")+field(",si")+field("snippet")+word(99))==
+          field("/load")+field(",si")+field("snippet")+word(1) && !remote->mix.level(0).on &&
+          remote->mix.level(0).fader.step()==100,"OSC partial snippet recall");
 }

@@ -65,6 +65,23 @@ void Rack::enterSetupTab() {
     setupStrip = displayStrip;
 }
 
+void Rack::confirmInit(bool yes,x32::Mixer& m) {
+    if (yes && initTarget==0) {
+        x32::Mixer initial;
+        initial.rateIndex=m.rateIndex;
+        initial.cardMode=m.cardMode;
+        m=std::move(initial);
+        const x32::ConsoleSetup defaults;
+        setup.linkPreferences=defaults.linkPreferences;
+        setup.strips=defaults.strips;
+        setup.busPreset=defaults.busPreset;
+        syncSource(m);
+    }
+    if (yes && initTarget==1) restoreShow({},false);
+    if (yes && initTarget==2) restoreLibrary(x32::factoryLibrary());
+    enterSetupTab();
+}
+
 void Rack::editSetup(int enc,int steps,bool push,x32::Mixer& m) {
     auto adjust = [&](int& v,int high,int low = 0) { v = std::clamp(v+steps,low,high); };
     auto choose = [&](int& value,int high) {
@@ -74,7 +91,10 @@ void Rack::editSetup(int enc,int steps,bool push,x32::Mixer& m) {
             pending.reset();
         } else pending = std::clamp(pending.value_or(value)+steps,0,high);
     };
-    if (confirmingInit) return;
+    if (confirmingInit) {
+        if (profile==lcd::Profile::v4_13 && push && (enc==0 || enc==5)) confirmInit(enc==5,m);
+        return;
+    }
     switch (tab) {
     case 0:
         if (enc == 0) {
@@ -406,7 +426,11 @@ void Rack::drawSetup(lcd::Canvas& c,const x32::Mixer& m,const SYSTEMTIME& now) c
         if (confirmingInit) {
             c.panel(162,186,476,97,c.colors.border);
             c.text(wstring(L"Initialize ") + initTargets[initTarget] + L"?",166,191,468,40,21,c.colors.paper,true);
-            c.text(L"PAGE LEFT: No                 PAGE RIGHT: Yes",166,235,468,34,16,c.colors.paper);
+            if (profile==lcd::Profile::v4_13) {
+                knobs={};
+                knobs[0].button=L"Cancel";
+                knobs[5].button=L"Confirm";
+            } else c.text(L"PAGE LEFT: No                 PAGE RIGHT: Yes",166,235,468,34,16,c.colors.paper);
         }
     } else if (tab == 2) {
         title(15,129,L"Remote Section"); title(150,145,L"Protocol");

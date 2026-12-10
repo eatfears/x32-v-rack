@@ -3,6 +3,8 @@
 #include <bitset>
 #include <filesystem>
 #include <memory>
+#include <map>
+#include <optional>
 
 namespace x32 {
 struct SceneMix {
@@ -49,9 +51,30 @@ struct Scene {
     int skip = 0, safes = 0;
     std::string notes;
 };
+struct Cue {
+    static constexpr int subIndex = 10, mainIndex = subIndex * subIndex;
+    static constexpr int maxNumber = 500 * mainIndex + mainIndex - 1;
+    int number = 0, scene = -1, snippet = -1, skip = 0;
+    std::string name;
+    SceneMidi midi;
+};
+struct Snippet {
+    std::string name;
+    std::array<uint32_t,4> scope{};
+    std::shared_ptr<const std::string> file;
+};
 struct Show {
     std::string name = "MyShow";
     std::array<Scene, 100> slots;
+    static constexpr int cueCount = 500;
+    // Older working shows synthesize one cue per occupied scene until the cue list is edited.
+    bool independentCues = false;
+    std::map<int,Cue> cues;
+    std::map<int,Snippet> snippets;
+    int currentCue = -1, currentSnippet = -1;
+    std::optional<Cue> cue(int index) const;
+    int adjacentCueRow(int from,int direction) const;
+    void detachCues();
     // Masks match the columns on the param safe and chan safe tabs.
     std::array<int, 4> parameters{};
     std::array<int, 6> channels{};
@@ -66,6 +89,9 @@ std::string mixNodeLines(const Mixer&, const x32::ConsoleSetup&);
 std::string exportScn(const Scene&);
 std::string storedScn(const Scene&);
 std::filesystem::path showScenePath(const std::filesystem::path& manifest,int index);
+std::filesystem::path showSnippetPath(const std::filesystem::path& manifest,int index);
+void captureSnippet(Snippet&,const Mixer&,const ConsoleSetup&);
+bool recallSnippet(const Snippet&,Mixer&,ConsoleSetup&);
 std::string readMixNode(const std::string& path, const Mixer&, const x32::ConsoleSetup&);
 bool writeMixNode(const std::string& path, const std::string& arguments, Mixer&, x32::ConsoleSetup&);
 Scene importScn(const std::string&);

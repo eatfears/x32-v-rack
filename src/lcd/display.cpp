@@ -1,6 +1,7 @@
 #include "ui/rack.h"
 #include "ui/drawing.h"
 #include "mix_labels.h"
+#include "scene_labels.h"
 #include "effects/effect_signal.h"
 #include "effects/effects.h"
 #include <algorithm>
@@ -168,7 +169,10 @@ void Rack::screen(Graphics &g, const x32::Mixer &mixer, const x32::Connections& 
         drawPage(g, canvas, mixer, connections, now);
         if (channelUtility) drawLibrary(g,canvas,mixer);
         if (usbFoldersOpen) drawUsbFolders(canvas);
-        if (muteGroupsOpen) {
+        if (muteGroupsOpen && profile==lcd::Profile::v4_13) {
+            lcd::Canvas preview(g,stripIcons.get(),lcd::palette413);
+            drawMuteGroups413(preview,mixer);
+        } else if (muteGroupsOpen) {
             canvas.box(0, 393, 800, 87, canvas.colors.background);
             for (int i = 0; i < 6; ++i) {
                 int x = i * 800 / 6 + 6;
@@ -209,7 +213,10 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
     c.box(cueLeft+cueInset,rowDivider,titleLeft-cueLeft-2*cueInset,1,p.border);
     cell(titleLeft,0,sceneRight,rowDivider,p.background);
     cell(titleLeft,rowDivider,sceneRight,bottom,p.background);
-    if (show.current >= 0) {
+    if (auto cue=show.cue(show.currentCue)) {
+        c.text(lcd::cueIndexLabel(cue->number),cueLeft+1,1,titleLeft-cueLeft-1,rowDivider-1,type::value,p.paper);
+        c.text(lcd::sceneText(cue->name),titleLeft+1,1,sceneRight-titleLeft-1,rowDivider-1,type::label,p.paper);
+    } else if (show.current >= 0 && !show.independentCues) {
         c.text(std::to_wstring(show.current+1),cueLeft+1,1,titleLeft-cueLeft-1,rowDivider-1,type::value,p.paper);
         c.text(sceneTitle(show.current),titleLeft+1,1,sceneRight-titleLeft-1,rowDivider-1,type::label,p.paper);
     }
@@ -273,10 +280,11 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
     const auto& tag = setup.strips[headerStrip];
     wchar_t elapsed[32];
     swprintf_s(elapsed,L"%02u:%02u:%02u",recordSeconds/3600,recordSeconds/60%60,recordSeconds%60);
-    if (profile == lcd::Profile::v4_13 && (page == monitorKey || page == metersKey || page == routingKey) && notice.empty()) {
+    if (profile == lcd::Profile::v4_13 && (page == monitorKey || page == metersKey || page == routingKey || page==scenesKey) && notice.empty()) {
         lcd::Canvas preview(g, stripIcons.get(), lcd::palette413);
         drawHeader413(preview,mixer,now,elapsed);
-        if (page == routingKey) drawRouting413(g,preview,mixer,connections);
+        if (page == scenesKey) drawScenes413(preview);
+        else if (page == routingKey) drawRouting413(g,preview,mixer,connections);
         else if (page == metersKey) drawMeters413(preview,mixer);
         else drawMonitor(preview,mixer);
         return;

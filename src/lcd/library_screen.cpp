@@ -195,7 +195,8 @@ void Rack::editLibrary(int enc,int steps,bool push,x32::Mixer& m) {
             return;
         }
         if (libraryDialog!=LibraryDialog::none) {
-            if (push && (enc==1 || enc==5)) confirmLibrary(enc==5,m);
+            int cancel=profile==lcd::Profile::v4_13 ? 0 : 1;
+            if (push && (enc==cancel || enc==5)) confirmLibrary(enc==5,m);
             return;
         }
         if (channelUtility && enc >= 4) {
@@ -432,10 +433,12 @@ void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
     } else if (!importing) {
         c.ellipse(127,214,78,78,c.colors.face,c.colors.face);
         c.text(libraryDialog==LibraryDialog::error ? L"!" : L"?",126,207,80,89,60,c.colors.well,true);
-        c.text(L"PAGE ◀   Cancel             PAGE ▶   OK",224,226,425,57,18,c.colors.paper);
+        if (profile==lcd::Profile::classic)
+            c.text(L"PAGE ◀   Cancel             PAGE ▶   OK",224,226,425,57,18,c.colors.paper);
         knobs[5].button=L"OK";
     }
-    knobs[1].button=importing ? L"Exit" : L"Cancel";
+    int cancel=profile==lcd::Profile::v4_13 && !naming && !importing ? 0 : 1;
+    knobs[cancel].button=importing ? L"Exit" : L"Cancel";
     for (int i=0;i<6;++i) c.encoder(i,knobs[i]);
 }
 

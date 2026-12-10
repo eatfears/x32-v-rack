@@ -170,13 +170,49 @@ void Canvas::selectorRing(int x, int y, int radius) {
     }
 }
 void Canvas::selectArrows413(int x, int y) {
+    actionIcon413(x,y,ActionIcon::select);
+}
+void Canvas::actionIcon413(int x,int y,ActionIcon icon) {
     constexpr int halfHeight = 14, headWidth = 7, shaftWidth = 3, shoulder = 6;
-    const Point points[] = {{x,y-halfHeight},{x+headWidth,y-shoulder},{x+shaftWidth,y-shoulder},
-                            {x+shaftWidth,y+shoulder},{x+headWidth,y+shoulder},{x,y+halfHeight},
-                            {x-headWidth,y+shoulder},{x-shaftWidth,y+shoulder},{x-shaftWidth,y-shoulder},
-                            {x-headWidth,y-shoulder}};
+    if (icon==ActionIcon::none) return;
     SolidBrush fill(rgb(colors.paper));
-    g.FillPolygon(&fill,points,int(std::size(points)));
+    if (icon==ActionIcon::skip || icon==ActionIcon::undo) {
+        constexpr int radius=11;
+        const int direction=icon==ActionIcon::skip ? 1 : -1;
+        Pen stroke(rgb(colors.paper),2*shaftWidth);
+        g.DrawArc(&stroke,x-radius,y-4,2*radius,2*radius,180,180);
+        const int tip=x+direction*radius;
+        const Point head[]={{tip-headWidth,y+1},{tip+headWidth,y+1},{tip,y+9}};
+        g.FillPolygon(&fill,head,3);
+        return;
+    }
+    if (icon==ActionIcon::cancel) {
+        line(x-8,y-8,x+8,y+8,colors.paper,2*shaftWidth);
+        line(x+8,y-8,x-8,y+8,colors.paper,2*shaftWidth);
+        return;
+    }
+    auto state=g.Save();
+    g.TranslateTransform(float(x),float(y));
+    if (icon==ActionIcon::importFile || icon==ActionIcon::exportFile) {
+        const Point rim[]={{-10,-9},{-4,-15},{10,-15},{10,14},{-10,14},{-10,-9}};
+        for (size_t i=1;i<std::size(rim);++i)
+            line(float(rim[i-1].X),float(rim[i-1].Y),float(rim[i].X),float(rim[i].Y),colors.paper,3);
+        g.ScaleTransform(.57f,.57f);
+    }
+    if (icon==ActionIcon::right) g.RotateTransform(90);
+    if (icon==ActionIcon::left) g.RotateTransform(-90);
+    if (icon==ActionIcon::down || icon==ActionIcon::importFile) g.RotateTransform(180);
+    if (icon==ActionIcon::select) {
+        const Point points[]={{0,-halfHeight},{headWidth,-shoulder},{shaftWidth,-shoulder},
+                              {shaftWidth,shoulder},{headWidth,shoulder},{0,halfHeight},
+                              {-headWidth,shoulder},{-shaftWidth,shoulder},{-shaftWidth,-shoulder},{-headWidth,-shoulder}};
+        g.FillPolygon(&fill,points,int(std::size(points)));
+    } else {
+        const Point points[]={{0,-halfHeight},{headWidth,-shoulder},{shaftWidth,-shoulder},
+                              {shaftWidth,halfHeight},{-shaftWidth,halfHeight},{-shaftWidth,-shoulder},{-headWidth,-shoulder}};
+        g.FillPolygon(&fill,points,int(std::size(points)));
+    }
+    g.Restore(state);
 }
 void listRowFrame413(Canvas& c,int x,int y,int width,int height,bool focused,bool applied) {
     const auto& p=c.colors;
@@ -332,6 +368,13 @@ void Canvas::verticalText(const std::wstring& label,int x,int bottom,int width,i
     g.TranslateTransform(float(x),float(bottom));
     g.RotateTransform(-90);
     text(label,0,0,width,height,13,colors.textInk,false,true);
+    g.Restore(state);
+}
+void Canvas::verticalText(const std::wstring& label,int x,int bottom,int width,int height,const TextStyle& style,DWORD color) {
+    auto state=g.Save();
+    g.TranslateTransform(float(x),float(bottom));
+    g.RotateTransform(-90);
+    text(label,0,0,width,height,style,color,true);
     g.Restore(state);
 }
 void Canvas::encoder(int i, const Encoder &e) {

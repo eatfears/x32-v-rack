@@ -19,6 +19,8 @@ constexpr Tab setup[] = {{0,L"global",79}, {1,L"config",75}, {2,L"remote",87}, {
 constexpr Tab monitor[] = {{0,L"monitor"}, {1,L"talkback A",111}, {2,L"talkback B",111}, {3,L"oscillator"}};
 constexpr Tab monitor413[] = {{0,L"MONITOR",105}, {1,L"TALKBACK A",135}, {2,L"TALKBACK B",135}, {3,L"OSCILLATOR",136}};
 constexpr Tab scenes[] = {{0,L"home",101}, {5,L"MIDI"}, {3,L"param safe",116}, {4,L"chan safe",121}};
+constexpr Tab scenes413[] = {{0,L"CUES",85}, {1,L"SCENES",95}, {2,L"SNIPPETS",110},
+                             {3,L"PARAM SAFE",135}, {4,L"CHAN SAFE",130}, {5,L"MIDI",65}};
 constexpr Tab usb[] = {{0,L"home"}, {1,L"config"}};
 
 template<std::size_t N>
@@ -46,6 +48,7 @@ Section classicSection(int page) {
 Section section(Profile profile, int page) {
     switch (profile) {
     case Profile::v4_13:
+        if (page == rackart::scenesKey) return listed(scenes413);
         if (page == rackart::routingKey) return listed(routing413);
         if (page == rackart::metersKey) return listed(meters413);
         if (page == rackart::monitorKey) return listed(monitor413);

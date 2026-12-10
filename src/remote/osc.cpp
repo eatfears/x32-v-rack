@@ -832,14 +832,25 @@ std::string sceneCommand(x32::ConsoleControl& control,x32::Mixer& mix,std::strin
                          std::string_view tags,std::string_view body,bool& changed) {
     std::string_view kind,name,note;
     int row;
-    if (!takeString(body,kind) || kind!="scene" || !takeInt(body,row)) return {};
+    if (!takeString(body,kind) || (kind!="scene" && kind!="snippet") || !takeInt(body,row)) return {};
     // Some Edit 4.4 commands append an integer after the scene arguments.
     auto validEnd=[&](bool padded) {
         int extra=0;
         return (!padded || (takeInt(body,extra) && extra==0)) && body.empty();
     };
     bool ok=false;
-    if (row>=0 && row<100) {
+    if (kind=="snippet" && row>=0 && row<100) {
+        if (path=="/load" && tags==",si" && body.empty()) ok=control.loadSnippet(row,mix);
+        if (path=="/save" && tags==",sis" && takeString(body,name) && body.empty() && validLabel(name,32)) {
+            const auto& snippets=control.scenes().snippets;
+            auto saved=snippets.find(row);
+            auto item=saved==snippets.end() ? x32::Snippet{} : saved->second;
+            item.name=std::string(name);
+            x32::captureSnippet(item,mix,control.consoleSetup());
+            control.setSnippet(row,std::move(item));
+            ok=true;
+        }
+    } else if (kind=="scene" && row>=0 && row<100) {
         if (path=="/load" && (tags==",si" || tags==",siii")) {
             // Edit 4.4 appends two zero fields to the scene load command.
             int a=0,b=0;
@@ -904,6 +915,61 @@ std::string showParameter(x32::ConsoleControl& control,x32::Mixer& mix,std::stri
         if (!query && (tags!=",i" || !control.setShowMask(i,value))) return {};
         changed|=!query;
         return scalar(path,",i",i<4 ? show.parameters[i] : show.channels[i-4]);
+    }
+    auto slotField=[&](std::string_view prefix,int limit) {
+        const auto n=prefix.size();
+        if (key.substr(0,n)!=prefix || key.size()<=n+4 || key[n+3]!='/' ||
+            key.substr(n,3).find_first_not_of("0123456789")!=key.npos) return -1;
+        int index=(key[n]-'0')*100+(key[n+1]-'0')*10+key[n+2]-'0';
+        return index<limit ? index : -1;
+    };
+    if (auto row=slotField("cue/",x32::Show::cueCount); row>=0) {
+        auto item=show.cue(row).value_or(x32::Cue{});
+        auto field=key.substr(8);
+        if (field=="name") {
+            if (!query) {
+                if (tags!=",s" || !validLabel(label,32)) return {};
+                item.name=std::string(label);
+            }
+        } else {
+            int* target=nullptr;
+            int lo=0,hi=127,offset=0;
+            if (field=="numb") { target=&item.number; hi=x32::Cue::maxNumber; }
+            else if (field=="scene" || field=="bit") { target=field=="scene" ? &item.scene : &item.snippet; lo=-1; hi=99; }
+            else if (field=="skip") { target=&item.skip; hi=1; }
+            else if (field=="miditype") { target=&item.midi.type; hi=3; }
+            else if (field=="midichan") { target=&item.midi.channel; lo=1; hi=16; offset=1; }
+            else if (field=="midipara1") target=&item.midi.number;
+            else if (field=="midipara2") target=&item.midi.value;
+            else return {};
+            if (query) return scalar(path,",i",*target+offset);
+            if (tags!=",i" || value<lo || value>hi) return {};
+            *target=value-offset;
+        }
+        if (!query) { control.setCue(row,item); changed=true; }
+        return field=="name" ? stringValue(path,item.name) : scalar(path,",i",value);
+    }
+    if (auto row=slotField("snippet/",100); row>=0) {
+        auto it=show.snippets.find(row);
+        auto item=it==show.snippets.end() ? x32::Snippet{} : it->second;
+        auto field=key.substr(12);
+        if (field=="hasdata" && query) return scalar(path,",i",bool(item.file));
+        if (field=="name") {
+            if (!query) {
+                if (tags!=",s" || !validLabel(label,32)) return {};
+                item.name=std::string(label);
+            }
+        } else {
+            constexpr std::string_view filters[]={"eventtyp","channels","auxbuses","maingrps"};
+            auto filter=std::find(std::begin(filters),std::end(filters),field);
+            if (filter==std::end(filters)) return {};
+            auto& mask=item.scope[filter-std::begin(filters)];
+            if (query) return scalar(path,",i",int32_t(mask));
+            if (tags!=",i") return {};
+            mask=uint32_t(value);
+        }
+        if (!query) { control.setSnippet(row,item); changed=true; }
+        return field=="name" ? stringValue(path,item.name) : scalar(path,",i",value);
     }
     if (key.size()<11 || key.substr(0,7)!="scene/0" || key[9]!='/' ||
         key.substr(7,2).find_first_not_of("0123456789")!=key.npos) return {};

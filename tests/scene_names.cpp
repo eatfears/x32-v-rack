@@ -37,7 +37,7 @@ void names() {
     show.slots[2]=imported;
     show.slots[2].name="Selected";
     show.current=0;
-    rack->restoreShow(show,true); // Store target becomes empty slot 1.
+    rack->restoreShow(show,true);
     rack->selectScene(2);
     check(rack->sceneFileName(Rack::SceneFile::saveScene)==L"Selected.scn","export suggests selected scene name");
     check(rack->sceneFileName(Rack::SceneFile::saveLive)==L"Active.scn","live export suggests active scene name");
