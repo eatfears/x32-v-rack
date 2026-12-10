@@ -9,6 +9,8 @@ constexpr Tab meters413[] = {{0,L"CHANNEL",115}, {1,L"MIX BUS",105}, {2,L"AUX/FX
                              {3,L"IN/OUT",89}, {4,L"RTA",65}, {5,L"AUTOMIX",110}};
 constexpr Tab routing[] = {{0,L"home",68}, {5,L"analog out",117}, {6,L"aux out",89}, {7,L"p16 out",89},
                            {3,L"card out",95}, {1,L"aes50-a",89}, {2,L"aes50-b",89}, {4,L"xlr out",86}, {8,L"user",68}};
+constexpr Tab routing413[] = {{0,L"INPUT",68},{1,L"AES A",67},{2,L"AES B",67},{3,L"CARD",67},{4,L"XLR",67},
+                              {5,L"OUT",68},{6,L"AUX",67},{7,L"P16",67},{8,L"USER",67}};
 constexpr Tab library[] = {{0,L"channel"}, {1,L"effects"}, {2,L"routing"}};
 constexpr Tab effects[] = {{0,L"home"}, {1,L"fx1",60}, {2,L"fx2",60}, {3,L"fx3",60}, {4,L"fx4",60},
                            {5,L"fx5",60}, {6,L"fx6",60}, {7,L"fx7",60}, {8,L"fx8",60}};
@@ -44,12 +46,17 @@ Section classicSection(int page) {
 Section section(Profile profile, int page) {
     switch (profile) {
     case Profile::v4_13:
+        if (page == rackart::routingKey) return listed(routing413);
         if (page == rackart::metersKey) return listed(meters413);
         if (page == rackart::monitorKey) return listed(monitor413);
         return classicSection(page);
     case Profile::classic: return classicSection(page);
     }
     return {};
+}
+
+RoutingPage routingPage(Profile profile, int index) {
+    return RoutingPage(section(profile, rackart::routingKey).tabs[index].id);
 }
 
 int Section::indexOf(int id) const {

@@ -197,7 +197,7 @@ void profileSwitch() {
     press(utilityKey);
     rack.usbPlaying = true;
     rack.setLcdProfile(lcd::Profile::v4_13, mixer);
-    require(!rack.utilityOpen() && rack.view().page == routingKey && rack.view().tab == 1 &&
+    require(!rack.utilityOpen() && rack.view().page == routingKey && rack.view().tab == 5 &&
             rack.view().profile == lcd::Profile::v4_13 && rack.displayStrip == x32::busStrip && rack.usbPlaying,
             "Switch cancels utility and preserves the route, strip and transport");
 
@@ -207,12 +207,13 @@ void profileSwitch() {
     auto restored = decodeSettings(bytes).view;
     Rack reopened;
     reopened.restoreView(restored, mixer);
-    require(reopened.view().profile == lcd::Profile::v4_13 && reopened.view().tab == 1 &&
+    require(reopened.view().profile == lcd::Profile::v4_13 && reopened.view().tab == 5 &&
             reopened.remoteStatus().tab == 5, "Restore profile and stable tab ID");
     reopened.setLcdProfile(lcd::Profile::classic, mixer);
     require(reopened.view().page == routingKey && reopened.view().tab == 1, "Return to Classic");
 
     // In v28 the same saved number (5) was the index of AES50-A.
+    bytes.resize(bytes.rfind('\n')); // v32 iQ settings.
     bytes.resize(bytes.rfind('\n')); // v31 meter settings.
     bytes.resize(bytes.rfind(' ', bytes.find_last_not_of(' ')) + 1); // PFL dim (v30).
     bytes.resize(bytes.rfind(' ', bytes.find_last_not_of(' ')) + 1);

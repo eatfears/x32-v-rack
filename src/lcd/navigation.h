@@ -6,6 +6,9 @@ namespace x32 { struct Mixer; }
 namespace rackart { struct PanelView; }
 
 namespace lcd {
+enum class RoutingPage { input, aesA, aesB, card, xlr, out, aux, p16, user };
+RoutingPage routingPage(Profile profile, int index);
+
 struct Tab {
     // Stable within a section, also used by OSC and settings since version 29.
     int id;

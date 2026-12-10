@@ -169,6 +169,13 @@ void Canvas::selectorRing(int x, int y, int radius) {
             g.DrawArc(&stroke, bounds, tipAngle+dot*pitch-pitch/2, pitch/2);
     }
 }
+void listRowFrame413(Canvas& c,int x,int y,int width,int height,bool focused,bool applied) {
+    const auto& p=c.colors;
+    const int inset=focused ? 2 : 1;
+    c.box(x,y,width,height,focused ? p.amber : p.border);
+    c.box(x+inset,y+inset,width-2*inset,height-2*inset,applied ? p.selectedTap : p.tab);
+}
+
 void value413(Canvas& c, int x, int y, int w, const std::wstring& label, const std::wstring& unit) {
     c.box(x,y,w,18,c.colors.paper);
     c.text(label,x,y,w,18,type413::value,c.colors.ink);

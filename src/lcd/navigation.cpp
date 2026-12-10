@@ -7,6 +7,10 @@ namespace lcd {
 namespace {
 int lastLayer(const rackart::PanelView& view, int strip, const x32::Mixer& mixer) {
     using namespace rackart;
+    if (view.page == routingKey && view.profile == Profile::v4_13) {
+        const auto page = routingPage(view.profile, view.tab);
+        return page == RoutingPage::p16 || page == RoutingPage::user;
+    }
     if (view.page == effectsKey && view.tab > 0) {
         const auto& fx = mixer.effects[view.tab - 1];
         constexpr int encoders = enc6 - enc1 + 1;

@@ -358,7 +358,15 @@ template<class Archive> void panFollowFields(Archive& io, x32::Mixer& mixer) {
         }
     }
 }
-constexpr int settingsVersion = 31;
+constexpr int settingsVersion = 32;
+template<class Archive> void iqFields(Archive& io,x32::Mixer& m) {
+    for (auto& iq:m.iq) {
+        io.integer(iq.group,0,2);
+        io.integer(iq.speaker,0,6);
+        io.integer(iq.eq,0,4);
+        io.integer(iq.model,0,iq.modelCount[iq.speaker]-1);
+    }
+}
 template<class Archive> void meterFields(Archive& io,x32::Mixer& m) {
     auto flag=[&](bool& value) {
         int n=value;
@@ -419,6 +427,7 @@ template<class Archive> void mixFields(Archive& io, Settings& state) {
     io.integer(dimPfl,0,1);
     state.mixer.dimPfl = dimPfl != 0;
     meterFields(io,state.mixer);
+    iqFields(io,state.mixer);
     io.line();
 }
 void copyMix(Settings& state,const x32::SceneMix& mix) {
@@ -558,6 +567,8 @@ std::string encodeSettings(const Settings& state) {
     writer.integer(state.mixer.dimPfl, 0, 1);
     writer.line();
     meterFields(writer,copy.mixer);
+    writer.line();
+    iqFields(writer,copy.mixer);
     return writer.stream.str();
 }
 Settings decodeSettings(const std::string& bytes) {
@@ -676,6 +687,7 @@ Settings decodeSettings(const std::string& bytes) {
         state.mixer.dimPfl = enabled != 0;
     }
     if (version >= 31) meterFields(reader,state.mixer);
+    if (version >= 32) iqFields(reader,state.mixer);
     if (state.view.page == rackart::muteGroupKey) {
         state.view.page = rackart::homeKey;
         state.view.tab = state.view.layer = 0;

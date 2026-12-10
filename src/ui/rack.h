@@ -238,6 +238,13 @@ private:
     std::array<ControlMotion, std::size(rackart::controls)> motion{};
     void rotate(int id, int steps, x32::Mixer&);
     std::array<std::optional<int>, 6> routingChoices{};
+    std::array<int, 6> routingOriginal{}, routingContext{};
+    struct RoutingConversion {
+        x32::InputPatch patch;
+        decltype(x32::Mixer::userIn) previous, converted;
+        bool playback;
+    } conversion{};
+    int overviewSlot = 0;
     int userInputSlot = 0, userOutputSlot = 0;
     bool routingPlayback = false, routingUtility = false;
     std::optional<int> monitorCandidate;
@@ -266,6 +273,7 @@ private:
     void drawEffects(Gdiplus::Graphics&, lcd::Canvas&, const x32::Mixer&) const;
     int outputIndex() const;
     void editRouting(int enc, int steps, bool push, x32::Mixer&);
+    void drawRouting413(Gdiplus::Graphics&, lcd::Canvas&, const x32::Mixer&, const x32::Connections&) const;
     void drawRouting(Gdiplus::Graphics&, lcd::Canvas&, const x32::Mixer&, const x32::Connections&) const;
     void click(int id, x32::Mixer&);
     void drawTabs(lcd::Canvas&) const;

@@ -336,7 +336,7 @@ void Rack::restoreView(const PanelView& saved, const x32::Mixer& m) {
     if (page == setupKey) enterSetupTab();
     mixRow = std::min(mixRow, mixRows(displayStrip) - 1);
     if (x32::sendCount(displayStrip) != 16) sendStart = 0;
-    if (page == routingKey && tab == 2) outputNumber = std::min(outputNumber, 7);
+    if (page == routingKey && lcd::routingPage(profile, tab) == lcd::RoutingPage::aux) outputNumber = std::min(outputNumber, 7);
     syncSource(m);
 }
 void Rack::setLcdProfile(lcd::Profile requested, const x32::Mixer& m) {
@@ -524,8 +524,13 @@ void Rack::click(int id, x32::Mixer& m) {
             channelUtility = !channelUtility;
         } else if (page == scenesKey) {
             sceneUtility = !sceneUtility;
-        } else if (page == routingKey && tab == 8) {
+        } else if (page == routingKey && lcd::routingPage(profile, tab) == lcd::RoutingPage::user) {
             routingUtility = !routingUtility;
+            if (routingUtility) {
+                conversion={m.inputPatch(),m.userIn,m.userIn,m.playback};
+                for (int i=0;i<x32::channelCount;++i)
+                    conversion.converted[i]=m.bankSource(conversion.patch.banks[i/8],i%8);
+            }
             routingChoices = {};
         } else if (page == routingKey || page == effectsKey) {
             libraryOrigin = LibraryOrigin{page,tab,layer};
@@ -591,7 +596,9 @@ void Rack::click(int id, x32::Mixer& m) {
         if (page == setupKey) enterSetupTab();
         syncSource(m);
     } else if (id == layerUp || id == layerDown) {
-        layer = lcd::nextLayer(*this, displayStrip, m, id == layerDown ? 1 : -1);
+        const int next = lcd::nextLayer(*this, displayStrip, m, id == layerDown ? 1 : -1);
+        if (page == routingKey && next != layer) routingChoices = {};
+        layer = next;
     } else {
         control(id, 0, true, m);
     }

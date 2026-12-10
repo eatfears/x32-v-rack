@@ -184,6 +184,16 @@ void routing(NodesIO& io,Mixer& m) {
             out.setPosition(position);
             io.flag(out.invert);
         }
+        if (base==p16Patch && io.node(path+"/iQ")) {
+            auto& iq=m.iq[i-base];
+            constexpr const char* groups[]={"OFF","A","B"};
+            constexpr const char* speakers[]={"none","iQ8","iQ10","iQ12","iQ15","iQ15B","iQ18B"};
+            constexpr const char* eq[]={"Linear","Live","Speech","Playback","User"};
+            io.choices(iq.group,3,[&](int j){return groups[j];});
+            io.choices(iq.speaker,7,[&](int j){return speakers[j];});
+            io.choices(iq.eq,5,[&](int j){return eq[j];});
+            io.scaled(iq.model,0,iq.modelCount[iq.speaker]-1);
+        }
         if (i<auxPatch && io.node(path+"/delay")) {
             io.flag(m.outputDelays[i].on);
             io.scaled(m.outputDelays[i].tenths,3,5000,0.1);

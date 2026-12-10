@@ -67,6 +67,7 @@ private:
     Gdiplus::Bitmap* stripIcons;
 };
 using Encoders = std::array<Encoder,6>;
+void listRowFrame413(Canvas&,int x,int y,int width,int height,bool focused,bool applied);
 void value413(Canvas&,int x,int y,int width,const std::wstring&,const std::wstring& unit);
 void button413(Canvas&,int x,int y,int width,const std::wstring&,bool on);
 void knob413(Canvas&,int x,int y,const Encoder&,float origin=0.f);

@@ -106,6 +106,10 @@ struct OutputRoute {
     int position() const { return 2 * int(tap) + int(followMute && tap != Tap::postFader); }
     void setPosition(int pos) { tap = Tap(pos / 2); followMute = (pos % 2) != 0; }
 };
+struct IqSpeaker {
+    int group = 0, speaker = 0, eq = 0, model = 0;
+    static constexpr int modelCount[] = {1,6,5,8,8,4,5};
+};
 struct OutputDelay {
     bool on = false;
     int tenths = 3;
@@ -262,6 +266,7 @@ struct Mixer {
     std::array<OutputRoute,2> usbRecordRoutes{{{mainL}, {mainR}}};
     std::array<int,2> usbTrimHalfDb{};
     bool playbackFolder = false;
+    std::array<IqSpeaker,16> iq{};
     std::array<OutputDelay, auxPatch> outputDelays{};
     // Four Card, six AES50-A and six AES50-B banks of eight.
     std::array<Bank, 16> digital{};

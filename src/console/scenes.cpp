@@ -63,6 +63,7 @@ void Show::recall(int slot, Mixer& live, x32::ConsoleSetup& setup) const {
     if (safe(patchSafe) || bit(parameters[3], consolePatch)) {
         next.outputs = live.outputs;
         next.outputDelays = live.outputDelays;
+        next.iq = live.iq;
         next.userOut = live.userOut;
     }
     if (bit(parameters[3], consoleUserIn)) next.userIn=live.userIn;

@@ -138,9 +138,7 @@ void drawMonitor413(Canvas& c, const Mixer& m, const std::array<Encoder,6>& e, i
     for (int i=0;i<int(std::size(sources));++i) {
         int y=120+23*i;
         bool applied=i==m.monitorSource, focus=i==candidate;
-        c.box(665,y,124,23,focus ? p.amber : p.border);
-        int inset=focus ? 2 : 1;
-        c.box(665+inset,y+inset,124-2*inset,23-2*inset,applied ? p.selectedTap : p.tab);
+        listRowFrame413(c,665,y,124,23,focus,applied);
         c.text(i==2 ? L"LR+M/C" : sources[i],665,y,124,23,type413::label,applied ? p.amber : p.paper);
     }
     c.ellipse(140,310,16,16,p.face,p.paper);

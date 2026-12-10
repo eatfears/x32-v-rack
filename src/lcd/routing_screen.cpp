@@ -25,35 +25,93 @@ int category(int signal) {
 } // namespace
 
 int Rack::outputIndex() const {
-    if (tab == 2 && outputNumber >= 6) return x32::aesPatch + outputNumber - 6;
-    return outputNumber + (tab == 1 ? x32::outPatch : tab == 2 ? x32::auxPatch : x32::p16Patch);
+    const auto routePage = lcd::routingPage(profile, tab);
+    if (routePage == lcd::RoutingPage::aux && outputNumber >= 6) return x32::aesPatch + outputNumber - 6;
+    return outputNumber + (routePage == lcd::RoutingPage::out ? x32::outPatch : routePage == lcd::RoutingPage::aux ? x32::auxPatch : x32::p16Patch);
 }
 
 void Rack::editRouting(int enc, int steps, bool push, x32::Mixer& m) {
     using namespace x32;
+    const auto routePage = lcd::routingPage(profile, tab);
+    const bool preview = profile == lcd::Profile::v4_13;
     auto change = [&](int value, int lo, int hi) { return std::clamp(value + steps, lo, hi); };
     if (routingUtility) {
         if (push && enc == 5) {
             auto& patch = m.inputPatch();
-            // Read all sources before replacing the table when swapping User In banks.
-            auto converted = m.userIn;
-            for (int i = 0; i < channelCount; ++i)
-                converted[i] = m.bankSource(patch.banks[i / 8], i % 8);
-            m.userIn = converted;
-            for (int i = 0; i < 4; ++i) patch.banks[i] = inputBank(bankCount + i);
+            if (m.playback==conversion.playback && patch.banks==conversion.patch.banks && m.userIn==conversion.previous) {
+                m.userIn=conversion.converted;
+                for (int i=0;i<int(patch.banks.size());++i) patch.banks[i]=inputBank(bankCount+i);
+            }
             routingUtility = false;
             routingChoices = {};
         }
         return;
     }
+    if (preview && routePage == lcd::RoutingPage::user) {
+        const int slots = layer ? int(m.userOut.size()) : int(m.userIn.size());
+        int& slot = layer ? userOutputSlot : userInputSlot;
+        if (enc == 0 && push) { layer = 1-layer; routingChoices = {}; return; }
+        if (enc == 0) { slot = 8 * change(slot / 8, 0, slots / 8 - 1); routingChoices = {}; return; }
+        if (enc == 1) { slot = push ? (slot + 1) % slots : change(slot,0,slots-1); routingChoices = {}; return; }
+        if (enc > 3) return;
+        enc = (layer ? 4 : 1) + enc - 2;
+    }
+    if (preview && routePage == lcd::RoutingPage::p16 && enc == 5 && push) {
+        layer = 1-layer;
+        routingChoices = {};
+        return;
+    }
+    if (preview && (routePage == lcd::RoutingPage::xlr || routePage == lcd::RoutingPage::card) && enc == 5) {
+        const int count = routePage == lcd::RoutingPage::xlr ? 8 : 32;
+        overviewSlot=std::min(overviewSlot,count-1);
+        if (!push) overviewSlot = change(overviewSlot,0,count-1);
+        else {
+            const Bank bank=routePage==lcd::RoutingPage::xlr ? m.xlrBanks[overviewSlot/4] : m.digital[overviewSlot/8];
+            const int index=outputPatchIndex(m.bankSource(bank,overviewSlot%8));
+            if (index>=0) {
+                const auto target=index<p16Patch ? (index<auxPatch ? lcd::RoutingPage::out : lcd::RoutingPage::aux) : lcd::RoutingPage::p16;
+                tab=lcd::section(profile,page).indexOf(int(target));
+                outputNumber=index-(index<auxPatch ? outPatch : index<p16Patch ? auxPatch : p16Patch);
+                layer=0;
+                routingChoices={};
+            }
+        }
+        return;
+    }
     auto& pending = routingChoices[enc];
-    auto select = [&](auto& value, int max) {
-        if (push) {
-            if (pending) value = static_cast<std::decay_t<decltype(value)>>(*pending);
+    auto select = [&](auto& value, int max, bool fromOff = false, int context = 0) {
+        if (pending && (routingOriginal[enc] != int(value) || routingContext[enc] != context || *pending > max)) {
             pending.reset();
-        } else pending = change(pending.value_or(int(value)), 0, max);
+            if (push) return;
+        }
+        if (push) {
+            if (pending) {
+                value = static_cast<std::decay_t<decltype(value)>>(*pending);
+                routingOriginal[enc] = int(value);
+            }
+            if (!fromOff) pending.reset();
+        } else {
+            routingOriginal[enc] = int(value);
+            routingContext[enc] = context;
+            pending = change(pending.value_or(fromOff ? 0 : int(value)), 0, max);
+        }
     };
-    if (tab == 0) {
+    if (preview && layer && routePage == lcd::RoutingPage::p16 && enc != 0) {
+        auto& iq=m.iq[outputNumber];
+        if (enc == 1) select(iq.group,2);
+        if (enc == 2) {
+            int old=iq.speaker;
+            select(iq.speaker,6);
+            if (old!=iq.speaker) {
+                iq.model=std::min(iq.model,iq.modelCount[iq.speaker]-1);
+                routingChoices[4].reset();
+            }
+        }
+        if (enc == 3) select(iq.eq,4);
+        if (enc == 4) select(iq.model,iq.modelCount[iq.speaker]-1,false,iq.speaker);
+        return;
+    }
+    if (routePage == lcd::RoutingPage::input) {
         if (routingPlayback != m.playback) routingChoices = {};
         routingPlayback = m.playback;
         auto& patch = m.inputPatch();
@@ -67,25 +125,28 @@ void Rack::editRouting(int enc, int steps, bool push, x32::Mixer& m) {
             routingPlayback = m.playback;
             routingChoices = {};
         }
-    } else if (tab >= 1 && tab <= 3) {
+    } else if (routePage >= lcd::RoutingPage::out && routePage <= lcd::RoutingPage::p16) {
         auto& route = m.outputs[outputIndex()];
-        if (enc == 0 && (!push || tab == 3)) {
-            outputNumber = push ? (outputNumber + 1) % 16 : change(outputNumber, 0, tab == 2 ? 7 : 15);
+        if (enc == 0 && (!push || preview || routePage == lcd::RoutingPage::p16)) {
+            outputNumber = push ? (outputNumber + 1) % (routePage == lcd::RoutingPage::aux ? 8 : 16) : change(outputNumber, 0, routePage == lcd::RoutingPage::aux ? 7 : 15);
             routingChoices = {};
         } else if (enc == 1 && push) route.invert = !route.invert;
-        else if (enc == 2 && !push)
-            routingChoices[3] = categories[change(category(routingChoices[3].value_or(route.signal)), 0, 5)];
-        else if (enc == 3) select(route.signal, signalCount - 1);
+        else if (enc == 2 && !push) {
+            if (routingOriginal[3] != int(route.signal)) routingChoices[3].reset();
+            routingOriginal[3] = int(route.signal);
+            routingChoices[3] = categories[change(category(routingChoices[3].value_or(preview ? 0 : route.signal)), 0, 5)];
+        } else if (enc == 3) select(route.signal, signalCount - 1, preview);
         else if (enc == 4) {
+            if (preview && (!routingChoices[3] || routingOriginal[3]!=route.signal || !*routingChoices[3])) return;
             int pos = route.position();
-            select(pos, 8);
+            select(pos, 8, false, route.signal);
             route.setPosition(pos);
-        } else if (enc == 5 && tab == 1) {
+        } else if (enc == 5 && routePage == lcd::RoutingPage::out) {
             auto& delay = m.outputDelays[outputNumber];
             if (push) delay.on = !delay.on;
             else delay.tenths = change(delay.tenths, 3, 5000);
         }
-    } else if (tab == 8) {
+    } else if (routePage == lcd::RoutingPage::user) {
         bool output = enc >= 3;
         int& slot = output ? userOutputSlot : userInputSlot;
         auto& candidate = routingChoices[output ? 5 : 2];
@@ -97,14 +158,19 @@ void Rack::editRouting(int enc, int steps, bool push, x32::Mixer& m) {
             candidate.reset();
             break;
         case 1:
-            if (!push) candidate = userGroups[change(userGroup(candidate.value_or(source)), 0, output ? 10 : 6)];
+            if (!push) {
+                int index = output ? 5 : 2;
+                if (routingOriginal[index] != source) candidate.reset();
+                routingOriginal[index] = source;
+                candidate = userGroups[change(userGroup(candidate.value_or(preview ? 0 : source)), 0, output ? 10 : 6)];
+            }
             break;
-        case 2: select(source, output ? 208 : 168); break;
+        case 2: select(source, output ? 208 : 168, preview); break;
         }
-    } else if (tab == 7) {
-        if (enc < 4) select(m.xlrBanks[enc], outputBankCount - 1);
-    } else if (tab >= 4 && enc < (tab == 4 ? 4 : 6)) {
-        int k = enc + (tab == 4 ? 0 : tab == 5 ? 4 : 10);
+    } else if (routePage == lcd::RoutingPage::xlr) {
+        if (enc < (preview ? 2 : 4)) select(m.xlrBanks[enc], outputBankCount - 1);
+    } else if (routePage >= lcd::RoutingPage::aesA && routePage <= lcd::RoutingPage::card && enc < (routePage == lcd::RoutingPage::card ? 4 : 6)) {
+        int k = enc + (routePage == lcd::RoutingPage::card ? 0 : routePage == lcd::RoutingPage::aesA ? 4 : 10);
         select(m.digital[k], outputBankCount - 1);
     }
 }
@@ -256,3 +322,236 @@ void Rack::drawRouting(Gdiplus::Graphics& g, lcd::Canvas& canvas, const x32::Mix
     }
     for (int i = 0; i < 6; ++i) canvas.encoder(i, legends[i]);
 }
+void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer& m,
+                          const x32::Connections& connections) const {
+    using namespace x32;
+    using Page = lcd::RoutingPage;
+    namespace type = lcd::type413;
+    const auto pageId=lcd::routingPage(profile,tab);
+    const auto& p=c.colors;
+    lcd::Encoders keys{};
+    std::array<bool,6> arrows{};
+    c.box(0,79,800,318,p.face);
+    auto heading=[&](int x,int w,const wchar_t* name,int y=84) {
+        c.box(x,y,w,25,p.well);
+        c.text(name,x,y,w,25,type::compactHeading,p.paper);
+    };
+    auto caption=[&](int x,int w,const std::wstring& name) {
+        c.text(name,x,110,w,25,type::caption,p.paper);
+        const int left=x+10,right=x+w-10;
+        c.line(left,130,left,119,p.well);c.line(left,119,left+7,119,p.well);
+        c.line(right,130,right,119,p.well);c.line(right-7,119,right,119,p.well);
+    };
+    auto cursor=[&](int enc,int active,int idle,int context=0) {
+        return routingChoices[enc] && routingOriginal[enc]==active && routingContext[enc]==context ? *routingChoices[enc] : idle;
+    };
+    auto cell=[&](int x,int y,int w,const std::wstring& label,bool focus,bool applied) {
+        c.box(x,y,w,21,focus ? p.amber : p.border);
+        const int edge=focus ? 2 : 1;
+        c.box(x+edge,y+edge,w-2*edge,21-2*edge,applied ? p.selectedTap : p.tab);
+        c.text(label,x+3,y,w-6,21,type::label,p.paper,true);
+    };
+    constexpr int visible=12;
+    auto list=[&](int x,int w,int count,int selected,int active,auto label,int top=136) {
+        const int first=std::max(0,selected-visible+1);
+        for (int j=first;j<std::min(count,first+visible);++j)
+            cell(x,top+(j-first)*20+(j-first)/3,w,label(j),j==selected,j==active);
+    };
+    auto selectKey=[&](int i,const wchar_t* action) {arrows[i]=true;keys[i].button=action;};
+    auto range=[](int start,int size) {return std::to_wstring(start+1)+L"-"+std::to_wstring(start+size);};
+    auto signal=[&](int code) {
+        if (code==off) return std::wstring(L"OFF");
+        if (code>=busOut && code<matrixOut) return L"MixBus "+std::to_wstring(code-busOut+1);
+        return signalName(code);
+    };
+    if (pageId<=Page::xlr) {
+        const bool input=pageId==Page::input, xlr=pageId==Page::xlr, card=pageId==Page::card;
+        const int columns=input ? 5 : card ? 4 : xlr ? 2 : 6;
+        constexpr const wchar_t* titles[]={L"CHANNEL PROCESSING BLOCK PATCH",L"AES50 A OUTPUTS",
+            L"AES50 B OUTPUTS",L"EXPANSION CARD OUTPUTS",L"XLR OUTPUTS"};
+        heading(7,input ? 638 : xlr || card ? 519 : 786,titles[int(pageId)]);
+        const int base=pageId==Page::aesA ? 4 : pageId==Page::aesB ? 10 : 0;
+        for (int i=0;i<columns;++i) {
+            const bool aux=input && i==4;
+            const int w=input ? 124 : 128,x=5+i*(input ? 129 : 132);
+            caption(x,w,aux ? L"AUX IN" : range(i*(xlr ? 4 : 8),xlr ? 4 : 8));
+            const int active=aux ? m.inputPatch().auxRemap : input ? inputBankCode(m.inputPatch().banks[i]) :
+                             int(xlr ? m.xlrBanks[i] : m.digital[base+i]);
+            const int selected=input && routingPlayback!=m.playback ? active : cursor(i,active,active);
+            list(x,w,aux ? 16 : input ? inputBankCount : outputBankCount,selected,active,[&](int j) {
+                if (aux) return auxRemapName(j);
+                return bankName(input ? inputBank(j) : Bank(j),xlr ? 4*(i%2) : 0,xlr ? 4 : 8);
+            },138);
+            selectKey(i,L"CONNECT");
+        }
+        if (input) {
+            heading(651,142,L"CONNECTED DEVICES");
+            for (int i=0;i<2;++i) {
+                int y=116+i*136;
+                c.box(651,y,141,130,p.border);
+                c.box(653,y+2,137,126,p.face);
+                c.text(i ? L"B" : L"A",655,y,24,24,type::heading,p.well,true);
+                auto connected=[&](int port) {
+                    auto first=connections.channel.begin()+port;
+                    return std::any_of(first,first+48,[](int ch){return ch>=0;});
+                };
+                c.text(connected(i ? aesInB : aesInA) || connected(i ? aesOutB : aesOutA) ? L"CONNECTED" : L"NO DEVICE",
+                       651,y+50,141,28,type::caption,p.paper);
+            }
+            keys[5]={L"Inputs",m.playback ? L"Play" : L"Record",m.playback ? L"PLAY" : L"RECORD",-1,false,L"RECORD",L"PLAY"};
+        } else if (card || xlr) {
+            if (card) {
+                heading(539,253,L"CONNECTED DEVICE:");
+                auto& mode=Mixer::usbChannels[m.cardMode];
+                c.text(L"X-USB   "+std::to_wstring(mode[0])+L"in/"+std::to_wstring(mode[1])+L"out USB Card",
+                       539,114,253,26,type::label,p.paper);
+                c.panel(560,142,210,39,p.tab,4);
+                c.panel(572,144,186,35,p.background,3);
+                for (int x:{565,763}) c.ellipse(x,159,4,4,p.paper,p.border);
+                if (xUsbLogo) g.DrawImage(xUsbLogo.get(),Gdiplus::Rect(600,152,64,19));
+                c.ellipse(678,165,5,5,p.cardLed,p.border);
+                c.panel(697,155,18,18,p.paper,2);
+                c.box(701,159,10,9,p.well);
+            }
+            heading(539,253,L"OUTPUT PATCH OVERVIEW",192);
+            int focus=std::min(overviewSlot,card ? 31 : 7);
+            int first=std::max(0,focus-7);
+            for (int j=first;j<first+8;++j) {
+                int code=m.bankSource(card ? m.digital[j/8] : m.xlrBanks[j/4],j%8);
+                int index=outputPatchIndex(code),y=218+(j-first)*20;
+                cell(539,y,36,std::to_wstring(j+1),j==focus,false);
+                cell(575,y,116,index<0 ? patchSourceName(code) : signal(m.outputs[index].signal),j==focus,false);
+                cell(691,y,101,index<0 || !m.outputs[index].signal ? L"" : tapName(m.outputs[index].tap),j==focus,false);
+            }
+            keys[5]={L"Scroll",{},L"ASSIGN"};
+        }
+    } else {
+        const bool user=pageId==Page::user, aux=pageId==Page::aux, p16=pageId==Page::p16;
+        const bool iq=p16 && layer;
+        const int frame=user ? 268 : 137;
+        c.box(frame,84,792-frame,306,p.well);
+        c.box(frame+2,86,788-frame,302,p.face);
+        heading(user ? 269 : 138,user ? 522 : 653,user ? L"EDIT USER ROUTING SLOTS" :
+                iq ? L"Turbosound iQ Series SPEAKER CONTROL" : L"EDIT OUTPUT ASSIGNMENT");
+        if (user) {
+            const bool output=layer!=0;
+            const int slot=output ? userOutputSlot : userInputSlot,slots=output ? int(m.userOut.size()) : int(m.userIn.size());
+            auto source=[&](int i){return output ? m.userOut[i] : m.userIn[i];};
+            int active=source(slot),focus=cursor(output ? 5 : 2,active,0);
+            caption(7,122,L"USER SLOT");caption(138,121,output ? L"USER OUTPUT" : L"USER INPUT");
+            cell(7,136,122,L"INPUT",!output,!output);
+            cell(7,162,122,L"OUTPUT",output,output);
+            for (int i=0;i<slots/8;++i) cell(7,200+i*25,122,range(i*8,8),slot/8==i,slot/8==i);
+            list(138,121,slots,slot,slot,[&](int i){return std::wstring(output ? L"Out " : L"In ")+
+                std::to_wstring(i+1)+L": "+(source(i) ? patchSourceName(source(i)) : L"-");});
+            caption(279,121,L"CATEGORY");caption(408,121,output ? L"OUT SIGNAL" : L"IN SIGNAL");caption(537,121,L"SETTING");
+            list(279,121,output ? 11 : 7,userGroup(focus),userGroup(active),[](int i){return userGroupNames[i];});
+            list(408,121,output ? 209 : 169,focus,active,patchSourceName);
+            cell(537,136,121,patchSourceName(active),false,false);
+            selectKey(0,output ? L"OUTPUT" : L"INPUT");keys[0].leftChoice=L"INPUT";keys[0].rightChoice=L"OUTPUT";
+            selectKey(1,L"NEXT");selectKey(2,L"");selectKey(3,L"ASSIGN");
+        } else {
+            const auto& route=m.outputs[outputIndex()];
+            int focus=cursor(3,route.signal,0);
+            caption(8,121,aux ? L"AUX OUTPUT" : p16 ? L"P16 OUTPUT" : L"ANALOG OUTPUT");
+            caption(151,119,L"SETTING");
+            list(8,121,aux ? 8 : 16,outputNumber,outputNumber,[&](int i)->std::wstring {
+                if (aux && i>=6) return i==6 ? L"* AES/EBU L" : L"* AES/EBU R";
+                if (p16) return channelNumber(i)+L"   "+(m.outputs[p16Patch+i].signal ? signal(m.outputs[p16Patch+i].signal) : L"-");
+                return std::wstring(aux ? L"AUX Out " : i>=8 ? L"* Output " : L"Output ")+std::to_wstring(i+1);
+            });
+            cell(151,136,119,signal(route.signal),false,false);
+            selectKey(0,L"NEXT");
+            if (p16) keys[5].button=L"EDIT iQ SETUP";
+            if (iq) {
+                const auto& speaker=m.iq[outputNumber];
+                constexpr const wchar_t* groups[]={L"OFF",L"A",L"B"};
+                constexpr const wchar_t* types[]={L"-",L"iQ8",L"iQ10",L"iQ12",L"iQ15",L"iQ15B",L"iQ18B"};
+                constexpr const wchar_t* curves[]={L"None",L"Live",L"Speech",L"Playback",L"User"};
+                constexpr const wchar_t* models[][8]={{L"-"},{L"iQ8",L"E8",L"F8+",L"UPJunior",L"PS8",L"NuQ8-DP"},
+                    {L"iQ10",L"F10+",L"UPJ-1P",L"PS10-R2",L"NuQ10-DP"},
+                    {L"iQ12",L"E12",L"JF29NT",L"ELX112P",L"PRX612M",L"F12+",L"UPA-1P",L"NuQ12-DP"},
+                    {L"iQ15",L"JF59NT",L"ELX115P",L"PRX615M",L"F15+",L"UPQ-1P",L"PS15-R2",L"NuQ15-DP"},
+                    {L"iQ15B",L"E15X",L"S15+",L"B-15DP"},{L"iQ18B",L"ELX18P",L"PRX6118S",L"S18+",L"B-18DP"}};
+                caption(279,121,L"iQ SPEAKER");caption(408,121,L"EQ");caption(537,121,L"MODEL");
+                list(279,121,7,cursor(2,speaker.speaker,speaker.speaker),speaker.speaker,[&](int i){return types[i];});
+                list(408,121,5,cursor(3,speaker.eq,speaker.eq),speaker.eq,[&](int i){return curves[i];});
+                list(537,121,speaker.modelCount[speaker.speaker],cursor(4,speaker.model,speaker.model,speaker.speaker),speaker.model,
+                     [&](int i){return models[speaker.speaker][i];});
+                c.check(434,248,L"INVERT",route.invert);
+                c.text(L"Names and icons of products are solely",286,282,260,19,type::detail,p.paper);
+                c.text(L"for giving an idea about the sound profile.",282,301,270,19,type::detail,p.paper);
+                c.text(L"Designs and trademarks are property of",283,330,268,18,type::detail,p.paper);
+                c.text(L"their respective owners, who are",283,347,268,18,type::detail,p.paper);
+                c.text(L"in no way affiliated with Music Group.",283,364,268,18,type::detail,p.paper);
+                int group=cursor(1,speaker.group,speaker.group);
+                c.text(L"SPEAKER GROUP",151,282,121,27,type::caption,p.paper);
+                list(151,121,3,group,speaker.group,[&](int i){return groups[i];},315);
+                keys[1]={L"Select",groups[group],L"SET"};
+                selectKey(2,L"ASSIGN");selectKey(3,L"SET");selectKey(4,L"SET");keys[5].lit=true;
+            } else {
+                if (route.signal) {
+                    cell(151,157,119,tapName(route.tap),false,false);
+                    const int strip = route.signal>=directOut && route.signal<listenL ? route.signal-directOut :
+                                      route.signal>=busOut && route.signal<directOut ? busStrip+route.signal-busOut : -1;
+                    if (strip>=0) {
+                        const auto& tag=setup.strips[strip];
+                        c.box(151,178,119,69,p.background);
+                        c.stripIcon(tag.icon,Gdiplus::Rect(182,185,48,53),true);
+                        c.box(260,180,8,65,lcd::stripColors[tag.color%8]);
+                        c.text(std::wstring(tag.name.begin(),tag.name.end()),151,248,119,22,type::label,p.paper);
+                    }
+                }
+                c.check(155,279,L"INVERT",route.invert);
+                caption(279,121,L"CATEGORY");caption(408,121,L"OUT SIGNAL");
+                list(279,121,6,category(focus),category(route.signal),[&](int i){return aux && outputNumber<6 && !i ? L"Insert" : categoryNames[i];});
+                list(408,121,signalCount,focus,route.signal,[&](int i){return aux && outputNumber<6 && !i ? std::wstring(L"Insert") : signal(i);});
+                keys[1].button=L"INVERT";selectKey(2,L"");selectKey(3,L"ASSIGN");
+                if (focus) {
+                    caption(537,121,L"TAP");
+                    list(537,121,9,cursor(4,route.position(),route.position(),route.signal),route.position(),[](int i){
+                        return std::wstring(tapName(Tap(i/2)))+(i%2 ? L" +M" : L"");});
+                    selectKey(4,L"SET");
+                }
+                if (pageId==Page::out) {
+                    const auto& delay=m.outputDelays[outputNumber];float ms=delay.tenths/10.f;
+                    c.text(L"DELAY",696,136,80,24,type::caption,p.paper);
+                    lcd::value413(c,708,166,45,decimal(ms*1.125f),L"ft");
+                    lcd::value413(c,708,188,45,decimal(ms*0.343f,2),L"m");
+                    lcd::value413(c,708,210,45,decimal(ms),L"ms");
+                    keys[5]={L"Delay",decimal(ms),L"DELAY",ms/500.f,delay.on,{},{},L"ms"};
+                    lcd::knob413(c,732,264,keys[5]);c.text(L"DELAY",693,285,78,22,type::caption,p.paper);
+                }
+            }
+        }
+        
+    }
+    if (routingUtility) {
+        heading(117,566,L"Convert Input Banks to User In",150);
+        c.box(117,175,566,151,p.face);
+        for (int i=0;i<int(conversion.patch.banks.size());++i) {
+            const int y=186+i*27;
+            c.text(L"User In "+range(i*8,8),135,y,208,26,type::label,p.paper);
+            c.text(bankName(conversion.patch.banks[i]),372,y,285,26,type::label,p.paper);
+        }
+        c.text(L"UTILITY: Cancel",125,296,550,24,type::caption,p.paper);
+        arrows={};keys={};keys[5].button=L"CONVERT";
+    }
+    lcd::footer413(c,keys);
+    if (!routingUtility && (pageId==Page::user || pageId==Page::p16)) {
+        for (int i=0;i<2;++i) {
+            c.box(764+13*i,392,13,17,i==layer ? p.amber : p.choiceField);
+            c.text(std::to_wstring(i+1),764+13*i,391,13,19,type::detail,p.ink);
+        }
+    }
+    if (pageId==Page::input) {
+        c.box(672,405,54,49,p.well);
+        c.text(L"▶",677,410,40,44,28,p.amber);
+    }
+    for (int i=0;i<6;++i) if (arrows[i]) {
+        int x=i*800/6;
+        c.text(L"↕",x+8,409,40,44,31,p.paper,true);
+        c.text(L"Select",x+49,405,82,27,type::label,p.paper);
+    }
+}
+

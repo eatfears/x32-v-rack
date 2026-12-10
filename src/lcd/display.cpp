@@ -238,6 +238,24 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
     c.textRight(time,667,0,91,44,28,p.amber,true);
     c.text(seconds,758,12,42,30,17,p.amber,true,true);
     const auto list = lcd::section(profile,page);
+    if (page == routingKey) {
+        const bool block = lcd::routingPage(profile,tab) <= lcd::RoutingPage::xlr;
+        const int groupX = block ? 97 : 263, start = block ? 0 : 5, end = block ? 5 : list.count;
+        int x = block ? 170 : 346;
+        c.box(groupX,46,x-groupX,33,p.face);
+        c.text(block ? L"BLOCK" : L"PATCH",groupX,46,x-groupX,33,type::heading,p.paper);
+        for (int i=start; i<end; ++i) {
+            const int w=list.tabs[i].width;
+            c.box(x,46,w,33,i==tab ? p.amber : p.face);
+            if (i==tab) c.box(x+3,49,w-6,27,p.well);
+            c.text(list.tabs[i].title,x,46,w,33,type::heading,i==tab ? p.paper : p.border);
+            x+=w;
+        }
+        const int other=block ? x+8 : 98;
+        c.box(other,50,154,27,p.tab);
+        c.text(block ? L"PATCH POINTS" : L"BLOCK ROUTING",other,50,154,27,type::compactHeading,p.border);
+        return;
+    }
     int x = 97;
     for (int i=0;i<list.count;++i) {
         const auto& item=list.tabs[i];
@@ -254,10 +272,13 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
     const auto& tag = setup.strips[headerStrip];
     wchar_t elapsed[32];
     swprintf_s(elapsed,L"%02u:%02u:%02u",recordSeconds/3600,recordSeconds/60%60,recordSeconds%60);
-    if (profile == lcd::Profile::v4_13 && (page == monitorKey || page == metersKey) && notice.empty()) {
+    if (profile == lcd::Profile::v4_13 && (page == monitorKey || page == metersKey || page == routingKey) && notice.empty()) {
         lcd::Canvas preview(g, stripIcons.get(), lcd::monitor413Palette);
         drawHeader413(preview,mixer,now,elapsed);
-        if (page == metersKey) {
+        if (page == routingKey) {
+            lcd::Canvas body(g,stripIcons.get(),lcd::meters413Palette);
+            drawRouting413(g,body,mixer,connections);
+        } else if (page == metersKey) {
             lcd::Canvas body(g,stripIcons.get(),lcd::meters413Palette);
             drawMeters413(body,mixer);
         } else drawMonitor(preview,mixer);

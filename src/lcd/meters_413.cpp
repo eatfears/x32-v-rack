@@ -283,8 +283,9 @@ void Rack::drawMeters413(lcd::Canvas& c,const x32::Mixer& m) const {
         const int first=std::max(0,r.source-1);
         for (int i=0;i<2;++i) {
             int id=first+i,y=345+i*21;
-            c.box(675,y,110,20,id==r.source ? p.selectedTap : p.well);
-            c.text(sourceName(id),678,y,106,20,type413::label,p.paper,true);
+            const bool active=id==r.source;
+            listRowFrame413(c,675,y,110,21,active,active);
+            c.text(sourceName(id),678,y,106,21,type413::label,active ? p.amber : p.paper,true);
         }
         wchar_t seconds[16];
         swprintf_s(seconds,L"%.2f",r.decaySeconds());

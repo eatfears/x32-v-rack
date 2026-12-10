@@ -19,6 +19,7 @@
 void libraryControls(const char* external);
 void scenePaths();
 void metersPanel(const char* output);
+void routingPanel(const char* output);
 namespace {
 void require(bool ok, const char* why) {
     if (!ok) throw std::runtime_error(why);
@@ -114,6 +115,7 @@ void setupControls() {
             restored.view.setup.addresses[0][3]==69 && restored.view.setup.dhcp==0,
             "committed setup state survives restart");
     auto legacy = encodeSettings(saved);
+    legacy.resize(legacy.rfind('\n')); // v32 iQ settings.
     legacy.resize(legacy.rfind('\n')); // v31 meter settings.
     legacy.resize(legacy.rfind(' ', legacy.find_last_not_of(' ')) + 1); // PFL dim (v30).
     legacy.resize(legacy.rfind(' ', legacy.find_last_not_of(' ')) + 1); // LCD profile (v29).
@@ -201,6 +203,7 @@ void configInitialization() {
     auto detached = decodeSettings(encodeSettings(saved));
     require(detached.ethernetCable, "restore rear Ethernet cable");
     auto legacy = bytes;
+    legacy.resize(legacy.rfind('\n')); // v32 iQ settings.
     legacy.resize(legacy.rfind('\n')); // v31 meter settings.
     for (int i = 0; i <= Settings::usbFile + 3; ++i)
         legacy.resize(legacy.rfind(' ', legacy.find_last_not_of(' ')) + 1);
@@ -1873,13 +1876,15 @@ void settings() {
             restoredPatch.play.auxRemap == 13 && restoredPatch.xlrBanks[1] == Bank::userOut41 &&
             restoredPatch.userOut[47] == 191, "restore both routing banks, user sources and XLR");
     auto asV12 = [](std::string bytes) {
+        bytes.resize(bytes.rfind('\n')); // v32 iQ settings.
         bytes.resize(bytes.rfind('\n')); // v31 meter settings.
         bytes.resize(bytes.rfind('\n')); // Поля маршрутизации версии 14.
         bytes.resize(bytes.rfind('\n'));
         bytes.replace(0, bytes.find('\n'), "X32Rack 12");
         return bytes;
     };
-    auto v13 = bytes.substr(0, bytes.rfind('\n',bytes.rfind('\n')-1));
+    auto v13 = bytes.substr(0, bytes.rfind('\n')); // Drop iQ fields before constructing the v13 layout.
+    v13.resize(v13.rfind('\n',v13.rfind('\n')-1));
     v13.replace(0, v13.find('\n'), "X32Rack 13");
     auto migratedRouting = decodeSettings(v13).mixer;
     require(migratedRouting.record.auxRemap == 11 && !migratedRouting.playback,
@@ -2860,6 +2865,11 @@ int main(int argc, char** argv) {
     Gdiplus::GdiplusStartupInput startup;
     if (Gdiplus::GdiplusStartup(&token, &startup, nullptr) != Gdiplus::Ok) return 1;
     try {
+        if ((argc==2 || argc==3) && std::string(argv[1])=="--routing") {
+            routingPanel(argc==3 ? argv[2] : nullptr);
+            Gdiplus::GdiplusShutdown(token);
+            return 0;
+        }
         if ((argc==2 || argc==3) && std::string(argv[1])=="--meters") {
             metersPanel(argc==3 ? argv[2] : nullptr);
             Gdiplus::GdiplusShutdown(token);

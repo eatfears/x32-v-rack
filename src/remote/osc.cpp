@@ -247,8 +247,6 @@ std::string extraNodeArgs(std::string_view path, const x32::Mixer& mixer) {
         path.substr(8)>="016" && path.substr(8)<="127") return "+0.0 OFF";
     auto rest = path;
     if (numbered(rest,"ch/",32)>=x32::Automix::inputs && rest=="automix") return "OFF 0";
-    rest=path;
-    if (numbered(rest,"outputs/p16/",16)>=0 && rest=="iQ") return "OFF none Linear 0";
     return {};
 }
 
@@ -601,6 +599,17 @@ bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool quer
             if (!whole(pos, 8, arg, query)) return false;
             route.setPosition(pos);
             return true;
+        }
+        if (g.first == p16Patch) {
+            auto& iq = m.iq[i];
+            if (path == "iQ/group") return whole(iq.group,2,arg,query);
+            if (path == "iQ/eq") return whole(iq.eq,4,arg,query);
+            if (path == "iQ/model") return whole(iq.model,iq.modelCount[iq.speaker]-1,arg,query);
+            if (path == "iQ/speaker") {
+                if (!whole(iq.speaker,6,arg,query)) return false;
+                iq.model=std::min(iq.model,iq.modelCount[iq.speaker]-1);
+                return true;
+            }
         }
         if (g.first != outPatch) return false;
         auto& delay = m.outputDelays[i];
@@ -1266,12 +1275,6 @@ std::string oscReply(std::string_view packet, x32::Mixer& mixer, bool& changed, 
         int group=indexedField(key,"grpname/",2,"");
         if (group>=1 && group<=12) return stringValue(address,"");
     }
-    if (query && address.substr(0,13)=="/outputs/p16/") {
-        auto key=address;
-        if (numbered(key,"/outputs/p16/",16)>=0 &&
-            (key=="iQ/group" || key=="iQ/speaker" || key=="iQ/eq" || key=="iQ/model"))
-            return scalar(address,",i",0);
-    }
     constexpr std::string_view userControl="/config/userctrl/";
     if (query && address.substr(0,userControl.size())==userControl && address.size()>userControl.size()) {
         char bank=address[userControl.size()];
@@ -1614,6 +1617,9 @@ std::vector<std::string> remotePaths() {
     for (auto g : {std::pair<const char*,int>{"/config/chlink/",32}, {"/config/auxlink/",8},
                    {"/config/fxlink/",8}, {"/config/buslink/",16}, {"/config/mtxlink/",6}})
         for (int i=1;i<=g.second;i+=2) paths.push_back(std::string(g.first)+std::to_string(i)+"-"+std::to_string(i+1));
+    for (int i=1;i<=16;++i)
+        for (auto key:{"group","speaker","eq","model"})
+            paths.push_back("/outputs/p16/"+number(i)+"/iQ/"+key);
     for (auto g : {std::pair<const char*,int>{"/config/routing/IN/",4}, {"/config/routing/PLAY/",4},
                    {"/config/routing/CARD/",4}, {"/config/routing/AES50A/",6}, {"/config/routing/AES50B/",6}}) {
         for (int i=0;i<g.second;++i) paths.push_back(std::string(g.first)+std::to_string(1+8*i)+"-"+std::to_string(8+8*i));
