@@ -48,6 +48,7 @@ struct Connections {
     bool available(int port, int first, int count) const;
 };
 struct MeterLevels {
+    std::array<float,Automix::inputs> automixReduction{};
     std::array<GainReduction, dcaStrip> reduction{};
     std::array<float, dcaStrip> strips{}, post{};
     std::array<std::array<float,16>, dcaStrip> sends{};

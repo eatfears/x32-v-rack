@@ -10,13 +10,14 @@ using Plane = std::array<float, blockSize>;
 struct GainReduction { float gate = 0, compressor = 0; }; // dB of attenuation
 struct AudioBlock {
     std::array<GainReduction, dcaStrip> reduction{};
+    std::array<float,Automix::inputs> automixReduction{};
     std::array<Plane, dcaStrip> pre{}, preEq{}, postEq{}, preFader{}, post{};
     std::array<std::array<float,16>, dcaStrip> sendPeaks{};
     std::array<Plane,auxInsertCount> auxInsert{};
     Plane left{}, right{}, preLeft{}, preRight{}, monitorLeft{}, monitorRight{};
     Plane speakerLeft{}, speakerRight{};
     float oscillatorPeak = 0, talkPeak = 0, talkReduction = 0;
-    Plane mainPreEqRight{}, mainPostEqRight{};
+    Plane mainPreEqRight{}, mainPostEqRight{}, geqOutput{};
     std::array<Plane, 16> fxInputs{};
     std::array<float,16> fxInsertOutputPeaks{};
     std::array<std::array<float,5>,16> fxBands{};
@@ -40,6 +41,8 @@ public:
                    const Plane* external = nullptr, Plane* right = nullptr, Plane* soloRight = nullptr);
     void generate(const Oscillator&, Plane&, unsigned frames);
     void talkSignal(const float* input, float gain, Plane&, AudioBlock&, unsigned frames);
+    void automixGains(const Mixer&,AudioBlock&,const std::array<bool,matrixStrip>& ready,
+                     std::array<Plane,Automix::inputs>& gains,unsigned frames);
     void captureKeys(const AudioBlock&, unsigned frames);
     void equalize(int strip, const Processing&, Plane&, unsigned frames);
     // Read returns before computing buses. Write slot inputs after summing.
@@ -109,6 +112,7 @@ private:
     unsigned noiseState = 1;
     std::array<float, 3> pink{};
     float talkEnvelope = 0;
+    std::array<float,Automix::inputs> micEnvelope{};
     void delay(int line, int samples, Plane&, unsigned frames);
     std::array<Strip, dcaStrip + 1> strips{}; // The last history holds the right side of Main LR.
     struct EqCoefficients {
@@ -139,7 +143,7 @@ struct Inputs {
     const Clip& clip(const Mixer& mixer, int channel) const noexcept;
     const Clip& sourceClip(int source) const noexcept;
     void process(const Mixer&, std::size_t position, AudioBlock&, unsigned frames,
-                 const LiveInputs& live = {}, ProcessingHistory* history = nullptr) const;
+                 const LiveInputs& live = {}, ProcessingHistory* history = nullptr, int geqSide=-1) const;
     void render(const Mixer&, std::size_t position, Stereo*, std::size_t frames,
                 ProcessingHistory* history = nullptr) const;
     std::size_t outputLength(const Mixer&, int signal) const noexcept;

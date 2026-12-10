@@ -8,13 +8,16 @@
 namespace x32 {
 RtaTap analysisTap(const Mixer& mix, int selected, RtaView view) {
     if (view == RtaView::hidden) return {};
-    if (view == RtaView::eq) return {selected < dcaStrip ? selected : -1, mix.rta.eqPre};
+    if (view == RtaView::eq) return {selected < dcaStrip ? selected : -1, mix.rta.eqPre,mix.rta.peakDetector};
     if (mix.rta.soloPriority && (mix.keySoloStrip >= 0 ||
         std::any_of(mix.channels.begin(),mix.channels.end(),[](const Channel& c){ return c.solo; })))
-        return {dcaStrip,false};
-    if (mix.rta.source == 1) return {dcaStrip,false};
+        return {dcaStrip,false,mix.rta.peakDetector};
+    if (view==RtaView::graphicEq && !mix.rta.geqSource)
+        return view.side>=0 && view.side<2*effectRackSlots ?
+            RtaTap{RtaTap::firstEffectSide+view.side,!mix.rta.geqPost,mix.rta.peakDetector} : RtaTap{};
+    if (mix.rta.source == 1) return {dcaStrip,false,mix.rta.peakDetector};
     int id = mix.rta.source ? mix.rta.source - 2 : selected;
-    return {id < dcaStrip ? id : -1,mix.rta.meterPre};
+    return {id < dcaStrip ? id : -1,mix.rta.meterPre,mix.rta.peakDetector};
 }
 void Spectrum::updateFrom(const Spectrum& source) {
     if (generation != source.generation || source.rowsWritten - rowsWritten >= rows) {
@@ -53,11 +56,12 @@ void Analyzer::feed(RtaTap tap, const AudioBlock& block, unsigned frames, std::s
         display.generation = nextGeneration.fetch_add(1, std::memory_order_relaxed);
         display.tap = tap;
         accumulated = 0;
-        for (auto& f : filters) { f.state = {}; f.peak = 0; }
+        for (auto& f : filters) { f.state = {}; f.peak = f.energy = 0; }
     }
     nextSample = position + frames;
     bool monitor = tap.strip == dcaStrip;
-    const Plane& left = monitor ? block.monitorLeft : (tap.pre ? block.preEq : block.postEq)[tap.strip];
+    const int fx=tap.effectSide();
+    const Plane& left = fx>=0 ? (tap.pre ? block.fxInputs[fx] : block.geqOutput) : monitor ? block.monitorLeft : (tap.pre ? block.preEq : block.postEq)[tap.strip];
     const Plane* right = monitor ? &block.monitorRight : tap.strip == stereoStrip ?
                          (tap.pre ? &block.mainPreEqRight : &block.mainPostEqRight) : nullptr;
     const unsigned interval = rate / 10;
@@ -70,7 +74,8 @@ void Analyzer::feed(RtaTap tap, const AudioBlock& block, unsigned frames, std::s
                     double out = in + s.z1;
                     s.z1 = s.z2 - f.a1*out;
                     s.z2 = -in - f.a2*out;
-                    f.peak = std::max(f.peak,std::abs(out));
+                    if (tap.peak) f.peak = std::max(f.peak,std::abs(out));
+                    else f.energy += out*out;
                 }
                 if (std::abs(s.z1) + std::abs(s.z2) < 1e-20) s = {};
             };
@@ -82,9 +87,10 @@ void Analyzer::feed(RtaTap tap, const AudioBlock& block, unsigned frames, std::s
         if (accumulated == interval) {
             auto& row = display.history[display.next()];
             for (int i = 0; i < Spectrum::bands; ++i) {
-                double db = 20 * std::log10(std::max(filters[i].peak,1e-8));
+                double amplitude=tap.peak ? filters[i].peak : std::sqrt(filters[i].energy/(interval*(right ? 2 : 1)));
+                double db = 20 * std::log10(std::max(amplitude,1e-8));
                 row[i] = std::uint8_t(std::clamp(std::lround(128+db),0L,128L));
-                filters[i].peak = 0;
+                filters[i].peak = filters[i].energy = 0;
             }
             ++display.rowsWritten;
             accumulated = 0;

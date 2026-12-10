@@ -60,13 +60,16 @@ void bar(lcd::Canvas& c,int x,int y,float peak) {
     int lit=int(std::clamp((lcd::meterDb(peak)+60.f)/60.f,0.f,1.f)*10);
     for (int i=0;i<10;++i) c.box(x+2+4*i,y+2,3,12,i<lit ? (i>=8 ? c.colors.amber : c.colors.effectMeterLit) : c.colors.effectMeterUnlit);
 }
-void drawGraphicEq(lcd::Canvas& c,const Mixer::Effect& fx,int layer) {
+void drawGraphicEq(lcd::Canvas& c,const Mixer::Effect& fx,int layer,const Spectrum* analyzer=nullptr,
+                   const Mixer::RtaSettings* rta=nullptr) {
     const auto& params=effectControls(fx.type);
     bool dual=params.size()==64;
     c.panel(18,138,764,214,c.colors.background);
     for (int side=0;side<(dual ? 2 : 1);++side) {
         int y=dual ? 150+98*side : 151;
         int height=dual ? 64 : 153;
+        if (analyzer && (!dual || side==int(layer*6>=32)))
+            c.spectrum(44,y,31*23,height,*analyzer,rta->geqSpec,rta->gain*6,rta->autoGain,rta->opacity());
         if (dual) c.text(side ? L"B" : L"A",22,y,18,height,13,c.colors.paper,true);
         for (int k=0;k<32;++k) {
             int index=32*side+k, x=44+23*k;
@@ -252,7 +255,10 @@ void Rack::drawEffects(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
         int type=m.effects[tab-1].type;
         c.text(effectTypes[type].name,12,93,776,34,22,c.colors.textInk,true);
         const auto& fx=m.effects[tab-1];
-        drawEffectPicture(g,c,fx,18,138,764,214,layer);
+        const auto view=rtaView(m,true);
+        if (view==RtaView::graphicEq && spectrum.tap==analysisTap(m,displayStrip,view))
+            drawGraphicEq(c,fx,layer,&spectrum,&m.rta);
+        else drawEffectPicture(g,c,fx,18,138,764,214,layer);
         const auto& params=effectControls(type);
         if (type==fxdsp::Combinator || type==fxdsp::DualCombinator) {
             for (int lr=0;lr<2;++lr) {

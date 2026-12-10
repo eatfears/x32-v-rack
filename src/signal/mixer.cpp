@@ -46,10 +46,14 @@ void Mixer::setSolo(int id, bool enabled) {
     }
     channel(id).solo = enabled;
 }
+float Mixer::RtaSettings::decaySeconds() const {
+    return 0.25f * std::exp2(decay / 3.f);
+}
+
 bool Mixer::sameAudioSettings(const Mixer& other) const {
     // RTA, emulated phantom power and Talk button mode do not affect DSP.
     auto routing = [](const Mixer& m) {
-        return std::tie(m.rateIndex,m.lcr,m.cardMode,m.links,m.headAmp,m.keySoloStrip,m.mutedGroups,m.inputPatch().banks,
+        return std::tie(m.automix.enabled,m.automix.group,m.automix.weight,m.rateIndex,m.lcr,m.cardMode,m.links,m.headAmp,m.keySoloStrip,m.mutedGroups,m.inputPatch().banks,
                         m.sourceSlot,m.inputPatch().auxRemap,m.digital,m.userIn,m.userOut,m.xlrBanks,m.fxFeed,m.talkActive,m.talkActiveB,m.monitorSource);
     };
     if (routing(*this) != routing(other) || (keySoloStrip >= 0 && keySoloGate != other.keySoloGate)) return false;

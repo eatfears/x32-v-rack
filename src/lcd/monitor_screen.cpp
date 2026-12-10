@@ -76,48 +76,6 @@ void dialValue(Canvas& c, int x, int y, const std::wstring& value, float pos, co
     c.dial(x, y+43, 21, pos);
     c.text(title, x-60, y+63, 120, 21, 14);
 }
-void value413(Canvas& c, int x, int y, int w, const std::wstring& label, const std::wstring& unit) {
-    c.box(x,y,w,18,c.colors.paper);
-    c.text(label,x,y,w,18,type413::value,c.colors.ink);
-    c.text(unit,x+w+1,y,22,18,type413::detail,c.colors.paper,true);
-}
-
-void button413(Canvas& c, int x, int y, int w, const std::wstring& label, bool on) {
-    c.box(x,y,w,20,on ? c.colors.amber : c.colors.border);
-    c.text(label,x,y,w,20,type413::value,c.colors.ink);
-}
-
-void knob413(Canvas& c, int x, int y, const Encoder& e, float origin = 0.f) {
-    c.dial(x,y,18,e.position,origin,4.f,c.colors.paper,e.unit == L"Hz");
-}
-
-using Encoders = std::array<Encoder,6>;
-void footer413(Canvas& c, const Encoders& encoders, const std::array<float,6>& origins = {}) {
-    for (int i=0; i<int(encoders.size()); ++i) {
-        const auto& e = encoders[i];
-        const int x=i*800/6, w=(i+1)*800/6-x-2;
-        c.box(x,401,w,56,c.colors.well);
-        if (!e.name.empty()) {
-            if (e.position < 0) {
-                c.selectorRing(x+30,432,19);
-                c.text(e.name,x+57,403,52,23,type413::label,c.colors.paper);
-                c.box(x+57,431,52,18,c.colors.choiceField);
-                c.text(e.value,x+57,431,52,18,type413::value,c.colors.ink);
-            } else {
-                knob413(c,x+27,432,e,origins[i]);
-                c.text(e.name,x+49,403,w-49,23,type413::label,c.colors.paper);
-                value413(c,x+54,431,51,e.value,e.unit);
-            }
-        }
-        if (!e.leftChoice.empty()) {
-            const int half=w/2;
-            button413(c,x,460,half,e.leftChoice,e.button==e.leftChoice);
-            button413(c,x+half,460,w-half,e.rightChoice,e.button==e.rightChoice);
-        } else if (e.button.empty()) c.box(x,460,w,20,c.colors.well);
-        else button413(c,x,460,w,e.button,e.lit);
-    }
-}
-
 constexpr int meterThresholds413[] = {0,-1,-2,-4,-6,-9,-12,-18,-24,-30,-42,-48,-54,-60,-66,-72};
 constexpr int meterPitch413 = 11;
 void levelMeter413(Canvas& c, int x, int top, int labelsX, float peak) {

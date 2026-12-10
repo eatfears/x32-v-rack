@@ -2,6 +2,7 @@
 #include "palette.h"
 #include "typography.h"
 #include "platform/graphics.h"
+#include <array>
 #include <optional>
 #include <string>
 
@@ -27,7 +28,7 @@ public:
     void stripIcon(int icon, int x, int y);
     void stripIcon(int icon, Gdiplus::Rect bounds, bool light);
     void check(int x, int y, const wchar_t* name, bool enabled, int width = 86);
-    void spectrum(int x, int y, int w, int h, const x32::Spectrum&, bool history, int gainDb, bool autoGain, int opacity);
+    void spectrum(int x, int y, int w, int h, const x32::Spectrum&, bool history, int gainDb, bool autoGain, int opacity, int rangeDb=48);
     void panel(int x, int y, int w, int h, DWORD color, int radius = 5);
     void panel(int x, int y, int w, int h) { panel(x, y, w, h, colors.face); }
     void line(float x, float y, float xx, float yy, DWORD color, float width = 1);
@@ -65,4 +66,9 @@ private:
     Gdiplus::Graphics &g;
     Gdiplus::Bitmap* stripIcons;
 };
+using Encoders = std::array<Encoder,6>;
+void value413(Canvas&,int x,int y,int width,const std::wstring&,const std::wstring& unit);
+void button413(Canvas&,int x,int y,int width,const std::wstring&,bool on);
+void knob413(Canvas&,int x,int y,const Encoder&,float origin=0.f);
+void footer413(Canvas&,const Encoders&,const std::array<float,6>& origins={});
 } // namespace lcd

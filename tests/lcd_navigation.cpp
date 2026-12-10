@@ -133,6 +133,53 @@ void monitorPreview() {
     require(decodeSettings(encodeSettings(settings)).mixer.dimPfl, "Persist Use DIM for PFL");
 }
 
+void metersPreview() {
+    using namespace rackart;
+    Rack rack;
+    x32::Mixer m;
+    const auto press=[&](ControlId key) {
+        const auto& c=controls[key];
+        rack.press(c.x,c.y,m); rack.release(c.x,c.y,m);
+    };
+    const auto turn=[&](ControlId key,int steps) {rack.turn(controls[key].x,controls[key].y,steps,m);};
+    rack.setLcdProfile(lcd::Profile::v4_13,m);
+    press(metersKey); press(pageLeft);
+    auto saved=std::make_unique<Settings>();
+    saved->mixer=m;
+    const auto before=encodeSettings(*saved);
+    for (int i=0;i<4;++i) {
+        require(rack.view().tab==i,"Preview meter bank order");
+        for (auto id:{enc1,enc2,enc3,enc4,enc5,enc6}) {turn(id,3); press(id);}
+        press(layerDown); press(layerUp);
+        saved->mixer=m;
+        require(rack.view().layer==0 && encodeSettings(*saved)==before,"All six unassigned encoders are inert");
+        press(pageRight);
+    }
+    turn(enc1,3); press(enc1);
+    turn(enc2,2); press(enc2); turn(enc3,3); press(enc3);
+    press(enc4); turn(enc4,2); turn(enc5,-2); press(enc5); turn(enc6,1); press(enc6);
+    require(m.rta.geqPost && m.rta.peakHold==2 && m.rta.meterSpec && m.rta.decay==9 &&
+            !m.rta.peakDetector && !m.rta.autoGain && m.rta.gain==7 && m.rta.visibility==4 &&
+            m.rta.meterPre && m.rta.source==1 && !m.rta.colouredBars,"RTA turn and push bindings");
+    press(pageRight); press(pageRight); press(layerDown);
+    require(rack.view().tab==5 && rack.view().layer==0,"Automix right boundary");
+    press(enc1); press(enc2); press(enc3); turn(enc3,-2); turn(enc1,1);
+    press(enc6); press(enc6); turn(enc6,9);
+    require(m.automix.enabled[0] && m.automix.enabled[1] && m.automix.group[0]==1 &&
+            m.automix.group[7]==2 && m.automix.weight[0]==-2 && m.automix.weight[7]==9,"Both Automix banks");
+    saved->view=rack.view(); saved->mixer=m;
+    auto restored=std::make_unique<Settings>(decodeSettings(encodeSettings(*saved)));
+    require(restored->view.tab==5 && restored->mixer.automix.weight==m.automix.weight &&
+            restored->mixer.automix.group==m.automix.group && restored->mixer.automix.enabled==m.automix.enabled &&
+            restored->mixer.rta.options()==m.rta.options() && restored->mixer.rta.decay==9 &&
+            !restored->mixer.rta.peakDetector,"Persist Automix, RTA and stable page ID");
+    for (int i=4;i>=0;--i) {press(pageLeft);require(rack.view().tab==i,"Reverse Preview page order");}
+    press(homeKey); press(metersKey);
+    require(rack.view().tab==0 && rack.onMeters(),"Reopen METERS");
+    rack.setLcdProfile(lcd::Profile::classic,m);
+    require(rack.onMeters() && rack.view().tab==0,"Return to Classic meters");
+}
+
 void profileSwitch() {
     using namespace rackart;
     Rack rack;
@@ -166,6 +213,7 @@ void profileSwitch() {
     require(reopened.view().page == routingKey && reopened.view().tab == 1, "Return to Classic");
 
     // In v28 the same saved number (5) was the index of AES50-A.
+    bytes.resize(bytes.rfind('\n')); // v31 meter settings.
     bytes.resize(bytes.rfind(' ', bytes.find_last_not_of(' ')) + 1); // PFL dim (v30).
     bytes.resize(bytes.rfind(' ', bytes.find_last_not_of(' ')) + 1);
     bytes.replace(0, bytes.find('\n'), "X32Rack 28");
@@ -192,6 +240,7 @@ int main() {
         classicNavigation();
         profileSwitch();
         monitorPreview();
+        metersPreview();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

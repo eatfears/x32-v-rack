@@ -59,13 +59,13 @@ void Canvas::check(int x, int y, const wchar_t* name, bool enabled, int width) {
     text(name, x+15, y, width, 18, 14, colors.textInk, false, true);
 }
 void Canvas::spectrum(int x, int y, int w, int h, const x32::Spectrum& data, bool history,
-                      int gainDb, bool autoGain, int opacity) {
+                      int gainDb, bool autoGain, int opacity, int rangeDb) {
     if (!opacity || data.tap.strip < 0) return;
     constexpr int bands = x32::Spectrum::bands, rows = x32::Spectrum::rows;
     std::array<DWORD,bands*rows> pixels;
     DWORD alpha = (DWORD(255*opacity/100) << 24);
     const auto& palette = colors.spectrum;
-    constexpr int rangeDb = 48, maxAutoGainDb = 24;
+    constexpr int maxAutoGainDb = 24;
     const int colorStepDb = rangeDb / (int(std::size(palette)) - 1);
     for (int j = 0; j < rows; ++j) {
         const auto& row = history ? data.history[(data.next() + rows - 1 - j) % rows] : data.latest();
@@ -169,6 +169,47 @@ void Canvas::selectorRing(int x, int y, int radius) {
             g.DrawArc(&stroke, bounds, tipAngle+dot*pitch-pitch/2, pitch/2);
     }
 }
+void value413(Canvas& c, int x, int y, int w, const std::wstring& label, const std::wstring& unit) {
+    c.box(x,y,w,18,c.colors.paper);
+    c.text(label,x,y,w,18,type413::value,c.colors.ink);
+    c.text(unit,x+w+1,y,22,18,type413::detail,c.colors.paper,true);
+}
+
+void button413(Canvas& c, int x, int y, int w, const std::wstring& label, bool on) {
+    c.box(x,y,w,20,on ? c.colors.amber : c.colors.border);
+    c.text(label,x,y,w,20,type413::value,c.colors.ink);
+}
+
+void knob413(Canvas& c, int x, int y, const Encoder& e, float origin) {
+    c.dial(x,y,18,e.position,origin,4.f,c.colors.paper,e.unit == L"Hz");
+}
+
+void footer413(Canvas& c, const Encoders& encoders, const std::array<float,6>& origins) {
+    for (int i=0; i<int(encoders.size()); ++i) {
+        const auto& e = encoders[i];
+        const int x=i*800/6, w=(i+1)*800/6-x-2;
+        c.box(x,401,w,56,c.colors.well);
+        if (!e.name.empty()) {
+            if (e.position < 0) {
+                c.selectorRing(x+30,432,19);
+                c.text(e.name,x+57,403,52,23,type413::label,c.colors.paper);
+                c.box(x+57,431,52,18,c.colors.choiceField);
+                c.text(e.value,x+57,431,52,18,type413::value,c.colors.ink);
+            } else {
+                knob413(c,x+27,432,e,origins[i]);
+                c.text(e.name,x+49,403,w-49,23,type413::label,c.colors.paper);
+                value413(c,x+54,431,51,e.value,e.unit);
+            }
+        }
+        if (!e.leftChoice.empty()) {
+            const int half=w/2;
+            button413(c,x,460,half,e.leftChoice,e.button==e.leftChoice);
+            button413(c,x+half,460,w-half,e.rightChoice,e.button==e.rightChoice);
+        } else if (e.button.empty()) c.box(x,460,w,20,c.colors.well);
+        else button413(c,x,460,w,e.button,e.lit);
+    }
+}
+
 void Canvas::meter(int x, int y, int w, int h, float db) {
     box(x, y, w, h, colors.well);
     for (int i = 0; i < levelRows; ++i) {

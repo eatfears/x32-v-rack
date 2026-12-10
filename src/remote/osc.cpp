@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <algorithm>
+#include <iomanip>
 #include <iterator>
 #include <cstring>
 #include <filesystem>
@@ -208,10 +209,10 @@ std::string extraNodeArgs(std::string_view path, const x32::Mixer& mixer) {
         if (key == "mode") return r.meterSpec ? "SPEC" : "BAR";
         if (key == "pos") return r.meterPre ? "PRE" : "POST";
         if (key == "source") return std::to_string(r.source);
-        if (key == "options") return "%" + std::bitset<6>(int(r.eqPre) | (r.eqSpec<<1) | (r.soloPriority<<5)).to_string();
-        if (key == "det") return "PEAK";
-        if (key == "decay") return "1";
-        if (key == "peakhold") return "OFF";
+        if (key == "options") return "%" + std::bitset<6>(r.options()).to_string();
+        if (key == "det") return r.peakDetector ? "PEAK" : "RMS";
+        if (key == "decay") { std::ostringstream s; s<<std::setprecision(3)<<r.decaySeconds(); return s.str(); }
+        if (key == "peakhold") return r.peakHold ? std::to_string(r.peakHold) : "OFF";
     }
     if (path == "-prefs/clockrate") return mixer.rateIndex ? "44K1" : "48K";
     if (path == "-prefs/card") {
@@ -225,7 +226,6 @@ std::string extraNodeArgs(std::string_view path, const x32::Mixer& mixer) {
     }
     if (path == "config/talk") return "ON EXT";
     if (path == "config/tape") return "0 0 ON";
-    if (path == "config/amixenable") return "OFF OFF";
     if (path == "config/dp48") return "%0000 0 A";
     if (path == "config/dp48/grpname") return "\"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\"";
     if (path == "config/dp48/assign") {
@@ -246,7 +246,7 @@ std::string extraNodeArgs(std::string_view path, const x32::Mixer& mixer) {
         path.substr(8).find_first_not_of("0123456789")==path.npos &&
         path.substr(8)>="016" && path.substr(8)<="127") return "+0.0 OFF";
     auto rest = path;
-    if (numbered(rest,"ch/",32)>=0 && rest=="automix") return "OFF 0";
+    if (numbered(rest,"ch/",32)>=x32::Automix::inputs && rest=="automix") return "OFF 0";
     rest=path;
     if (numbered(rest,"outputs/p16/",16)>=0 && rest=="iQ") return "OFF none Linear 0";
     return {};
@@ -283,9 +283,18 @@ bool writeExtraNode(std::string_view path,std::string_view value,x32::Mixer& m,b
     else if (path=="-prefs/rta/autogain") ok=boolean(r.autoGain,"OFF","ON");
     else if (path=="-prefs/rta/mode") ok=boolean(r.meterSpec,"BAR","SPEC");
     else if (path=="-prefs/rta/pos") ok=boolean(r.meterPre,"POST","PRE");
-    else if (path=="-prefs/rta/options") {
+    else if (path=="-prefs/rta/det") ok=boolean(r.peakDetector,"RMS","PEAK");
+    else if (path=="-prefs/rta/peakhold") {
+        if (value=="OFF") r.peakHold=0;
+        else ok=number(r.peakHold,0,r.maxHold,1);
+    } else if (path=="-prefs/rta/decay") {
+        std::istringstream input{std::string(value)};
+        float seconds;
+        if (!(input>>seconds) || !input.eof() || !(seconds>=0.25f && seconds<=16.f)) return false;
+        r.decay=int(std::lround(3.f*std::log2(seconds/0.25f)));
+    } else if (path=="-prefs/rta/options") {
         if (value.size()!=7 || value.front()!='%' || value.find_first_not_of("01",1)!=value.npos) return false;
-        r.eqPre=value[6]=='1'; r.eqSpec=value[5]=='1'; r.soloPriority=value[1]=='1';
+        r.setOptions(int(std::bitset<6>(std::string(value.substr(1))).to_ulong()));
     } else if (path=="-prefs/clockrate") {
         if (value!="48K" && value!="44K1") return false;
         m.rateIndex=value=="44K1";
@@ -505,13 +514,10 @@ bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool quer
         return path=="phantom" && flag(m.phantom[input],arg,query);
     }
     if (path == "/-prefs/rta/options") {
-        int options=int(m.rta.eqPre) | (m.rta.eqSpec<<1) | (m.rta.soloPriority<<5);
+        int options=m.rta.options();
         if (!whole(options,63,arg,query)) return false;
         if (!query) {
-            m.rta.eqPre=(options&1)!=0;
-            m.rta.eqSpec=(options&2)!=0;
-            m.rta.soloPriority=(options&32)!=0;
-            arg.bits=options&35;
+            m.rta.setOptions(options);
         }
         return true;
     }
@@ -535,7 +541,12 @@ bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool quer
         m.rta.meterPre = !post;
         return true;
     }
+    if (path == "/-prefs/rta/det") return flag(m.rta.peakDetector,arg,query);
+    if (path == "/-prefs/rta/decay") return stepped(m.rta.decay,0,m.rta.maxDecay,arg,query);
+    if (path == "/-prefs/rta/peakhold") return whole(m.rta.peakHold,m.rta.maxHold,arg,query);
     if (path == "/-prefs/rta/source") return whole(m.rta.source,dcaStrip+1,arg,query);
+    if (path == "/config/amixenable/X" || path == "/config/amixenable/Y")
+        return flag(m.automix.enabled[path.back()=='Y'],arg,query);
     if (path == "/config/mono/mode") return flag(m.lcr, arg, query);
     constexpr std::string_view mutePrefix = "/config/mute/";
     if (path.size() == mutePrefix.size() + 1 && path.substr(0, mutePrefix.size()) == mutePrefix &&
@@ -616,6 +627,9 @@ bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool quer
     }
     int id=stripAddress(path);
     if (id<0) return false;
+    if (id<Automix::inputs && path=="automix/group") return whole(m.automix.group[id],Automix::groups,arg,query);
+    if (id<Automix::inputs && path=="automix/weight")
+        return stepped(m.automix.weight[id],-Automix::maxWeight,Automix::maxWeight,arg,query);
     if (path=="config/color" && setup) return whole(setup->strips[id].color,15,arg,query);
     if (path == "config/icon" && setup) {
         int& icon = setup->strips[id].icon;
@@ -1016,7 +1030,7 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
     integer("/-stat/xcardtype",2);
     integer("/-prefs/card/USBmode",m.cardMode);
     integer("/-prefs/clocksource",setup.clockSource);
-    integer("/-prefs/rta/options",int(m.rta.eqPre) | (m.rta.eqSpec<<1) | (m.rta.soloPriority<<5));
+    integer("/-prefs/rta/options",m.rta.options());
     // Edit subscriptions include fields for external devices absent from the Rack.
     for (auto path : {"/-stat/urec/state","/-stat/urec/rtime","/-stat/urec/etime","/-stat/tape/state",
                       "/-stat/tape/etime","/-stat/tape/rtime","/-stat/usbmounted","/-usb/dir/dirpos",
@@ -1029,9 +1043,9 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
     constexpr int clockLocked = 1 << 4;
     integer("/-stat/aes50/state", aes50Disconnected | (setup.clockSource == 0 ? clockLocked : 0));
     integer("/-prefs/show_control",1);
-    integer("/-prefs/rta/det",1);
-    real("/-prefs/rta/decay",6.f/18.f); // One second on the 19-position logarithmic OSC scale.
-    integer("/-prefs/rta/peakhold",0);
+    integer("/-prefs/rta/det",m.rta.peakDetector);
+    real("/-prefs/rta/decay",float(m.rta.decay)/m.rta.maxDecay);
+    integer("/-prefs/rta/peakhold",m.rta.peakHold);
     integer("/-show/prepos/current",row);
     integer("/-stat/talk/A",m.talkActive);
     integer("/-stat/talk/B",m.talkActiveB);
@@ -1235,11 +1249,9 @@ std::string oscReply(std::string_view packet, x32::Mixer& mixer, bool& changed, 
         return reply;
     }
     bool query = (tags.empty() || tags == ",") && packet.empty();
-    if (query && (address=="/config/amixenable/X" || address=="/config/amixenable/Y"))
-        return scalar(address,",i",0);
     if (query && address.substr(0,4)=="/ch/") {
         auto key=address;
-        if (numbered(key,"/ch/",32)>=0) {
+        if (numbered(key,"/ch/",32)>=x32::Automix::inputs) {
             if (key=="automix/group") return scalar(address,",i",0);
             if (key=="automix/weight") return scalar(address,",f",0x3f000000); // 0 dB.
         }
@@ -1498,8 +1510,8 @@ void Osc::flushUpdates() {
 x32::RtaTap Osc::rtaTap(const x32::Mixer& m,int selected) const {
     auto now=GetTickCount64();
     if (std::none_of(subscriptions.begin(),subscriptions.end(),[&](const auto& s){return s.bank==15 && now<s.expires;})) return {};
-    if (rtaSource<0) return {std::clamp(selected,0,x32::dcaStrip),m.rta.eqPre};
-    return rtaSource>=98 ? x32::RtaTap{rtaSource-98,false} : x32::RtaTap{rtaSource,true};
+    if (rtaSource<0) return {std::clamp(selected,0,x32::dcaStrip),m.rta.eqPre,m.rta.peakDetector};
+    return rtaSource>=98 ? x32::RtaTap{rtaSource-98,false,m.rta.peakDetector} : x32::RtaTap{rtaSource,true,m.rta.peakDetector};
 }
 
 bool Osc::poll(x32::Mixer& mixer, x32::ConsoleSetup& setup) {
@@ -1575,6 +1587,8 @@ std::vector<std::string> remotePaths() {
     };
     for (auto group : {std::pair<const char*,int>{"ch",32}, {"auxin",8}, {"fxrtn",8}, {"bus",16}, {"mtx",6}})
         for (int i=1;i<=group.second;++i) addStrip("/" + std::string(group.first) + "/" + number(i) + "/");
+    for (int i=1;i<=x32::Automix::inputs;++i) for (auto key : {"group","weight"})
+        paths.push_back("/ch/"+number(i)+"/automix/"+key);
     addStrip("/main/st/"); addStrip("/main/m/");
     for (int i=0;i<x32::fxStrip;++i) paths.push_back("/-ha/"+number(i)+"/index");
     for (int i=1;i<=8;++i) for (auto s : {"on", "fader", "config/icon"})
@@ -1589,7 +1603,8 @@ std::vector<std::string> remotePaths() {
     for (int i=1;i<=6;++i) paths.push_back("/config/mute/" + std::to_string(i));
     for (auto s : {"/-stat/rtamodeeq", "/-stat/rtaeqpre", "/-prefs/rta/visibility", "/-prefs/rta/gain",
                    "/-prefs/rta/autogain", "/-prefs/rta/mode", "/-prefs/rta/pos", "/-prefs/rta/source",
-                   "/config/mono/mode", "/config/routing/routswitch", "/-prefs/clockrate"}) paths.emplace_back(s);
+                   "/config/amixenable/X","/config/amixenable/Y","/-prefs/rta/det","/-prefs/rta/decay","/-prefs/rta/peakhold",
+                   "/-prefs/rta/options","/config/mono/mode", "/config/routing/routswitch", "/-prefs/clockrate"}) paths.emplace_back(s);
     for (auto g : {std::pair<const char*,int>{"/config/userrout/in/",32}, {"/config/userrout/out/",48}})
         for (int i=1;i<=g.second;++i) paths.push_back(std::string(g.first)+number(i));
     for (auto g : {std::pair<const char*,int>{"/outputs/main/",16}, {"/outputs/aux/",6},
@@ -1801,7 +1816,11 @@ std::string meterFrame(std::string_view alias, int bank, int first, int second,
         for (int i=0;i<channelCount;++i) gain(m.reduction[i].gate);
         for (int i=0;i<channelCount;++i) gain(m.reduction[i].compressor);
         for (int i=busStrip;i<dcaStrip;++i) gain(m.reduction[i].compressor);
-        values.append(8*sizeof(int16_t),'\0'); // Automix off, 0 dB.
+        for (float db : m.automixReduction) {
+            // The final eight words use log2(linear gain) in Q8.
+            const auto code=static_cast<int16_t>(std::lround(-db*256/(20*std::log10(2.))));
+            values.append(reinterpret_cast<const char*>(&code),sizeof(code));
+        }
         break;
     }
     default: return {};

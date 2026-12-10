@@ -360,7 +360,7 @@ void eqGraph(Canvas &c, int id, const Processing &p, const Mixer::RtaSettings& r
         c.line(x + i, center, x + i, level, p.eq ? c.colors.eqFill : c.colors.eqFillBypassed, 2);
         trace[i / 2] = level;
     }
-    if (spectrum.tap == RtaTap{id,rta.eqPre})
+    if (spectrum.tap == RtaTap{id,rta.eqPre,rta.peakDetector})
         c.spectrum(x,y,w,h,spectrum,rta.eqSpec,rta.gain*6,rta.autoGain,rta.opacity());
     for (int decade : {10, 100, 1000, 10000})
         for (int k = 1; k <= 9; ++k) {

@@ -185,6 +185,7 @@ void ProcessingHistory::reset() {
     noiseState = 1;
     pink = {};
     talkEnvelope = 0;
+    micEnvelope = {};
     strips = {};
     keys = {};
     keyCursor = 0;
@@ -205,6 +206,9 @@ void ProcessingHistory::startTransition(const Mixer& previous, const Mixer& next
     tail.noiseState = noiseState;
     tail.pink = pink;
     tail.talkEnvelope = talkEnvelope;
+    tail.micEnvelope = micEnvelope;
+    for (int i=0;i<Automix::inputs;++i)
+        if (!next.automix.active(i) || previous.automix.group[i]!=next.automix.group[i]) micEnvelope[i]=0;
     tail.strips = strips;
     tail.keys = keys;
     tail.keyCursor = keyCursor;
@@ -248,8 +252,49 @@ void ProcessingHistory::startTransition(const Mixer& previous, const Mixer& next
     }
 }
 
+void ProcessingHistory::automixGains(const Mixer& m,AudioBlock& b,const std::array<bool,matrixStrip>& ready,
+                                    std::array<Plane,Automix::inputs>& gains,unsigned frames) {
+    // Relative microphone envelopes share unity gain within each enabled group.
+    // The detector time and the pre-fader insertion point await hardware measurement.
+    if (!m.automix.enabled[0] && !m.automix.enabled[1]) {
+        micEnvelope = {};
+        return;
+    }
+    constexpr float detectorSeconds=0.020f, silence=1e-8f;
+    const float follow=-std::expm1(-1.f/(rate*detectorSeconds));
+    std::array<Plane,Automix::groups> sums{};
+    for (int ch=0;ch<Automix::inputs;++ch) {
+        if (!m.automix.active(ch)) { micEnvelope[ch]=0; continue; }
+        const float weight=std::pow(10.f,m.automix.weight[ch]/40.f);
+        const auto& channel=m.channel(ch);
+        bool audible=m.level(ch).on && !(channel.processing.muteMask & m.mutedGroups);
+        for (int i=0;channel.dcaMask && i<8;++i)
+            if (channel.dcaMask & (1u<<i)) audible &= m.level(dcaStrip+i).on;
+        auto& sum=sums[m.automix.group[ch]-1];
+        for (unsigned j=0;j<frames;++j) {
+            const float sample=ready[ch] ? b.pre[ch][j] : keys[ch][(keyCursor+j)%blockSize];
+            auto& envelope=micEnvelope[ch];
+            envelope+=follow*(std::abs(sample)-envelope);
+            if (envelope<silence) envelope=0;
+            gains[ch][j]=audible ? weight*envelope : 0;
+            sum[j]+=gains[ch][j];
+        }
+    }
+    for (int ch=0;ch<Automix::inputs;++ch) {
+        if (!m.automix.active(ch)) continue;
+        const auto& sum=sums[m.automix.group[ch]-1];
+        float minGain=1;
+        for (unsigned j=0;j<frames;++j) {
+            auto& gain=gains[ch][j];
+            gain=sum[j]>silence ? gain/sum[j] : 1.f;
+            minGain=std::min(minGain,gain);
+        }
+        b.automixReduction[ch]=-20.f*std::log10(std::max(silence,minGain));
+    }
+}
+
 void Inputs::process(const Mixer& m, std::size_t pos, AudioBlock& b, unsigned n,
-                     const LiveInputs& live, ProcessingHistory* history) const {
+                     const LiveInputs& live, ProcessingHistory* history,int geqSide) const {
     std::optional<ProcessingHistory> isolated;
     if (!history) history = &isolated.emplace();
     history->setRate(m.rate());
@@ -308,6 +353,8 @@ void Inputs::process(const Mixer& m, std::size_t pos, AudioBlock& b, unsigned n,
         int source = m.input(id);
         if (source < busSource || source == silentSource) prepareInput(id);
     }
+    std::array<Plane,Automix::inputs> micGains;
+    history->automixGains(m,b,keyReady,micGains,n);
     auto dynamic = [&](int id, bool gate, Plane& plane) {
         const auto& p = m.channel(id).processing;
         int source = (gate ? p.gateKey : p.dynKey).source;
@@ -353,6 +400,7 @@ void Inputs::process(const Mixer& m, std::size_t pos, AudioBlock& b, unsigned n,
         applyInsert(slot,audio);
         int side=slot-1;
         if (slot>0 && slot<firstAuxInsertSlot && (side>=int(m.fxFeed.size()) || !m.fxFeed[side])) {
+            if (side==geqSide) b.geqOutput=audio;
             auto& peak=b.fxInsertOutputPeaks[side];
             for (unsigned j=0;j<n;++j) peak=std::max(peak,std::abs(audio[j]));
         }
@@ -380,6 +428,8 @@ void Inputs::process(const Mixer& m, std::size_t pos, AudioBlock& b, unsigned n,
             b.reduction[id].compressor = dynamic(id,false,processed);
         if (p.insertPost)
             insert(p.insertOn ? m.insertSide(id) : 0,processed);
+        if (id<Automix::inputs && m.automix.active(id))
+            for (unsigned j=0;j<n;++j) processed[j]*=micGains[id][j];
         b.preFader[id] = processed;
         bool on = m.level(id).on && !(p.muteMask & m.mutedGroups);
         float gain = m.level(id).fader.gain();
@@ -504,6 +554,8 @@ void Inputs::process(const Mixer& m, std::size_t pos, AudioBlock& b, unsigned n,
         processStrip(i);
     for (int i = 0; i < 8; ++i)
         if (m.fxFeed[i]) b.fxInputs[i] = b.post[m.fxFeed[i]==17 ? monoStrip : busStrip + m.fxFeed[i] - 1];
+    if (geqSide>=0 && geqSide<int(m.fxFeed.size()) && m.fxFeed[geqSide])
+        b.geqOutput=b.pre[fxStrip+geqSide];
     history->feedEffects(m,b.fxInputs,fxWet,n);
     history->collectEffectMeters(b);
     SoloState solo(m);

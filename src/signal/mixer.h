@@ -171,7 +171,15 @@ struct Oscillator {
     bool alternate = false, enabled = false;
     float hz(int index) const;
 };
+struct Automix {
+    static constexpr int inputs=8, groups=2, maxWeight=24; // Half-dB steps from unity.
+    static constexpr const char* names[]={"OFF","X","Y"};
+    std::array<bool,groups> enabled{};
+    std::array<int,inputs> group{}, weight{};
+    bool active(int ch) const { return group[ch] && enabled[group[ch]-1]; }
+};
 struct Mixer {
+    Automix automix;
     Mixer();
     int rateIndex = 0;
     unsigned rate() const { return rateIndex ? sampleRate44k1 : sampleRate48k; }
@@ -187,7 +195,17 @@ struct Mixer {
     }
     struct RtaSettings {
         bool eqPre = false, eqSpec = false, meterPre = false, meterSpec = false, autoGain = true;
-        bool soloPriority = false;
+        bool soloPriority = false, geqSource = false, geqPost = false, geqSpec = false;
+        bool peakDetector = true, colouredBars = true;
+        static constexpr int maxDecay = 18, maxHold = 8;
+        int decay = 6, peakHold = 0;
+        float decaySeconds() const;
+        int options() const {
+            return int(eqPre) | (eqSpec<<1) | (geqSource<<2) | (geqPost<<3) | (geqSpec<<4) | (soloPriority<<5);
+        }
+        void setOptions(int bits) {
+            eqPre=bits&1; eqSpec=bits&2; geqSource=bits&4; geqPost=bits&8; geqSpec=bits&16; soloPriority=bits&32;
+        }
         int visibility = 6, gain = 5, source = 0;
         int opacity() const { return visibility ? 20 + 5 * visibility : 0; }
     } rta;

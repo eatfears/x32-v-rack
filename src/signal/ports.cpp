@@ -230,7 +230,7 @@ PortLevels renderPorts(const Connections& cables, const Mixer& mix, const Inputs
                 level = peak(live[usbSource + side], n, level);
             }
         }
-        sources.process(mix, position + offset, block, n, live, history);
+        sources.process(mix, position + offset, block, n, live, history,tap.effectSide());
         if (analyzer) analyzer->feed(tap,block,n,position + offset, mix.rate());
         if (remoteAnalyzer) remoteAnalyzer->feed(remoteTap,block,n,position + offset,mix.rate());
         PortSignals signals{mix, sources, live, block, position + offset, n};
@@ -246,6 +246,8 @@ PortLevels renderPorts(const Connections& cables, const Mixer& mix, const Inputs
             transition->remaining -= fade;
         }
         auto& m = levels.meters;
+        for (int i=0;i<Automix::inputs;++i)
+            m.automixReduction[i]=std::max(m.automixReduction[i],block.automixReduction[i]);
         for (int i = 0; i < dcaStrip; ++i) {
             m.reduction[i].gate=std::max(m.reduction[i].gate,block.reduction[i].gate);
             m.reduction[i].compressor=std::max(m.reduction[i].compressor,block.reduction[i].compressor);

@@ -6,11 +6,20 @@
 namespace x32 {
 struct AudioBlock;
 struct RtaTap {
-    int strip = -1; // dcaStrip denotes the stereo monitor bus.
+    static constexpr int firstEffectSide=dcaStrip+1;
+    int strip = -1; // Physical strip, stereo monitor (dcaStrip), or an FX side.
+    int effectSide() const { return strip>=firstEffectSide ? strip-firstEffectSide : -1; }
     bool pre = false;
-    bool operator==(const RtaTap& other) const { return strip == other.strip && pre == other.pre; }
+    bool peak = true;
+    bool operator==(const RtaTap& other) const { return strip == other.strip && pre == other.pre && peak == other.peak; }
 };
-enum class RtaView { hidden, eq, meters };
+struct RtaView {
+    enum Page { hidden, eq, meters, graphicEq };
+    constexpr RtaView(Page page=hidden,int side=-1) : page(page),side(side) {}
+    bool operator==(Page other) const { return page==other; }
+    Page page;
+    int side;
+};
 RtaTap analysisTap(const Mixer&, int selected, RtaView);
 
 struct Spectrum {
@@ -33,7 +42,7 @@ private:
     struct Band {
         double b0{}, a1{}, a2{};
         std::array<FilterState,2> state{};
-        double peak{};
+        double peak{}, energy{};
     };
     std::array<Band,Spectrum::bands> filters;
     Spectrum display;

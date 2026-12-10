@@ -1,6 +1,8 @@
 #include "ui/rack.h"
 #include "ui/drawing.h"
 #include "mix_labels.h"
+#include "effects/effect_signal.h"
+#include "effects/effects.h"
 #include <algorithm>
 #include <cmath>
 
@@ -54,6 +56,10 @@ void Rack::editEncoder(int enc, int steps, bool push, x32::Mixer& m) {
     auto& ch = m.channel(displayStrip);
     auto& level = m.level(displayStrip);
     if (page == metersKey) {
+        if (profile == lcd::Profile::v4_13) {
+            editMeters413(enc,steps,push,m);
+            return;
+        }
         if (!onRta()) return;
         auto& r = m.rta;
         switch (enc) {
@@ -139,6 +145,13 @@ void Rack::editEncoder(int enc, int steps, bool push, x32::Mixer& m) {
 x32::RtaView Rack::rtaView(const x32::Mixer& mixer, bool windowVisible) const {
     if (!windowVisible || !ready() || mode == PanelMode::rear) return x32::RtaView::hidden;
     if (onRta()) return x32::RtaView::meters;
+    if (profile==lcd::Profile::v4_13 && page==effectsKey && tab>0 && mixer.rta.opacity()) {
+        const auto& fx=mixer.effects[tab-1];
+        if (fx.type>=x32::fxdsp::DualGEQ && fx.type<=x32::fxdsp::TrueEQ) {
+            const bool right=x32::effectControls(fx.type).size()==64 && layer*6>=32;
+            return {x32::RtaView::graphicEq,2*(tab-1)+int(right)};
+        }
+    }
     if (notice.empty() && page == homeKey && tab == 4 && x32::HomePage::supports(displayStrip,tab) &&
         mixer.rta.opacity()) return x32::RtaView::eq;
     return x32::RtaView::hidden;
@@ -241,10 +254,13 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
     const auto& tag = setup.strips[headerStrip];
     wchar_t elapsed[32];
     swprintf_s(elapsed,L"%02u:%02u:%02u",recordSeconds/3600,recordSeconds/60%60,recordSeconds%60);
-    if (profile == lcd::Profile::v4_13 && page == monitorKey && notice.empty()) {
+    if (profile == lcd::Profile::v4_13 && (page == monitorKey || page == metersKey) && notice.empty()) {
         lcd::Canvas preview(g, stripIcons.get(), lcd::monitor413Palette);
         drawHeader413(preview,mixer,now,elapsed);
-        drawMonitor(preview,mixer);
+        if (page == metersKey) {
+            lcd::Canvas body(g,stripIcons.get(),lcd::meters413Palette);
+            drawMeters413(body,mixer);
+        } else drawMonitor(preview,mixer);
         return;
     }
     canvas.status(x32::stripName(headerStrip), !tag.name.empty() ? std::wstring(tag.name.begin(),tag.name.end()) :

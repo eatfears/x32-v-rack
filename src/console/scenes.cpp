@@ -68,6 +68,7 @@ void Show::recall(int slot, Mixer& live, x32::ConsoleSetup& setup) const {
     if (bit(parameters[3], consoleUserIn)) next.userIn=live.userIn;
     if (bit(parameters[3], consoleUserOut)) next.userOut=live.userOut;
     if (config) {
+        next.automix.enabled = live.automix.enabled;
         next.lcr = live.lcr;
         next.mutedGroups = live.mutedGroups;
     }
@@ -121,6 +122,10 @@ void Show::recall(int slot, Mixer& live, x32::ConsoleSetup& setup) const {
         bool whole = stripSafe(id) || (!input && safe(busesSafe));
         if (id < stereoStrip && live.linked(id) && stripSafe(id ^ 1)) whole = true;
         bool processing = whole || (input && safe(processingSafe));
+        if (id<Automix::inputs && (processing || bit(mask,scopeConfiguration))) {
+            next.automix.group[id]=live.automix.group[id];
+            next.automix.weight[id]=live.automix.weight[id];
+        }
         auto& ch = next.channels[id];
         auto& p = ch.processing;
         const auto& old = live.channels[id];

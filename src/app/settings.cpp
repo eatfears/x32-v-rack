@@ -358,7 +358,21 @@ template<class Archive> void panFollowFields(Archive& io, x32::Mixer& mixer) {
         }
     }
 }
-constexpr int settingsVersion = 30;
+constexpr int settingsVersion = 31;
+template<class Archive> void meterFields(Archive& io,x32::Mixer& m) {
+    auto flag=[&](bool& value) {
+        int n=value;
+        io.integer(n,0,1);
+        value=n!=0;
+    };
+    for (auto& enabled:m.automix.enabled) flag(enabled);
+    for (auto& group:m.automix.group) io.integer(group,0,x32::Automix::groups);
+    for (auto& weight:m.automix.weight) io.integer(weight,-x32::Automix::maxWeight,x32::Automix::maxWeight);
+    auto& r=m.rta;
+    io.integer(r.peakHold,0,r.maxHold);
+    io.integer(r.decay,0,r.maxDecay);
+    flag(r.peakDetector); flag(r.colouredBars); flag(r.geqSource); flag(r.geqPost); flag(r.geqSpec);
+}
 template<class Archive> void effectFields(Archive& io,x32::Mixer& mixer) {
     for (auto& fx:mixer.effects) {
         io.integer(fx.type,0,int(std::size(x32::effectTypes))-1);
@@ -404,6 +418,7 @@ template<class Archive> void mixFields(Archive& io, Settings& state) {
     int dimPfl = state.mixer.dimPfl;
     io.integer(dimPfl,0,1);
     state.mixer.dimPfl = dimPfl != 0;
+    meterFields(io,state.mixer);
     io.line();
 }
 void copyMix(Settings& state,const x32::SceneMix& mix) {
@@ -541,6 +556,8 @@ std::string encodeSettings(const Settings& state) {
     writer.integer(state.view.setup.dhcp, 0, 1);
     writer.integer(int(state.view.profile), int(lcd::Profile::classic), int(lcd::Profile::v4_13));
     writer.integer(state.mixer.dimPfl, 0, 1);
+    writer.line();
+    meterFields(writer,copy.mixer);
     return writer.stream.str();
 }
 Settings decodeSettings(const std::string& bytes) {
@@ -658,6 +675,7 @@ Settings decodeSettings(const std::string& bytes) {
         reader.integer(enabled, 0, 1);
         state.mixer.dimPfl = enabled != 0;
     }
+    if (version >= 31) meterFields(reader,state.mixer);
     if (state.view.page == rackart::muteGroupKey) {
         state.view.page = rackart::homeKey;
         state.view.tab = state.view.layer = 0;

@@ -15,6 +15,8 @@ void nativeValues() {
     // Внешнее представление задаём отдельно от кодера. Симметричная ошибка
     // чтения и записи иначе прошла бы даже побайтовое сравнение двух сцен.
     const std::string body=
+        "/config/amixenable OFF ON\n"
+        "/ch/08/automix Y -4.5\n"
         "/config/talk/A -12.0 ON OFF %000000000000000001\n"
         "/config/talk/B -6.0 OFF ON %100000000000000000\n"
         "/config/routing/OUT AN17-20 A37-40 UOUT41-44 UIN29-32\n"
@@ -31,6 +33,8 @@ void nativeValues() {
     auto verify=[](const Scene& scene) {
         const auto& m=scene.mix->mixer;
         const auto& ch=m.channels[31];
+        check(!m.automix.enabled[0] && m.automix.enabled[1] && m.automix.group[7]==2 &&
+              m.automix.weight[7]==-9,"Automix scene nodes preserve physical channels and half-dB weights");
         check(m.talkDim[0] && !m.talkLatch[0] && !m.talkDim[1] && m.talkLatch[1],"Talkback DIM/LATCH wire order");
         check(m.talkDest[0] && m.talkDestB[17],"Talkback destination bits");
         check(m.xlrBanks==std::array<Bank,4>{Bank::local17,Bank::aesA33,Bank::userOut41,Bank::userIn25},"XLR banks");

@@ -258,7 +258,7 @@ private:
     void editSetup(int enc, int steps, bool push, x32::Mixer&);
     void drawSetup(lcd::Canvas&, const x32::Mixer&, const SYSTEMTIME&) const;
     void drawMonitor(lcd::Canvas&, const x32::Mixer&) const;
-    int rtaOption = 0, rtaCandidate = 0;
+    int rtaOption = 0, rtaCandidate = -1, previewRtaOption = 0, automixBank = 0;
     std::array<std::optional<int>, 8> fxCandidates{};
     std::optional<int> fxTypeChoice;
     std::unique_ptr<Gdiplus::Bitmap> fxPanels, fxControlFaces;
@@ -272,6 +272,8 @@ private:
     static int mixRows(int strip);
     void editEncoder(int enc, int steps, bool push, x32::Mixer&);
     void control(int id, int steps, bool push, x32::Mixer&);
+    void editMeters413(int encoder,int steps,bool push,x32::Mixer&);
+    void drawMeters413(lcd::Canvas&, const x32::Mixer&) const;
     void drawMeters(lcd::Canvas&, const x32::Mixer&) const;
     bool setupDialogOpen() const { return page == rackart::setupKey && (editingName || confirmingInit); }
     void drawHeader413(lcd::Canvas&, const x32::Mixer&, const SYSTEMTIME&, const wchar_t* elapsed) const;

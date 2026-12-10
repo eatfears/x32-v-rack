@@ -330,6 +330,10 @@ void stripNodes(NodesIO& io,int id,SceneMix& mix,bool preset=false) {
     else prefix="dca/"+std::to_string(id-dcaStrip+1);
     if (preset) prefix.clear();
     if (!io.includesStrip(prefix)) return;
+    if (!preset && id<Automix::inputs && io.node(prefix+"/automix")) {
+        io.choices(m.automix.group[id],3,[](int i){return Automix::names[i];});
+        io.scaled(m.automix.weight[id],-Automix::maxWeight,Automix::maxWeight,0.5);
+    }
     if (io.node(prefix+"/config")) {
         auto& strip=mix.strips[id];
         io.name(strip.name);
@@ -382,6 +386,7 @@ void mixNodes(NodesIO& io,SceneMix& mix) {
         if (on) m.mutedGroups |= 1<<i;
         else m.mutedGroups &= ~(1<<i);
     }
+    if (io.node("config/amixenable")) for (auto& on : m.automix.enabled) io.flag(on);
     if (io.node("config/mono")) {
         io.flag(m.lcr,"LR+M","LCR");
         bool dependent=(mix.linkPreferences & 16)!=0;

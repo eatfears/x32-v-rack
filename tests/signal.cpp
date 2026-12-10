@@ -2,6 +2,7 @@
 #include "signal/ports.h"
 #include "media/wav.h"
 #include "math_constants.h"
+#include "effects/effect_signal.h"
 #include <array>
 #include <cmath>
 #include <fstream>
@@ -954,6 +955,112 @@ void processingCoefficientChanges() {
     p.range = 17; verifyCurve(true);
     p.gateMode = 4; verifyCurve(true);
 }
+void meterSources() {
+    using namespace x32;
+    Mixer m;
+    Inputs in;
+    Connections cables;
+    m.links.fill(false);
+    m.fxFeed.fill(0);
+    m.record.banks={Bank::card1,Bank::card9,Bank::card17,Bank::card25};
+    for (auto& ch:m.channels) ch.mainLR=false;
+    ProcessingHistory history;
+    const auto run=[&](const float* input=nullptr) {
+        return renderPorts(cables,m,in,0,0,input,nullptr,0,1,nullptr,&history);
+    };
+    for (int id=0;id<busStrip;++id) {
+        const float amplitude=(id%3+1)*.125f;
+        const int lane=id<auxStrip ? id : id<fxStrip ? id-auxStrip : id-fxStrip;
+        const float* device=nullptr;
+        if (id<auxStrip) in.card[lane]={amplitude};
+        else if (id<auxStrip+6) {
+            cables.channel[auxIn+lane]=0; device=&amplitude;
+        } else if (id<fxStrip) in.usb[lane-6]={amplitude};
+        else in.fxReturns[lane/2][lane%2]={amplitude};
+        auto levels=run(device).meters;
+        for (int i=0;i<busStrip;++i) {
+            const float expected=i==id ? amplitude : 0;
+            check(levels.strips[i]==expected,"One addressed channel or FX side has signal");
+            if (i<fxStrip) check(levels.inputs[i]==expected,"Routed input, Aux or USB slot before processing");
+        }
+        in={}; cables={};
+        check(run().meters.strips[id]==0,"Removing the source clears the strip");
+    }
+    in.card[0]={.5f};
+    m.monitorSource=4;
+    m.channel(0).mainLR=true;
+    m.channel(0).mono=true;
+    m.channel(0).monoLevel=Fader{};
+    for (int i=0;i<16;++i) {
+        const int matrix=i%6,side=i%2;
+        const float amplitude=(i%3+1)*.125f;
+        in.card[0]={amplitude};
+        m.channel(0).pan=side ? 50 : -50;
+        m.channel(0).sends[i].level.fader=Fader{};
+        m.channel(busStrip+i).sends[matrix].level.fader=Fader{};
+        for (auto& output:m.outputs) output={off,Tap::postFader};
+        for (int patch:{outPatch+i,p16Patch+i,auxPatch+matrix,aesPatch+side})
+            m.outputs[patch]={matrixOut+matrix,Tap::postFader};
+        auto result=run();
+        for (int b=0;b<16;++b)
+            check(result.meters.strips[busStrip+b]==(b==i ? amplitude : 0),"Isolated bus meter");
+        for (int b=0;b<6;++b)
+            check(result.meters.strips[matrixStrip+b]==(b==matrix ? amplitude : 0),"Isolated matrix meter");
+        for (int p=0;p<patchCount;++p)
+            check(result.meters.outputs[p]==(m.outputs[p].signal==off ? 0 : amplitude),"Isolated logical output patch");
+        check(result.meters.mono==amplitude && result.main.left==(side ? 0 : amplitude) &&
+              result.main.right==(side ? amplitude : 0) && result.meters.monitor.left==result.main.left &&
+              result.meters.monitor.right==result.main.right,"Main S, LR and monitor stereo lanes");
+        m.channel(0).sends[i].level.fader.setStep(0);
+        m.channel(busStrip+i).sends[matrix].level.fader.setStep(0);
+    }
+}
+
+void automixLevels() {
+    using namespace x32;
+    Mixer m;
+    Inputs in;
+    Connections cables;
+    m.automix.enabled={true,true};
+    m.automix.group[0]=m.automix.group[7]=1;
+    in.local[0]={0.5f};
+    m.channel(0).pan=-50;
+    m.channel(7).pan=50;
+    ProcessingHistory history;
+    std::size_t sample=0;
+    auto read=[&] {
+        renderPorts(cables,m,in,0,sample,nullptr,nullptr,0,m.rate()/2,nullptr,&history);
+        sample+=m.rate()/2;
+        auto measured=renderPorts(cables,m,in,0,sample,nullptr,nullptr,0,blockSize,nullptr,&history);
+        sample+=blockSize;
+        return measured;
+    };
+    auto single=read();
+    check(near(single.main.left,.5f) && single.main.right==0 && single.meters.automixReduction[0]==0,
+          "Single microphone receives unity gain");
+    in.local[7]={.5f};
+    auto pair=read();
+    check(near(pair.main.left,.25f) && near(pair.main.right,.25f) &&
+          std::abs(pair.meters.automixReduction[7]-6.0206f)<.001f,"Equal microphones share a group");
+    m.automix.weight[7]=12;
+    auto biased=read();
+    float ratio=std::pow(10.f,6.f/20);
+    check(near(biased.main.right/biased.main.left,ratio) &&
+          near(std::pow(10.f,-biased.meters.automixReduction[7]/20),biased.main.right/.5f),
+          "Weight changes actual output and the applied gain meter");
+    m.automix.group[7]=2;
+    auto split=read();
+    check(near(split.main.left,.5f) && near(split.main.right,.5f),"Independent groups each have unity gain");
+    m.automix.group[7]=1;
+    m.automix.enabled[0]=false;
+    auto off=read();
+    check(near(off.main.right,.5f) && off.meters.automixReduction[7]==0,"Disabled group bypasses gain sharing");
+    in.local[0].clear(); in.local[7].clear(); m.automix.enabled[0]=true;
+    auto silent=read();
+    check(silent.main.left==0 && silent.main.right==0 && silent.meters.automixReduction[0]==0,
+          "Disconnect clears channel and applied reduction");
+}
+
 void analyzerAndParallelDynamics() {
     using namespace x32;
     Mixer m;
@@ -998,6 +1105,35 @@ void analyzerAndParallelDynamics() {
                             &analyzer,{},&remote,{0,false});
     check(remoteFrame.meters.rta[60]+10<row[60] && analyzer.spectrum().tap.strip<0,
           "Edit measures post-EQ with the rack display hidden");
+    Mixer geq;
+    geq.effects[4].type=fxdsp::GEQ;
+    geq.effects[4].values.fill(0);
+    geq.effects[4].values[31]=-12;
+    geq.assignInsert(0,9);
+    geq.channel(0).processing.insertOn=true;
+    const RtaView slot{RtaView::graphicEq,8};
+    for (bool after : {false,true}) {
+        geq.rta.geqPost=after;
+        auto fxTap=analysisTap(geq,0,slot);
+        renderPorts(cables,geq,in,0,0,nullptr,nullptr,0,9600,nullptr,&history,nullptr,&analyzer,fxTap);
+        check(fxTap.effectSide()==8 && analyzer.spectrum().latest()[60]==(after ? 110 : 122),
+              "Graphic EQ RTA measures the input and attenuated insert output");
+    }
+    geq.rta.geqSource=true; geq.rta.source=3;
+    check(analysisTap(geq,0,slot)==RtaTap{1,false},"GEQ can follow the independent meter source");
+    m.rta.peakDetector=false;
+    m.rta.eqPre=true;
+    const auto rms=measure(0,0);
+    check(rms.latest()[60]>=118 && rms.latest()[60]<=120,"RMS of the reference sine is 3 dB below peak");
+    unsigned seed=12345;
+    in.local[0].resize(9600);
+    for (auto& sample:in.local[0]) {
+        seed=1664525u*seed+1013904223u;
+        sample=(int(seed>>16)-32768)/65536.f;
+    }
+    const auto noise=measure(0,0);
+    check(std::count_if(noise.latest().begin(),noise.latest().end(),[](int v){return v>50;})>90,
+          "Broadband noise reaches the analyzer bands");
     Spectrum producer=resumed;
     screen.updateFrom(producer);
     for (unsigned i=0;i<Spectrum::rows*3;++i) {
@@ -1224,6 +1360,8 @@ int main() {
         auxInsertCardExport();
         detectorAndFilterResponse();
         processingCoefficientChanges();
+        meterSources();
+        automixLevels();
         analyzerAndParallelDynamics();
         monitorSignal();
         sampleRateSwitch();

@@ -244,7 +244,7 @@ std::wstring Rack::tooltip(int x, int y, const x32::Mixer& m) const {
             return name + L": press to " + ((m.mutedGroups & (1u << index)) ?
                 L"unmute group " : L"mute group ") + std::to_wstring(index + 1) + L".";
         if (channelUtility || usbFoldersOpen) return name + L": see display above";
-        if (page == metersKey && !onRta()) return name + L": meters are read-only";
+        if (page == metersKey && tab < 4) return name + L": meters are read-only";
         if (page == homeKey && x32::HomePage::supports(displayStrip,tab)) {
             auto legend = homePage.legend(displayStrip, *this, index, m);
             if (!legend.name.empty() || !legend.button.empty()) {
