@@ -52,6 +52,32 @@ void photographedMix(Rack& rack,Mixer& m) {
     m.rta.source=1;
 }
 
+void checkProfileColors(Rack& rack,Mixer& mix) {
+    const auto& palette=lcd::palette413;
+    Gdiplus::Bitmap frame(800,480);
+    for (auto page:{monitorKey,routingKey,metersKey}) {
+        press(rack,mix,page);
+        render(frame,rack,mix);
+        auto rgb=[&](int x,int y) {
+            Gdiplus::Color color;
+            expect(frame.GetPixel(x,y,&color)==Gdiplus::Ok,"Read LCD color");
+            return color.GetValue() & 0xffffffu;
+        };
+        expect(rgb(1,80)==palette.face,"All Preview pages use the same body color");
+        // Inspect the letters inside the inactive tab, excluding its frame.
+        const auto tabs=lcd::section(lcd::Profile::v4_13,page);
+        const int left=page==routingKey ? 514 : 97+tabs.tabs[0].width;
+        const int width=page==routingKey ? 154 : tabs.tabs[1].width;
+        bool foundInk=false;
+        for (int y=53;y<76;++y) for (int x=left+3;x<left+width-3;++x) {
+            const auto ink=rgb(x,y);
+            expect(ink!=palette.paper,"Inactive tab must not use active lettering");
+            if (ink==palette.border) foundInk=true;
+        }
+        expect(foundInk,"Inactive tabs use PATCH POINTS lettering");
+    }
+}
+
 struct Column {
     int x,y;
     float* reading;
@@ -59,7 +85,7 @@ struct Column {
     bool reduction;
 };
 void checkBanks(Rack& rack,Mixer& mix) {
-    const auto& palette=lcd::meters413Palette;
+    const auto& palette=lcd::palette413;
     Gdiplus::Bitmap frame(800,480);
     for (int page=0;page<4;++page) {
         std::vector<Column> columns;
@@ -140,6 +166,7 @@ void metersPanel(const char* output) {
     Mixer m;
     expect(rack.load(),"Load panel for meter capture");
     rack.setLcdProfile(lcd::Profile::v4_13,m);
+    if (!output) checkProfileColors(rack,m);
     press(rack,m,metersKey);
     if (!output) {checkBanks(rack,m);return;}
     photographedMix(rack,m);

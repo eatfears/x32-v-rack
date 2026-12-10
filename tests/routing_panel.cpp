@@ -270,7 +270,8 @@ void captureRouting(const std::filesystem::path& directory) {
             for (int j:{0,6}) {
                 auto& tag=tags[busStrip+j];
                 tag.name=j ? "MON7 L" : "MON1 L";
-                tag.icon=1;tag.color=j ? 6 : 3;
+                tag.icon=52; // Ear icon assigned to the monitor buses on the photographed Rack.
+                tag.color=j ? 6 : 3;
             }
         }
         auto save=[&](const std::string& name,WORD minute,WORD second){
@@ -294,6 +295,11 @@ void captureRouting(const std::filesystem::path& directory) {
             require(rack.view().tab==i,"Capture correct routing page");
             const int id=section.tabs[i].id;
             save(names[id],preview ? 46 : 48,preview ? seconds[id] : 30);
+            if (preview && lcd::RoutingPage(id)==lcd::RoutingPage::out) {
+                press(enc2);press(enc6);
+                save("patch-out-invert-delay",46,seconds[id]);
+                press(enc2);press(enc6);
+            }
             if (preview && lcd::RoutingPage(id)==lcd::RoutingPage::input) save("block-input-214623",45,58);
             if (preview && lcd::RoutingPage(id)==lcd::RoutingPage::p16) {
                 press(enc6);save("patch-p16-iq",46,41);press(enc6);

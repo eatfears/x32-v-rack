@@ -169,6 +169,15 @@ void Canvas::selectorRing(int x, int y, int radius) {
             g.DrawArc(&stroke, bounds, tipAngle+dot*pitch-pitch/2, pitch/2);
     }
 }
+void Canvas::selectArrows413(int x, int y) {
+    constexpr int halfHeight = 14, headWidth = 7, shaftWidth = 3, shoulder = 6;
+    const Point points[] = {{x,y-halfHeight},{x+headWidth,y-shoulder},{x+shaftWidth,y-shoulder},
+                            {x+shaftWidth,y+shoulder},{x+headWidth,y+shoulder},{x,y+halfHeight},
+                            {x-headWidth,y+shoulder},{x-shaftWidth,y+shoulder},{x-shaftWidth,y-shoulder},
+                            {x-headWidth,y-shoulder}};
+    SolidBrush fill(rgb(colors.paper));
+    g.FillPolygon(&fill,points,int(std::size(points)));
+}
 void listRowFrame413(Canvas& c,int x,int y,int width,int height,bool focused,bool applied) {
     const auto& p=c.colors;
     const int inset=focused ? 2 : 1;
@@ -200,8 +209,10 @@ void footer413(Canvas& c, const Encoders& encoders, const std::array<float,6>& o
             if (e.position < 0) {
                 c.selectorRing(x+30,432,19);
                 c.text(e.name,x+57,403,52,23,type413::label,c.colors.paper);
-                c.box(x+57,431,52,18,c.colors.choiceField);
-                c.text(e.value,x+57,431,52,18,type413::value,c.colors.ink);
+                if (!e.value.empty()) {
+                    c.box(x+57,431,52,18,c.colors.choiceField);
+                    c.text(e.value,x+57,431,52,18,type413::value,c.colors.ink);
+                }
             } else {
                 knob413(c,x+27,432,e,origins[i]);
                 c.text(e.name,x+49,403,w-49,23,type413::label,c.colors.paper);

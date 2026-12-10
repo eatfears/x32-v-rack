@@ -4,16 +4,32 @@
 #include <type_traits>
 
 namespace {
-std::wstring auxRemapName(int code) {
-    if (!code) return L"Aux 1–6";
-    constexpr const wchar_t* names[] = {L"Local", L"AES50-A", L"AES50-B", L"Card", L"User In"};
-    return std::wstring(names[(code - 1) / 3]) + L" 1–" + std::to_wstring(2 + 2 * ((code - 1) % 3));
+std::wstring auxRemapName(int code, lcd::Profile profile) {
+    using x32::Bank;
+    if (!code) return profile==lcd::Profile::v4_13 ? L"Aux 1-6" : L"Aux 1–6";
+    constexpr Bank banks[]={Bank::local1,Bank::aesA1,Bank::aesB1,Bank::card1,Bank::userIn1};
+    constexpr int widths[]={2,4,6};
+    const int choices=int(std::size(widths));
+    return bankName(banks[(code-1)/choices],0,widths[(code-1)%choices],profile);
 }
 constexpr int userGroups[] = {0, 1, 33, 81, 129, 161, 167, 169, 185, 201, 207};
 constexpr const wchar_t* userGroupNames[] = {L"Off", L"Local", L"AES50-A", L"AES50-B", L"Card",
                                               L"Aux In", L"Talkback", L"Out", L"P16", L"Aux Out", L"Monitor"};
 int userGroup(int code) {
     return int(std::upper_bound(std::begin(userGroups), std::end(userGroups), code) - userGroups) - 1;
+}
+constexpr const wchar_t* userCategories413[] = {L"OFF", L"Local In", L"AES-50 A In", L"AES-50 B In", L"Card In",
+                                                 L"Aux In", L"Talkback", L"Output", L"P16 Out", L"Aux Out", L"Monitor"};
+std::wstring userSource413(int code, bool compact = false) {
+    const int group = userGroup(code);
+    if (!code) return compact ? L"-" : L"OFF";
+    if (code == 167 || code == 168 || code >= 207) return x32::patchSourceName(code);
+    constexpr const wchar_t* shortNames[] = {L"", L"Local", L"A", L"B", L"Card", L"Aux", L"TB",
+                                              L"Out", L"P16", L"AuxOut"};
+    auto label = std::wstring(compact ? shortNames[group] : userCategories413[group]);
+    if (!compact) label += L" ";
+    label += std::to_wstring(code-userGroups[group]+1);
+    return code > x32::localCount && code <= x32::channelCount ? L"[" + label + L"]" : label;
 }
 constexpr int categories[] = {x32::off,       x32::mainL,     x32::busOut,
                               x32::matrixOut, x32::directOut, x32::listenL};
@@ -228,7 +244,8 @@ void Rack::drawRouting(Gdiplus::Graphics& g, lcd::Canvas& canvas, const x32::Mix
                                       i * 800 / 6, 90, 132, 24, 15, canvas.colors.textInk, true);
             if (tab == 0 && i == 4) {
                 int active = mixer.inputPatch().auxRemap;
-                column(i, L"Aux In Remap", 16, routingPlayback == mixer.playback ? routingChoices[i].value_or(active) : active, active, auxRemapName);
+                column(i, L"Aux In Remap", 16, routingPlayback == mixer.playback ? routingChoices[i].value_or(active) : active,
+                       active, [&](int j){return auxRemapName(j,profile);});
             } else {
                 int base = tab == 6 ? 10 : tab == 5 ? 4 : 0;
                 int active = tab == 0 ? inputBankCode(mixer.inputPatch().banks[i]) : int(mixer.digital[base + i]);
@@ -336,31 +353,46 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
         c.box(x,y,w,25,p.well);
         c.text(name,x,y,w,25,type::compactHeading,p.paper);
     };
-    auto caption=[&](int x,int w,const std::wstring& name) {
-        c.text(name,x,110,w,25,type::caption,p.paper);
+    auto caption=[&](int x,int w,const std::wstring& name,const wchar_t* upper=nullptr,int bottom=132) {
+        if (upper) c.text(upper,x,bottom-34,w,15,type::caption,p.paper);
+        c.text(name,x,bottom-(upper ? 21 : 22),w,upper ? 16 : 25,type::caption,p.paper);
         const int left=x+10,right=x+w-10;
-        c.line(left,130,left,119,p.well);c.line(left,119,left+7,119,p.well);
-        c.line(right,130,right,119,p.well);c.line(right-7,119,right,119,p.well);
+        for (int side : {left,right}) {
+            c.line(side,bottom-2,side,bottom-13,p.well);
+            c.line(side,bottom-13,side+(side==left ? 7 : -7),bottom-13,p.well);
+        }
     };
     auto cursor=[&](int enc,int active,int idle,int context=0) {
         return routingChoices[enc] && routingOriginal[enc]==active && routingContext[enc]==context ? *routingChoices[enc] : idle;
     };
-    auto cell=[&](int x,int y,int w,const std::wstring& label,bool focus,bool applied) {
-        c.box(x,y,w,21,focus ? p.amber : p.border);
-        const int edge=focus ? 2 : 1;
-        c.box(x+edge,y+edge,w-2*edge,21-2*edge,applied ? p.selectedTap : p.tab);
-        c.text(label,x+3,y,w-6,21,type::label,p.paper,true);
+    constexpr int rowHeight=21;
+    auto cell=[&](int x,int y,int w,const std::wstring& label,bool focus,bool applied,bool left=true) {
+        lcd::listRowFrame413(c,x,y,w,rowHeight,focus,applied);
+        c.text(label,x+3,y,w-6,rowHeight,type::label,p.paper,left);
+    };
+    auto setting=[&](int x,int y,int w,const std::wstring& label) {
+        c.box(x,y,w,rowHeight+1,p.well);
+        c.box(x+1,y+1,w-2,rowHeight-1,p.face);
+        c.text(label,x,y,w,rowHeight,type::label,p.paper);
+    };
+    auto invert=[&](int x,int y,bool on) {
+        const auto fill=on ? p.amber : p.choiceField;
+        c.box(x,y,20,20,fill);
+        c.ellipse(x+4,y+4,12,12,fill,p.well);
+        c.line(x+4,y+16,x+16,y+4,p.well,1.5f);
+        c.text(L"INVERT",x+24,y,64,20,type::caption,p.paper,true);
     };
     constexpr int visible=12;
-    auto list=[&](int x,int w,int count,int selected,int active,auto label,int top=136) {
+    auto list=[&](int x,int w,int count,int selected,int active,auto label,int top=136,int minRows=0) {
         const int first=std::max(0,selected-visible+1);
-        for (int j=first;j<std::min(count,first+visible);++j)
-            cell(x,top+(j-first)*20+(j-first)/3,w,label(j),j==selected,j==active);
+        for (int j=first;j<std::min(std::max(count,minRows),first+visible);++j)
+            cell(x,top+(j-first)*20+(j-first)/3,w,j<count ? std::wstring(label(j)) : L"",j==selected,j==active);
     };
     auto selectKey=[&](int i,const wchar_t* action) {arrows[i]=true;keys[i].button=action;};
     auto range=[](int start,int size) {return std::to_wstring(start+1)+L"-"+std::to_wstring(start+size);};
     auto signal=[&](int code) {
         if (code==off) return std::wstring(L"OFF");
+        if (code==mainMono) return std::wstring(L"Main M/C");
         if (code>=busOut && code<matrixOut) return L"MixBus "+std::to_wstring(code-busOut+1);
         return signalName(code);
     };
@@ -379,8 +411,8 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
                              int(xlr ? m.xlrBanks[i] : m.digital[base+i]);
             const int selected=input && routingPlayback!=m.playback ? active : cursor(i,active,active);
             list(x,w,aux ? 16 : input ? inputBankCount : outputBankCount,selected,active,[&](int j) {
-                if (aux) return auxRemapName(j);
-                return bankName(input ? inputBank(j) : Bank(j),xlr ? 4*(i%2) : 0,xlr ? 4 : 8);
+                if (aux) return auxRemapName(j,profile);
+                return bankName(input ? inputBank(j) : Bank(j),xlr ? 4*(i%2) : 0,xlr ? 4 : bankSize,profile);
             },138);
             selectKey(i,L"CONNECT");
         }
@@ -419,8 +451,8 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
             for (int j=first;j<first+8;++j) {
                 int code=m.bankSource(card ? m.digital[j/8] : m.xlrBanks[j/4],j%8);
                 int index=outputPatchIndex(code),y=218+(j-first)*20;
-                cell(539,y,36,std::to_wstring(j+1),j==focus,false);
-                cell(575,y,116,index<0 ? patchSourceName(code) : signal(m.outputs[index].signal),j==focus,false);
+                cell(539,y,36,std::to_wstring(j+1),j==focus,false,false);
+                cell(575,y,116,index<0 ? userSource413(code) : m.outputs[index].signal ? signal(m.outputs[index].signal) : L"",j==focus,false);
                 cell(691,y,101,index<0 || !m.outputs[index].signal ? L"" : tapName(m.outputs[index].tap),j==focus,false);
             }
             keys[5]={L"Scroll",{},L"ASSIGN"};
@@ -438,29 +470,41 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
             const int slot=output ? userOutputSlot : userInputSlot,slots=output ? int(m.userOut.size()) : int(m.userIn.size());
             auto source=[&](int i){return output ? m.userOut[i] : m.userIn[i];};
             int active=source(slot),focus=cursor(output ? 5 : 2,active,0);
-            caption(7,122,L"USER SLOT");caption(138,121,output ? L"USER OUTPUT" : L"USER INPUT");
-            cell(7,136,122,L"INPUT",!output,!output);
-            cell(7,162,122,L"OUTPUT",output,output);
-            for (int i=0;i<slots/8;++i) cell(7,200+i*25,122,range(i*8,8),slot/8==i,slot/8==i);
+            caption(7,122,L"SLOT",L"USER");caption(138,121,output ? L"OUTPUT" : L"INPUT",L"USER");
+            auto slotSelector=[&](int top,int rows,int selected,auto label) {
+                constexpr int x=8,width=121,height=26;
+                c.box(x,top,width,rows*height,p.tab);
+                c.box(x+1,top+1,width-2,rows*height-2,p.well);
+                for (int i=0;i<rows;++i) {
+                    const int y=top+i*height;
+                    if (i==selected) {
+                        c.box(x,y,width,height,p.choiceField);
+                        c.box(x+1,y+1,width-2,height-2,p.amber);
+                    }
+                    c.text(label(i),x,y,width,height,type::value,i==selected ? p.ink : p.paper);
+                }
+            };
+            slotSelector(136,2,layer,[](int i){return i ? L"OUTPUT" : L"INPUT";});
+            slotSelector(200,slots/bankSize,slot/bankSize,[&](int i){return range(i*bankSize,bankSize);});
             list(138,121,slots,slot,slot,[&](int i){return std::wstring(output ? L"Out " : L"In ")+
-                std::to_wstring(i+1)+L": "+(source(i) ? patchSourceName(source(i)) : L"-");});
+                std::to_wstring(i+1)+L" : "+userSource413(source(i),true);});
             caption(279,121,L"CATEGORY");caption(408,121,output ? L"OUT SIGNAL" : L"IN SIGNAL");caption(537,121,L"SETTING");
-            list(279,121,output ? 11 : 7,userGroup(focus),userGroup(active),[](int i){return userGroupNames[i];});
-            list(408,121,output ? 209 : 169,focus,active,patchSourceName);
-            cell(537,136,121,patchSourceName(active),false,false);
+            list(279,121,output ? 11 : 7,userGroup(focus),userGroup(active),[](int i){return userCategories413[i];},136,11);
+            list(408,121,output ? 209 : 169,focus,active,[](int i){return userSource413(i);});
+            setting(537,136,121,userSource413(active));
             selectKey(0,output ? L"OUTPUT" : L"INPUT");keys[0].leftChoice=L"INPUT";keys[0].rightChoice=L"OUTPUT";
             selectKey(1,L"NEXT");selectKey(2,L"");selectKey(3,L"ASSIGN");
         } else {
             const auto& route=m.outputs[outputIndex()];
             int focus=cursor(3,route.signal,0);
-            caption(8,121,aux ? L"AUX OUTPUT" : p16 ? L"P16 OUTPUT" : L"ANALOG OUTPUT");
+            caption(8,121,p16 ? L"P16 OUTPUT" : L"OUTPUT",aux ? L"AUX" : p16 ? L"ULTRANET" : L"ANALOG");
             caption(151,119,L"SETTING");
             list(8,121,aux ? 8 : 16,outputNumber,outputNumber,[&](int i)->std::wstring {
                 if (aux && i>=6) return i==6 ? L"* AES/EBU L" : L"* AES/EBU R";
                 if (p16) return channelNumber(i)+L"   "+(m.outputs[p16Patch+i].signal ? signal(m.outputs[p16Patch+i].signal) : L"-");
                 return std::wstring(aux ? L"AUX Out " : i>=8 ? L"* Output " : L"Output ")+std::to_wstring(i+1);
             });
-            cell(151,136,119,signal(route.signal),false,false);
+            setting(151,136,119,signal(route.signal));
             selectKey(0,L"NEXT");
             if (p16) keys[5].button=L"EDIT iQ SETUP";
             if (iq) {
@@ -477,34 +521,52 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
                 list(279,121,7,cursor(2,speaker.speaker,speaker.speaker),speaker.speaker,[&](int i){return types[i];});
                 list(408,121,5,cursor(3,speaker.eq,speaker.eq),speaker.eq,[&](int i){return curves[i];});
                 list(537,121,speaker.modelCount[speaker.speaker],cursor(4,speaker.model,speaker.model,speaker.speaker),speaker.model,
-                     [&](int i){return models[speaker.speaker][i];});
-                c.check(434,248,L"INVERT",route.invert);
+                     [&](int i){return models[speaker.speaker][i];},136,int(std::size(models[0])));
+                invert(435,249,route.invert);
                 c.text(L"Names and icons of products are solely",286,282,260,19,type::detail,p.paper);
                 c.text(L"for giving an idea about the sound profile.",282,301,270,19,type::detail,p.paper);
                 c.text(L"Designs and trademarks are property of",283,330,268,18,type::detail,p.paper);
                 c.text(L"their respective owners, who are",283,347,268,18,type::detail,p.paper);
                 c.text(L"in no way affiliated with Music Group.",283,364,268,18,type::detail,p.paper);
                 int group=cursor(1,speaker.group,speaker.group);
-                c.text(L"SPEAKER GROUP",151,282,121,27,type::caption,p.paper);
-                list(151,121,3,group,speaker.group,[&](int i){return groups[i];},315);
-                keys[1]={L"Select",groups[group],L"SET"};
+                caption(151,119,L"GROUP",L"SPEAKER",315);
+                for (int i=0;i<int(std::size(groups));++i) {
+                    const int y=316+i*rowHeight;
+                    if (i==group) {
+                        c.box(151,y,119,rowHeight,p.amber);
+                        c.box(153,y+2,115,rowHeight-4,p.face);
+                    }
+                    const auto fill=i==speaker.group ? p.amber : p.well;
+                    c.ellipse(174,y+4,12,12,fill,fill);
+                    if (i==speaker.group) {
+                        c.line(177,y+10,180,y+13,p.well);
+                        c.line(180,y+13,184,y+7,p.well);
+                    }
+                    c.text(groups[i],190,y,46,rowHeight,type::label,p.paper);
+                }
+                keys[1]={L"Select",group ? groups[group] : L"Off",L"SET"};
                 selectKey(2,L"ASSIGN");selectKey(3,L"SET");selectKey(4,L"SET");keys[5].lit=true;
             } else {
                 if (route.signal) {
-                    cell(151,157,119,tapName(route.tap),false,false);
+                    setting(151,157,119,std::wstring(tapName(route.tap))+(route.followMute ? L" +M" : L""));
                     const int strip = route.signal>=directOut && route.signal<listenL ? route.signal-directOut :
-                                      route.signal>=busOut && route.signal<directOut ? busStrip+route.signal-busOut : -1;
+                                      route.signal>=busOut && route.signal<directOut ? busStrip+route.signal-busOut :
+                                      route.signal==mainMono ? monoStrip : route.signal<=mainR ? stereoStrip : -1;
                     if (strip>=0) {
                         const auto& tag=setup.strips[strip];
-                        c.box(151,178,119,69,p.background);
-                        c.stripIcon(tag.icon,Gdiplus::Rect(182,185,48,53),true);
-                        c.box(260,180,8,65,lcd::stripColors[tag.color%8]);
-                        c.text(std::wstring(tag.name.begin(),tag.name.end()),151,248,119,22,type::label,p.paper);
+                        c.box(151,178,119,70,p.well);
+                        c.box(153,180,114,66,p.background);
+                        c.stripIcon(tag.icon,Gdiplus::Rect(180,187,52,52),true);
+                        c.box(258,180,9,66,lcd::stripColors[tag.color%8]);
+                        setting(151,247,119,std::wstring(tag.name.begin(),tag.name.end()));
                     }
                 }
-                c.check(155,279,L"INVERT",route.invert);
+                invert(156,279,route.invert);
                 caption(279,121,L"CATEGORY");caption(408,121,L"OUT SIGNAL");
-                list(279,121,6,category(focus),category(route.signal),[&](int i){return aux && outputNumber<6 && !i ? L"Insert" : categoryNames[i];});
+                list(279,121,6,category(focus),category(route.signal),[&](int i){
+                    if (categories[i]==listenL) return L"Monitor/TB";
+                    return aux && outputNumber<6 && !i ? L"Insert" : categoryNames[i];
+                });
                 list(408,121,signalCount,focus,route.signal,[&](int i){return aux && outputNumber<6 && !i ? std::wstring(L"Insert") : signal(i);});
                 keys[1].button=L"INVERT";selectKey(2,L"");selectKey(3,L"ASSIGN");
                 if (focus) {
@@ -515,7 +577,7 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
                 }
                 if (pageId==Page::out) {
                     const auto& delay=m.outputDelays[outputNumber];float ms=delay.tenths/10.f;
-                    c.text(L"DELAY",696,136,80,24,type::caption,p.paper);
+                    lcd::button413(c,708,138,49,L"DELAY",delay.on);
                     lcd::value413(c,708,166,45,decimal(ms*1.125f),L"ft");
                     lcd::value413(c,708,188,45,decimal(ms*0.343f,2),L"m");
                     lcd::value413(c,708,210,45,decimal(ms),L"ms");
@@ -532,7 +594,7 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
         for (int i=0;i<int(conversion.patch.banks.size());++i) {
             const int y=186+i*27;
             c.text(L"User In "+range(i*8,8),135,y,208,26,type::label,p.paper);
-            c.text(bankName(conversion.patch.banks[i]),372,y,285,26,type::label,p.paper);
+            c.text(bankName(conversion.patch.banks[i],0,bankSize,profile),372,y,285,26,type::label,p.paper);
         }
         c.text(L"UTILITY: Cancel",125,296,550,24,type::caption,p.paper);
         arrows={};keys={};keys[5].button=L"CONVERT";
@@ -550,8 +612,8 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
     }
     for (int i=0;i<6;++i) if (arrows[i]) {
         int x=i*800/6;
-        c.text(L"↕",x+8,409,40,44,31,p.paper,true);
-        c.text(L"Select",x+49,405,82,27,type::label,p.paper);
+        c.selectArrows413(x+29,433);
+        c.text(L"Select",x+49,403,73,27,type::label,p.paper);
     }
 }
 

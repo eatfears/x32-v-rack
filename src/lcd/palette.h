@@ -76,7 +76,7 @@ namespace color413 {
 inline constexpr std::uint32_t routeActive = 0x83cee8;
 inline constexpr std::uint32_t noisePink = 0xea8bdc;
 }
-inline constexpr Palette monitor413Palette = [] {
+inline constexpr Palette palette413 = [] {
     Palette p;
     p.background = 0x11151c;
     p.face = 0x647590;
@@ -88,18 +88,6 @@ inline constexpr Palette monitor413Palette = [] {
     p.clipUnlit = 0x8a302f;
     p.meterAmberUnlit = 0x938836;
     p.meterGreenUnlit = 0x357942;
-    return p;
-}();
-// The full-height meter pages use lighter wells than the status header.
-inline constexpr Palette meters413Palette = [] {
-    auto p=monitor413Palette;
-    p.face=0x8c9fc1;
-    p.tab=0x5c7098;
-    p.well=0x435779;
-    p.clipUnlit=0x99325e;
-    p.meterAmberUnlit=0xb3b963;
-    p.meterGreenUnlit=0x46a55b;
-    p.meterGreenLit=0x8ce878;
     return p;
 }();
 } // namespace lcd

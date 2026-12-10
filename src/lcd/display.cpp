@@ -238,6 +238,7 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
     c.textRight(time,667,0,91,44,28,p.amber,true);
     c.text(seconds,758,12,42,30,17,p.amber,true,true);
     const auto list = lcd::section(profile,page);
+    const auto tabText = [&](bool active) { return active ? p.paper : p.border; };
     if (page == routingKey) {
         const bool block = lcd::routingPage(profile,tab) <= lcd::RoutingPage::xlr;
         const int groupX = block ? 97 : 263, start = block ? 0 : 5, end = block ? 5 : list.count;
@@ -248,12 +249,12 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
             const int w=list.tabs[i].width;
             c.box(x,46,w,33,i==tab ? p.amber : p.face);
             if (i==tab) c.box(x+3,49,w-6,27,p.well);
-            c.text(list.tabs[i].title,x,46,w,33,type::heading,i==tab ? p.paper : p.border);
+            c.text(list.tabs[i].title,x,46,w,33,type::heading,tabText(i==tab));
             x+=w;
         }
         const int other=block ? x+8 : 98;
         c.box(other,50,154,27,p.tab);
-        c.text(block ? L"PATCH POINTS" : L"BLOCK ROUTING",other,50,154,27,type::compactHeading,p.border);
+        c.text(block ? L"PATCH POINTS" : L"BLOCK ROUTING",other,50,154,27,type::compactHeading,tabText(false));
         return;
     }
     int x = 97;
@@ -261,7 +262,7 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
         const auto& item=list.tabs[i];
         const int top=i==tab ? 47 : 51;
         c.box(x,top,item.width-1,78-top,i==tab ? p.face : p.tab);
-        c.text(item.title,x,top,item.width-1,78-top,i==tab ? type::activeTab : type::heading,p.paper);
+        c.text(item.title,x,top,item.width-1,78-top,i==tab ? type::activeTab : type::heading,tabText(i==tab));
         x+=item.width;
     }
 }
@@ -273,15 +274,11 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
     wchar_t elapsed[32];
     swprintf_s(elapsed,L"%02u:%02u:%02u",recordSeconds/3600,recordSeconds/60%60,recordSeconds%60);
     if (profile == lcd::Profile::v4_13 && (page == monitorKey || page == metersKey || page == routingKey) && notice.empty()) {
-        lcd::Canvas preview(g, stripIcons.get(), lcd::monitor413Palette);
+        lcd::Canvas preview(g, stripIcons.get(), lcd::palette413);
         drawHeader413(preview,mixer,now,elapsed);
-        if (page == routingKey) {
-            lcd::Canvas body(g,stripIcons.get(),lcd::meters413Palette);
-            drawRouting413(g,body,mixer,connections);
-        } else if (page == metersKey) {
-            lcd::Canvas body(g,stripIcons.get(),lcd::meters413Palette);
-            drawMeters413(body,mixer);
-        } else drawMonitor(preview,mixer);
+        if (page == routingKey) drawRouting413(g,preview,mixer,connections);
+        else if (page == metersKey) drawMeters413(preview,mixer);
+        else drawMonitor(preview,mixer);
         return;
     }
     canvas.status(x32::stripName(headerStrip), !tag.name.empty() ? std::wstring(tag.name.begin(),tag.name.end()) :

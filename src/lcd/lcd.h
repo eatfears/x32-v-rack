@@ -48,6 +48,7 @@ public:
     void dial(int x, int y, int radius, float position, float origin = 0.f, float trackWidth = 3.f,
               std::optional<DWORD> face = std::nullopt, bool positionMarker = false);
     void selectorRing(int x, int y, int radius);
+    void selectArrows413(int x, int y);
     void meter(int x, int y, int w, int h, float db);
     void meterLabels(int x, int y, int w, int h, int fontSize, DWORD color, bool compact);
     void gainReduction(int x, int y, int w, int h, float db, int rows, int dbPerRow);

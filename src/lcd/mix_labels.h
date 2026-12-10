@@ -1,4 +1,5 @@
 #pragma once
+#include "profile.h"
 #include "signal/mixer.h"
 #include <cwchar>
 #include <string>
@@ -18,19 +19,24 @@ inline std::wstring patchSourceName(int code) {
     auto text = std::wstring(names[group]) + L" " + std::to_wstring(code - first[group] + 1);
     return code >= 17 && code <= 32 ? L"[" + text + L"]" : text;
 }
-inline std::wstring bankName(Bank bank, int offset = 0, int width = 8) {
+inline std::wstring bankName(Bank bank, int offset = 0, int width = bankSize,
+                             lcd::Profile profile = lcd::Profile::classic) {
+    const bool rack413 = profile == lcd::Profile::v4_13;
+    const wchar_t* dash = rack413 ? L"-" : L"–";
     if (bank == Bank::auxMonitor || bank == Bank::auxTalk) {
-        if (width == 4 && !offset) return bank == Bank::auxTalk ? L"Aux In 1–4" : L"Aux Out 1–4";
-        return std::wstring(L"Aux ") + (offset ? L"5–6/" : L"1–6/") + (bank == Bank::auxTalk ? L"TB" : L"Mon");
+        if (width == 4 && !offset)
+            return std::wstring(bank == Bank::auxTalk ? L"Aux In 1" : L"Aux Out 1") + dash + L"4";
+        const auto prefix = rack413 && bank == Bank::auxTalk ? L"AuxIn " : L"Aux ";
+        return std::wstring(prefix) + (offset ? L"5" : L"1") + dash + L"6/" + (bank == Bank::auxTalk ? L"TB" : L"Mon");
     }
-    int i = int(bank);
-    constexpr int starts[] = {0,4,10,16,20,22,26,32};
-    constexpr const wchar_t* names[] = {L"Local",L"AES50-A",L"AES50-B",L"Card",L"Out",L"P16",L"User Out",L"User In"};
-    int group = 7;
-    while (i < starts[group]) --group;
-    int first = 1 + (i - starts[group]) * 8 + offset;
-    auto text = std::wstring(names[group]) + L" " + std::to_wstring(first) + L"–" + std::to_wstring(first + width - 1);
-    return i == 2 || i == 3 ? L"[" + text + L"]" : text;
+    constexpr Bank starts[] = {Bank::local1,Bank::aesA1,Bank::aesB1,Bank::card1,Bank::out1,Bank::p16_1,Bank::userOut1,Bank::userIn1};
+    const wchar_t* names[] = {L"Local ",rack413 ? L"AES50 A" : L"AES50-A ",rack413 ? L"AES50 B" : L"AES50-B ",
+                              L"Card ",rack413 ? L"Output " : L"Out ",L"P16 ",L"User Out ",L"User In "};
+    int group = int(std::size(starts)) - 1;
+    while (bank < starts[group]) --group;
+    int first = 1 + (int(bank) - int(starts[group])) * bankSize + offset;
+    auto text = names[group] + std::to_wstring(first) + dash + std::to_wstring(first + width - 1);
+    return bank == Bank::local17 || bank == Bank::local25 ? L"[" + text + L"]" : text;
 }
 inline std::wstring stripName(int i) {
     if (i < auxStrip) return L"Ch " + channelNumber(i);
