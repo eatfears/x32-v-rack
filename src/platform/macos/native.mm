@@ -35,6 +35,9 @@ std::filesystem::path nativeResource(int id) {
     case ID_FX_CONTROL_FACES:
         file = "lcd/fx-control-faces.jpg";
         break;
+    case ID_RACK_FRONT_THUMBNAIL:
+        file = "lcd/rack-front-thumbnail.png";
+        break;
     case ID_STRIP_ICONS:
         file = "lcd/strip-icons.png";
         break;

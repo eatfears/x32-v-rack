@@ -10,6 +10,7 @@ class ShowStore {
     ShowStore(const ShowStore&) = delete;
     ShowStore& operator=(const ShowStore&) = delete;
     Show open();
+    Show openExisting();
     void save(const Show& show);
   private:
     std::filesystem::path folder;

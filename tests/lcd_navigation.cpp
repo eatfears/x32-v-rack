@@ -180,6 +180,63 @@ void metersPreview() {
     require(rack.onMeters() && rack.view().tab==0,"Return to Classic meters");
 }
 
+void setupPreview() {
+    using namespace rackart;
+    Rack rack;
+    x32::Mixer mixer;
+    rack.setLcdProfile(lcd::Profile::v4_13,mixer);
+    auto press=[&](ControlId id) {
+        const auto& c=controls[id];
+        rack.press(c.x,c.y,mixer);
+        rack.release(c.x,c.y,mixer);
+    };
+    auto turn=[&](ControlId id,int steps) {
+        const auto& c=controls[id];
+        rack.turn(c.x,c.y,steps,mixer);
+    };
+    press(setupKey);
+    for (int i=0;i<2;++i) press(pageRight);
+    turn(enc5,5);press(enc5);
+    require(rack.consoleSetup().midiIoEnable()&(1<<9),"Remote receive pan uses the OSC Rx bit");
+    press(pageRight);
+    press(enc1);
+    rack.consoleSetup().assignAddress(0,{192,168,0,66});
+    turn(enc5,1);
+    press(pageRight);press(pageLeft);
+    require(!rack.consoleSetup().addressDraft && rack.consoleSetup().addresses[0][3]==66,"Discard IP draft");
+    turn(enc5,1);press(enc6);
+    require(rack.consoleSetup().addresses[0][3]==67,"Assign static IP");
+    press(pageRight);
+    turn(enc2,4);press(enc2);
+    turn(enc3,2);press(enc3);
+    turn(enc5,2);press(enc5);
+    press(enc6);turn(enc5,1);press(enc5);press(enc6);
+    press(homeKey);
+    auto saved=std::make_unique<Settings>();
+    saved->view=rack.view();
+    auto restored=decodeSettings(encodeSettings(*saved));
+    Rack restarted;
+    restarted.restoreView(restored.view,mixer);
+    const auto& tag=restarted.consoleSetup().strips[restarted.displayStrip];
+    require(restarted.view().page==homeKey && tag.name=="BDB" && tag.icon==2 && tag.color==12,
+            "HOME restores the strip configured with the SETUP encoders");
+    press(setupKey);
+    for (int i=0;i<5;++i) press(pageRight);
+    turn(enc1,1);press(layerDown);turn(enc5,1);press(enc5);
+    require(mixer.headAmp[15]==5 && mixer.phantom[15] && !mixer.channels[15].processing.trimStep,
+            "Second local bank and second layer address HA16");
+    turn(enc1,1);turn(enc5,1);press(enc5);
+    require(mixer.headAmp[15]==5 && mixer.phantom[15],"Unavailable bank leaves local HA untouched");
+    press(pageRight);
+    turn(enc2,2);
+    require(mixer.cardMode==0,"Card mode staged");
+    press(enc2);saved->mixer=mixer;
+    require(decodeSettings(encodeSettings(*saved)).mixer.cardMode==2,"X-USB mode persisted");
+    rack.setLcdProfile(lcd::Profile::classic,mixer);
+    require(rack.view().tab==6 && rack.view().page==setupKey,"Return to Classic Card");
+}
+
+
 void profileSwitch() {
     using namespace rackart;
     Rack rack;
@@ -213,6 +270,7 @@ void profileSwitch() {
     require(reopened.view().page == routingKey && reopened.view().tab == 1, "Return to Classic");
 
     // In v28 the same saved number (5) was the index of AES50-A.
+    bytes.resize(bytes.rfind('\n')); // v33 SETUP settings.
     bytes.resize(bytes.rfind('\n')); // v32 iQ settings.
     bytes.resize(bytes.rfind('\n')); // v31 meter settings.
     bytes.resize(bytes.rfind(' ', bytes.find_last_not_of(' ')) + 1); // PFL dim (v30).
@@ -242,6 +300,7 @@ int main() {
         profileSwitch();
         monitorPreview();
         metersPreview();
+        setupPreview();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

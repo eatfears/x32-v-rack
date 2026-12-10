@@ -12,8 +12,8 @@ inline LONGLONG calendarTicks(const SYSTEMTIME& time) {
     return (LONGLONG(file.dwHighDateTime) << 32) | file.dwLowDateTime;
 }
 inline constexpr LONGLONG ticksPerMinute = 600000000;
-inline SYSTEMTIME shiftedTime(const SYSTEMTIME& local, int minutes) {
-    const auto ticks = calendarTicks(local) + minutes * ticksPerMinute;
+inline SYSTEMTIME shiftedTime(const SYSTEMTIME& local, int minutes, int seconds = 0) {
+    const auto ticks = calendarTicks(local) + minutes * ticksPerMinute + seconds * (ticksPerMinute / 60);
     FILETIME file{DWORD(ticks), DWORD(ULONGLONG(ticks) >> 32)};
     SYSTEMTIME result{};
     return FileTimeToSystemTime(&file, &result) ? result : local;

@@ -161,11 +161,11 @@ void frames(const fs::path& directory) {
 void confirmationKeys() {
     auto panel=std::make_unique<Panel>();
     auto& p=*panel;
-    p.press(setupKey);p.press(pageRight);
+    p.press(setupKey);
     p.mix.headAmp[0]=75;
-    p.press(enc1);p.press(pageRight);p.press(pageLeft);
-    check(p.rack.view().tab==1 && p.mix.headAmp[0]==75,"PAGE keys leave initialization pending");
-    p.press(enc1);p.press(enc1);p.press(enc6);
+    p.press(enc3);p.press(pageRight);p.press(pageLeft);
+    check(p.rack.view().tab==0 && p.mix.headAmp[0]==75,"PAGE keys leave initialization pending");
+    p.press(enc1);p.press(enc3);p.press(enc6);
     check(p.mix.headAmp[0]==0,"initializer accepts encoder confirmation");
     p.press(libraryKey);
     p.rack.restoreLibrary({});

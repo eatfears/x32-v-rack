@@ -18,6 +18,8 @@ constexpr Tab effects[] = {{0,L"home"}, {1,L"fx1",60}, {2,L"fx2",60}, {3,L"fx3",
                            {5,L"fx5",60}, {6,L"fx6",60}, {7,L"fx7",60}, {8,L"fx8",60}};
 constexpr Tab setup[] = {{0,L"global",79}, {1,L"config",75}, {2,L"remote",87}, {3,L"network",97},
                          {4,L"scribble strip",142}, {5,L"preamps",99}, {6,L"card",62}};
+constexpr Tab setup413[] = {{0,L"GLOBAL",96},{1,L"CONFIG",84},{2,L"REMOTE",96},{3,L"NETWORK",114},
+                            {4,L"NAME/ICON",125},{5,L"PREAMPS",111},{6,L"CARD",76}};
 constexpr Tab monitor[] = {{0,L"monitor"}, {1,L"talkback A",111}, {2,L"talkback B",111}, {3,L"oscillator"}};
 constexpr Tab monitor413[] = {{0,L"MONITOR",105}, {1,L"TALKBACK A",135}, {2,L"TALKBACK B",135}, {3,L"OSCILLATOR",136}};
 constexpr Tab scenes[] = {{0,L"home",101}, {5,L"MIDI"}, {3,L"param safe",116}, {4,L"chan safe",121}};
@@ -50,6 +52,7 @@ Section classicSection(int page) {
 Section section(Profile profile, int page) {
     switch (profile) {
     case Profile::v4_13:
+        if (page == rackart::setupKey) return listed(setup413);
         if (page == rackart::homeKey) return listed(home413);
         if (page == rackart::scenesKey) return listed(scenes413);
         if (page == rackart::routingKey) return listed(routing413);

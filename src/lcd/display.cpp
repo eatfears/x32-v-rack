@@ -188,7 +188,8 @@ void Rack::screen(Graphics &g, const x32::Mixer &mixer, const x32::Connections& 
 
 void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTIME& now, const wchar_t* elapsed) const {
     namespace type = lcd::type413;
-    const auto& tag = setup.strips[displayStrip];
+    const int strip = page==setupKey && tab==4 ? setupStrip : displayStrip;
+    const auto& tag = setup.strips[strip];
     const auto& p = c.colors;
     c.box(0,0,800,480,p.background);
     c.box(0,0,92,77,p.tab);
@@ -197,7 +198,7 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
     c.box(65,7,12,14,p.tab);
     c.text(L"C",65,6,12,16,type::detail,p.paper);
     c.box(83,0,8,77,lcd::stripColors[tag.color % 8]);
-    auto name = displayStrip < x32::channelCount ? L"CH" + std::to_wstring(displayStrip+1) : x32::stripName(displayStrip);
+    auto name = strip < x32::channelCount ? L"CH" + std::to_wstring(strip+1) : x32::stripName(strip);
     c.text(name,4,29,77,24,type::heading,p.paper,true);
     c.line(4,54,79,54,p.border);
     c.text(std::wstring(tag.name.begin(),tag.name.end()),4,54,77,22,type::label,p.paper,true);
@@ -240,7 +241,8 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
         c.text(field,x+15,y,67,21,type::detail,p.paper,true);
     }
     wchar_t time[8], seconds[4];
-    swprintf_s(time,L"%02d:%02d",now.wHour,now.wMinute);
+    const int hour=(setup.extraPreferences&1) ? (now.wHour+11)%12+1 : now.wHour;
+    swprintf_s(time,L"%02d:%02d",hour,now.wMinute);
     swprintf_s(seconds,L":%02d",now.wSecond);
     c.box(667,0,133,44,p.tab);
     c.textRight(time,667,0,91,44,28,p.amber,true);
@@ -282,10 +284,11 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
     const auto& tag = setup.strips[headerStrip];
     wchar_t elapsed[32];
     swprintf_s(elapsed,L"%02u:%02u:%02u",recordSeconds/3600,recordSeconds/60%60,recordSeconds%60);
-    if (profile == lcd::Profile::v4_13 && (page == monitorKey || page == metersKey || page == routingKey || page==scenesKey) && notice.empty()) {
+    if (profile == lcd::Profile::v4_13 && (page == monitorKey || page == metersKey || page == routingKey || page==scenesKey || page==setupKey) && notice.empty()) {
         lcd::Canvas preview(g, stripIcons.get(), lcd::palette413);
         drawHeader413(preview,mixer,now,elapsed);
-        if (page == scenesKey) drawScenes413(preview);
+        if (page == setupKey) drawSetup413(g,preview,mixer,now);
+        else if (page == scenesKey) drawScenes413(preview);
         else if (page == routingKey) drawRouting413(g,preview,mixer,connections);
         else if (page == metersKey) drawMeters413(preview,mixer);
         else drawMonitor(preview,mixer);

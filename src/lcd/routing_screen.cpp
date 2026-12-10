@@ -339,6 +339,17 @@ void Rack::drawRouting(Gdiplus::Graphics& g, lcd::Canvas& canvas, const x32::Mix
     }
     for (int i = 0; i < 6; ++i) canvas.encoder(i, legends[i]);
 }
+void Rack::drawXUsbCard413(Gdiplus::Graphics& g,lcd::Canvas& c,int x,int y) const {
+    const auto& p=c.colors;
+    c.panel(x,y,210,39,p.tab,4);
+    c.panel(x+12,y+2,186,35,p.background,3);
+    for (int offset:{5,203}) c.ellipse(x+offset,y+17,4,4,p.paper,p.border);
+    if (xUsbLogo) g.DrawImage(xUsbLogo.get(),Gdiplus::Rect(x+40,y+10,64,19));
+    c.ellipse(x+118,y+23,5,5,p.cardLed,p.border);
+    c.panel(x+137,y+13,18,18,p.paper,2);
+    c.box(x+141,y+17,10,9,p.well);
+}
+
 void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer& m,
                           const x32::Connections& connections) const {
     using namespace x32;
@@ -437,13 +448,7 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
                 auto& mode=Mixer::usbChannels[m.cardMode];
                 c.text(L"X-USB   "+std::to_wstring(mode[0])+L"in/"+std::to_wstring(mode[1])+L"out USB Card",
                        539,114,253,26,type::label,p.paper);
-                c.panel(560,142,210,39,p.tab,4);
-                c.panel(572,144,186,35,p.background,3);
-                for (int x:{565,763}) c.ellipse(x,159,4,4,p.paper,p.border);
-                if (xUsbLogo) g.DrawImage(xUsbLogo.get(),Gdiplus::Rect(600,152,64,19));
-                c.ellipse(678,165,5,5,p.cardLed,p.border);
-                c.panel(697,155,18,18,p.paper,2);
-                c.box(701,159,10,9,p.well);
+                drawXUsbCard413(g,c,560,142);
             }
             heading(539,253,L"OUTPUT PATCH OVERVIEW",192);
             int focus=std::min(overviewSlot,card ? 31 : 7);

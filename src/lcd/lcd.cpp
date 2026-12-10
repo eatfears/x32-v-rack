@@ -190,6 +190,13 @@ void Canvas::panIndicator413(int x, int y, int w, int h, int pan) {
 void Canvas::actionIcon413(int x,int y,ActionIcon icon) {
     constexpr int halfHeight = 14, headWidth = 7, shaftWidth = 3, shoulder = 6;
     if (icon==ActionIcon::none) return;
+    if (icon==ActionIcon::clock) {
+        Pen rim(rgb(colors.paper),3);
+        g.DrawEllipse(&rim,x-18,y-18,36,36);
+        line(x,y-14,x,y,colors.paper,3);
+        line(x,y,x-9,y+10,colors.paper,3);
+        return;
+    }
     SolidBrush fill(rgb(colors.paper));
     if (icon==ActionIcon::skip || icon==ActionIcon::undo) {
         constexpr int radius=11;
@@ -284,7 +291,7 @@ void Encoder::separateUnit() {
     }
 }
 void knob413(Canvas& c, int x, int y, const Encoder& e, float origin) {
-    const bool marker=e.arcOrigin ? e.position==*e.arcOrigin : e.unit==L"Hz";
+    const bool marker=e.positionMarker || (e.arcOrigin ? e.position==*e.arcOrigin : e.unit==L"Hz");
     c.dial(x,y,18,e.position,e.arcOrigin.value_or(origin),4.f,c.colors.paper,marker);
 }
 

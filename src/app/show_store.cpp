@@ -91,6 +91,11 @@ unsigned long long readState(const fs::path& path,Show& show,std::array<std::str
 bool multiline(const std::string& value) { return value.find_first_of("\r\n")!=std::string::npos; }
 }
 
+Show ShowStore::openExisting() {
+    if (!fs::is_regular_file(folder/manifest) || !fs::is_regular_file(folder/stateFile)) invalidState();
+    return open();
+}
+
 Show ShowStore::open() {
     fs::create_directories(folder);
     FolderLock lock(folder);

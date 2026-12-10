@@ -111,6 +111,7 @@ if(WIN32 OR APPLE)
     src/lcd/scenes_screen.cpp
     src/lcd/scenes_413.cpp
     src/lcd/setup_screen.cpp
+    src/lcd/setup_413.cpp
     src/lcd/usb_screen.cpp
   )
   target_link_libraries(x32_panel PUBLIC x32_console)

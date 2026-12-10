@@ -19,6 +19,7 @@ struct ConsoleSetup {
     std::array<int,3> display{100,80,50};
     int protocol = 0, midiPort = 0, midiOptions = 1, remote = 0;
     int clockSource = 0, busPreset = 0;
+    int extraPreferences = 0, midiControls = 0, preampOptions = 0, clockSeconds = 0;
     int clockOffsetMinutes = 0;
     // 1 = DHCP (auto: mirror the detected host address), 0 = static manual address.
     int dhcp = 1;
@@ -27,6 +28,15 @@ struct ConsoleSetup {
     HostAddress host{};
     bool networkLink = false;
     std::optional<std::array<int,4>> addressDraft;
+    // OSC ioenable bits 0..3 also have controls in the Classic profile.
+    static constexpr int midiMask = (1<<14)-1;
+    int midiIoEnable() const;
+    void setMidiIoEnable(int mask);
+    int haFlags() const { return (preampOptions<<1) | ((preferences>>8)&1); }
+    void setHaFlags(int flags) {
+        preampOptions=flags>>1;
+        preferences=(preferences&255) | ((flags&1)<<8);
+    }
     void refreshNetwork();
     NetworkRoute networkRoute() const;
     void setDhcp(bool enabled);

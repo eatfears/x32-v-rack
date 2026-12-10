@@ -55,10 +55,13 @@ wstring macText(const std::array<int,6>& mac) {
 SYSTEMTIME Rack::consoleTime() const {
     SYSTEMTIME local{};
     GetLocalTime(&local);
-    return rackart::shiftedTime(local, setup.clockOffsetMinutes);
+    return rackart::shiftedTime(local, setup.clockOffsetMinutes, setup.clockSeconds);
 }
 
 void Rack::enterSetupTab() {
+    bus413=0;
+    setupMessage.clear();
+    clockEditing = calendarEditing = false;
     setupChoices = {};
     confirmingInit = editingName = false;
     setup.addressDraft.reset();
@@ -83,6 +86,11 @@ void Rack::confirmInit(bool yes,x32::Mixer& m) {
 }
 
 void Rack::editSetup(int enc,int steps,bool push,x32::Mixer& m) {
+    if (profile==lcd::Profile::v4_13) editSetup413(enc,steps,push,m);
+    else editSetupControl(tab,enc,steps,push,m);
+}
+
+void Rack::editSetupControl(int pageIndex,int enc,int steps,bool push,x32::Mixer& m) {
     auto adjust = [&](int& v,int high,int low = 0) { v = std::clamp(v+steps,low,high); };
     auto choose = [&](int& value,int high) {
         auto& pending = setupChoices[enc];
@@ -95,7 +103,7 @@ void Rack::editSetup(int enc,int steps,bool push,x32::Mixer& m) {
         if (profile==lcd::Profile::v4_13 && push && (enc==0 || enc==5)) confirmInit(enc==5,m);
         return;
     }
-    switch (tab) {
+    switch (pageIndex) {
     case 0:
         if (enc == 0) {
             if (push) setup.preferences ^= 1 << setupPreference;

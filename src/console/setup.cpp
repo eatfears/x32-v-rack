@@ -10,6 +10,15 @@ std::uint32_t addressValue(const IPv4& address) {
 }
 }
 
+int ConsoleSetup::midiIoEnable() const {
+    return midiControls | (midiOptions&3) | ((midiOptions&24)>>1);
+}
+
+void ConsoleSetup::setMidiIoEnable(int mask) {
+    midiControls=mask & (midiMask & ~15);
+    midiOptions=(midiOptions&4) | (mask&3) | ((mask&12)<<1);
+}
+
 NetworkRoute ConsoleSetup::networkRoute() const {
     if (!networkLink || !host.interfaceIndex || addresses[0] != host.ip) return {};
     const auto ip = addressValue(addresses[0]);

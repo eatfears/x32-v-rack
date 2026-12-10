@@ -8,7 +8,7 @@
 
 namespace x32 { struct Spectrum; }
 namespace lcd {
-enum class ActionIcon { none, select, up, down, left, right, skip, undo, importFile, exportFile, cancel, horizontal };
+enum class ActionIcon { none, select, up, down, left, right, skip, undo, importFile, exportFile, cancel, horizontal, clock };
 struct Encoder {
     std::wstring name, value, button;
     float position = -1;
@@ -16,6 +16,7 @@ struct Encoder {
     std::wstring leftChoice, rightChoice, unit;
     ActionIcon turnIcon = ActionIcon::none;
     std::optional<float> arcOrigin;
+    bool positionMarker = false;
     void capitalizeLabels();
     void separateUnit();
 };

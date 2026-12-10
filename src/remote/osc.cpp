@@ -74,7 +74,7 @@ bool maskBit(int& mask,int index,Argument& arg,bool query) {
     return true;
 }
 constexpr std::string_view preferenceNames[]={"confirm_general","confirm_overwrite","confirm_sceneload","viewrtn",
-    "selfollowsbank","autosel","scene_advance","safe_masterlevels","haflags"};
+    "selfollowsbank","autosel","scene_advance","safe_masterlevels"};
 bool faderValue(x32::Fader& f, Argument& arg, bool query) {
     float value = f.normalized();
     if (!query) {
@@ -374,14 +374,31 @@ bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool quer
         if (setup) {
             for (int i=0;i<int(std::size(preferenceNames));++i)
                 if (key==preferenceNames[i]) return maskBit(setup->preferences,i,arg,query);
+            constexpr std::string_view additional[]={"clockmode","hardmute","dcamute","invertmutes"};
+            for (int i=0;i<int(std::size(additional));++i)
+                if (key==additional[i]) return maskBit(setup->extraPreferences,i,arg,query);
+            if (key=="haflags") {
+                int flags=setup->haFlags();
+                if (!whole(flags,15,arg,query)) return false;
+                if (!query) setup->setHaFlags(flags);
+                return true;
+            }
+            if (key=="show_control" || key=="rec_control") {
+                bool recorder=key=="rec_control";
+                int shift=recorder?6:4,mask=recorder?1:3;
+                int value=(setup->extraPreferences>>shift)&mask;
+                if (!whole(value,recorder?1:2,arg,query)) return false;
+                if (!query) setup->extraPreferences=(setup->extraPreferences&~(mask<<shift))|(value<<shift);
+                return true;
+            }
             if (key=="clocksource") return whole(setup->clockSource,3,arg,query);
             if (key=="remote/enable") return whole(setup->remote,1,arg,query);
             if (key=="remote/protocol") return whole(setup->protocol,1,arg,query);
             if (key=="remote/port") return whole(setup->midiPort,1,arg,query);
             if (key=="remote/ioenable") {
-                int io=(setup->midiOptions&3) | ((setup->midiOptions&24)>>1);
-                if (!whole(io,15,arg,query)) return false;
-                if (!query) setup->midiOptions=(setup->midiOptions&~27) | (io&3) | ((io&12)<<1);
+                int io=setup->midiIoEnable();
+                if (!whole(io,x32::ConsoleSetup::midiMask,arg,query)) return false;
+                if (!query) setup->setMidiIoEnable(io);
                 return true;
             }
             if (key=="ip/dhcp") {
@@ -794,7 +811,8 @@ void indexLines(Packets& packets, const std::string& lines, const std::string& p
 bool sameSetup(const x32::ConsoleSetup& a,const x32::ConsoleSetup& b) {
     auto fields=[](const auto& s) {
         return std::tie(s.preferences,s.linkPreferences,s.display,s.protocol,s.midiPort,s.midiOptions,
-                        s.remote,s.clockSource,s.busPreset,s.clockOffsetMinutes,s.dhcp,s.addresses);
+                        s.remote,s.clockSource,s.busPreset,s.clockOffsetMinutes,s.dhcp,s.addresses,
+                        s.extraPreferences,s.midiControls,s.preampOptions,s.clockSeconds);
     };
     return fields(a)==fields(b) && std::equal(a.strips.begin(),a.strips.end(),b.strips.begin(),
         [](const auto& l,const auto& r){ return l.icon==r.icon && l.color==r.color && l.name==r.name; });
@@ -1166,7 +1184,13 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
     integer("/-prefs/remote/enable",setup.remote);
     integer("/-prefs/remote/protocol",setup.protocol);
     integer("/-prefs/remote/port",setup.midiPort);
-    integer("/-prefs/remote/ioenable",(setup.midiOptions&3) | ((setup.midiOptions&24)>>1));
+    integer("/-prefs/remote/ioenable",setup.midiIoEnable());
+    integer("/-prefs/haflags",setup.haFlags());
+    integer("/-prefs/show_control",(setup.extraPreferences>>4)&3);
+    integer("/-prefs/rec_control",(setup.extraPreferences>>6)&1);
+    constexpr const char* additional[]={"clockmode","hardmute","dcamute","invertmutes"};
+    for (int i=0;i<int(std::size(additional));++i)
+        integer("/-prefs/"+std::string(additional[i]),(setup.extraPreferences>>i)&1);
     integer("/-prefs/ip/dhcp",setup.dhcp);
     constexpr const char* network[]={"addr","mask","gateway"};
     for (int i=0;i<3;++i) for (int k=0;k<4;++k)

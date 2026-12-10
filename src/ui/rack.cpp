@@ -116,6 +116,7 @@ bool Rack::load() {
     lcdFrame = std::make_unique<PanelBitmap>(800, 480);
     fxPanels = loadImage(ID_FX_PANELS);
     fxControlFaces = loadImage(ID_FX_CONTROL_FACES);
+    rackFrontThumbnail = loadImage(ID_RACK_FRONT_THUMBNAIL);
     stripIcons = loadImage(ID_STRIP_ICONS);
     materials = loadImage(ID_RACK_MATERIALS);
     behringerLogo = loadImage(ID_BEHRINGER_LOGO);
@@ -349,6 +350,9 @@ void Rack::setLcdProfile(lcd::Profile requested, const x32::Mixer& m) {
     }
     const auto oldSection = lcd::section(profile, page);
     const int id = oldSection.tabs[tab].id;
+    bus413=0;
+    setupMessage.clear();
+    initTarget = 0;
     profile = requested;
     tab = lcd::section(profile, page).indexOf(id);
     if (tab < 0) {
@@ -562,9 +566,11 @@ void Rack::click(int id, x32::Mixer& m) {
         powerSwitchOn = !powerSwitchOn;
     } else if (id <= usbKey) {
         muteGroupsOpen = false;
+        if (page == setupKey && id != setupKey) enterSetupTab();
         page = id;
         if (page == usbKey) refreshTracks();
         tab = layer = outputNumber = sendStart = 0;
+        if (page==scenesKey && profile==lcd::Profile::v4_13) tab=std::min(2,(setup.extraPreferences>>4)&3);
         if (page==libraryKey && (setup.preferences&8)) tab=lastLibraryTab;
         if (page == setupKey) enterSetupTab();
         syncSource(m);
@@ -579,7 +585,7 @@ void Rack::click(int id, x32::Mixer& m) {
         if (panelStrip == x32::stereoStrip && m.soloOptions[x32::masterControl]) m.monitorMute = !m.monitorMute;
         else m.level(panelStrip).on = !m.level(panelStrip).on;
     } else if (id == pageLeft || id == pageRight) {
-        if (page == setupKey && confirmingInit) {
+        if (page == setupKey && (confirmingInit || !setupMessage.empty())) {
             if (profile==lcd::Profile::classic) confirmInit(id==pageRight,m);
             return;
         }

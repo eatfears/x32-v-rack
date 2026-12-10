@@ -358,7 +358,13 @@ template<class Archive> void panFollowFields(Archive& io, x32::Mixer& mixer) {
         }
     }
 }
-constexpr int settingsVersion = 32;
+constexpr int settingsVersion = 33;
+template<class Archive> void setup413Fields(Archive& io,x32::ConsoleSetup& setup) {
+    io.integer(setup.extraPreferences,0,255);
+    io.integer(setup.midiControls,0,x32::ConsoleSetup::midiMask);
+    io.integer(setup.preampOptions,0,7);
+    io.integer(setup.clockSeconds,-59,59);
+}
 template<class Archive> void iqFields(Archive& io,x32::Mixer& m) {
     for (auto& iq:m.iq) {
         io.integer(iq.group,0,2);
@@ -569,6 +575,8 @@ std::string encodeSettings(const Settings& state) {
     meterFields(writer,copy.mixer);
     writer.line();
     iqFields(writer,copy.mixer);
+    writer.line();
+    setup413Fields(writer,copy.view.setup);
     return writer.stream.str();
 }
 Settings decodeSettings(const std::string& bytes) {
@@ -688,6 +696,7 @@ Settings decodeSettings(const std::string& bytes) {
     }
     if (version >= 31) meterFields(reader,state.mixer);
     if (version >= 32) iqFields(reader,state.mixer);
+    if (version>=33) setup413Fields(reader,state.view.setup);
     if (state.view.page == rackart::muteGroupKey) {
         state.view.page = rackart::homeKey;
         state.view.tab = state.view.layer = 0;

@@ -161,7 +161,7 @@ private:
     void paintPanel(Gdiplus::Graphics&, Gdiplus::RectF bounds, bool rear,
                     const x32::Mixer&, const x32::Connections&);
     std::unique_ptr<rackart::PanelBitmap> frameBuffer, lcdFrame;
-    std::unique_ptr<Gdiplus::Bitmap> materials, stripIcons;
+    std::unique_ptr<Gdiplus::Bitmap> materials, stripIcons, rackFrontThumbnail;
     x32::HomePage homePage;
     std::unique_ptr<Gdiplus::Bitmap> behringerLogo, x32RackLogo, xUsbLogo;
     std::unique_ptr<Gdiplus::TextureBrush> grain;
@@ -280,6 +280,16 @@ private:
     std::string nameDraft;
     bool editingName = false, confirmingInit = false;
     void enterSetupTab();
+    int systemAction = 0, resetAction = 0, audioField = 0, brightnessField = 0;
+    int clockField = 0, calendarField = 0, preference413 = 0, link413 = 0;
+    int midi413 = 0, bus413 = 0, preampOption = 0, namePreset = 0;
+    bool clockEditing = false, calendarEditing = false;
+    std::wstring setupMessage;
+    void editSetup413(int enc,int steps,bool push,x32::Mixer&);
+    void editSetupControl(int pageIndex,int enc,int steps,bool push,x32::Mixer&);
+    void drawXUsbCard413(Gdiplus::Graphics&,lcd::Canvas&,int x,int y) const;
+    void drawSetup413(Gdiplus::Graphics&,lcd::Canvas&,const x32::Mixer&,const SYSTEMTIME&) const;
+    void confirmSetup413(x32::Mixer&);
     void confirmInit(bool yes,x32::Mixer&);
     void editSetup(int enc, int steps, bool push, x32::Mixer&);
     void drawSetup(lcd::Canvas&, const x32::Mixer&, const SYSTEMTIME&) const;
@@ -302,7 +312,7 @@ private:
     void editMeters413(int encoder,int steps,bool push,x32::Mixer&);
     void drawMeters413(lcd::Canvas&, const x32::Mixer&) const;
     void drawMeters(lcd::Canvas&, const x32::Mixer&) const;
-    bool setupDialogOpen() const { return page == rackart::setupKey && (editingName || confirmingInit); }
+    bool setupDialogOpen() const { return page == rackart::setupKey && (editingName || confirmingInit || !setupMessage.empty()); }
     void drawHeader413(lcd::Canvas&, const x32::Mixer&, const SYSTEMTIME&, const wchar_t* elapsed) const;
     void drawPage(Gdiplus::Graphics&, lcd::Canvas&, const x32::Mixer&, const x32::Connections&, const SYSTEMTIME&);
 };
