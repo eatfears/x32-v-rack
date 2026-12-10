@@ -237,6 +237,74 @@ void Canvas::actionIcon413(int x,int y,ActionIcon icon) {
     }
     g.Restore(state);
 }
+void Canvas::outline(int x,int y,int w,int h,DWORD color,int width) {
+    box(x,y,w,width,color);
+    box(x,y+h-width,w,width,color);
+    box(x,y,width,h,color);
+    box(x+w-width,y,width,h,color);
+}
+
+void Canvas::heading413(int x,int y,int w,const std::wstring& s,bool light) {
+    box(x,y,w,25,light ? colors.choiceField : colors.tab);
+    text(s,x,y,w,25,type413::compactHeading,light ? colors.ink : colors.paper);
+}
+void Canvas::radio413(int x,int y,bool on) {
+    ellipse(x,y,14,14,on ? colors.amber : colors.tab,colors.border);
+    if (on) {
+        line(x+3,y+7,x+6,y+10,colors.ink,1.5f);
+        line(x+6,y+10,x+11,y+4,colors.ink,1.5f);
+    }
+}
+void Canvas::choice413(int x,int y,int w,const std::wstring& s,bool on,bool focus,bool radio) {
+    if (focus) outline(x,y,w,22,colors.amber);
+    if (radio) radio413(x+5,y+4,on);
+    else {
+        outline(x+5,y+5,13,13,colors.tab,1);
+        if (on) box(x+7,y+7,9,9,colors.amber);
+    }
+    text(s,x+22,y,w-22,22,type413::label,colors.paper,true);
+}
+
+void Table413::row(int i,std::initializer_list<int> edges,const std::vector<std::wstring>& values,bool left,std::optional<DWORD> textColor) const {
+    int top=y+i*height/rows;
+    int pitch=y+(i+1)*height/rows-top;
+    int col=0,previous=x;
+    for (int end:edges) {
+        c.box(previous,top,end-previous,pitch,c.colors.border);
+        c.box(previous+1,top+1,end-previous-2,pitch-2,
+              first+i==current ? c.colors.selectedTap : field.value_or(c.colors.well));
+        c.text(values[col],previous+2,top,end-previous-4,pitch,type413::label,textColor.value_or(c.colors.paper),left && col>0);
+        previous=end;
+        ++col;
+    }
+    if (first+i==selected) c.outline(x,top,previous-x,pitch+1,c.colors.amber);
+}
+
+void stageSymbol(Canvas& c, Stage stage, int x, int y, int w, int h, DWORD ink) {
+    const auto line=[&](int a,int b,int d,int e) {
+        c.line(x+a*w/16.f,y+b*h/16.f,x+d*w/16.f,y+e*h/16.f,ink,1.7f);
+    };
+    switch (stage) {
+    case Stage::input:  line(2,2,14,8); line(14,8,2,14); line(2,14,2,2); break;
+    case Stage::invert:
+        c.text(L"Ø",x,y-1,w,h+2,std::min(w,h),ink,false,false,false,L"Arial");
+        break;
+    case Stage::delay: line(1,13,5,3); line(5,3,9,13); line(9,13,1,13);
+        line(12,5,12,12); line(10,7,15,7); line(12,12,15,12); break;
+    case Stage::lowCut: line(1,13,4,13); line(4,13,8,4); line(8,4,15,4); break;
+    case Stage::gate: line(2,14,6,14); line(6,14,8,7); line(8,7,14,2); break;
+    case Stage::eq: line(1,10,4,9); line(4,9,6,5); line(6,5,8,4);
+        line(8,4,11,8); line(11,8,15,8); break;
+    case Stage::dynamics: line(2,14,8,7); line(8,7,14,4); break;
+    case Stage::insert:
+        line(0,8,5,8); line(11,8,16,8);
+        c.ellipse(x+4*w/16,y+5*h/16,w/5,h/3,c.colors.face,ink);
+        c.ellipse(x+9*w/16,y+5*h/16,w/5,h/3,c.colors.face,ink); break;
+    case Stage::fader: line(1,8,15,8); line(6,3,10,3); line(10,3,10,13);
+        line(10,13,6,13); line(6,13,6,3); break;
+    }
+}
+
 void listRowFrame413(Canvas& c,int x,int y,int width,int height,bool focused,bool applied) {
     const auto& p=c.colors;
     const int inset=focused ? 2 : 1;
@@ -250,14 +318,14 @@ void plotFrame413(Canvas& c,int x,int y,int w,int h,int rim,DWORD field) {
     c.box(x-rim,y-rim,w+2*rim,h+2*rim,c.colors.border);
     c.box(x,y,w,h,field);
 }
-void bracketHeading413(Canvas& c,int x,int y,int w,const wchar_t* name,int labelWidth) {
+void bracketHeading413(Canvas& c,int x,int y,int w,const wchar_t* name,int labelWidth,const TextStyle& style) {
     const int center=x+w/2;
     for (int side:{-1,1}) {
         const int edge=center+side*(w/2-4);
         c.line(edge,y+9,center+side*(labelWidth/2+2),y+9,c.colors.border,2);
         c.line(edge,y+9,edge,y+17,c.colors.border,2);
     }
-    c.text(name,x,y,w,21,type413::caption,c.colors.paper);
+    c.text(name,x,y,w,21,style,c.colors.paper);
 }
 void value413(Canvas& c, int x, int y, int w, const std::wstring& label, const std::wstring& unit) {
     c.box(x,y,w,18,c.colors.paper);

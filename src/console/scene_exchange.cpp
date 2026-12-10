@@ -612,6 +612,7 @@ Preset capturePreset(PresetBank bank,int target,const Mixer& m,const x32::Consol
         for (int i=0;i<6;++i) if (present[i]) preset.flags|=(256+int(active[i]))<<i;
     } else if (bank==PresetBank::effects) {
         effectPreset(io,state->mixer,target);
+        preset.effect=std::make_shared<Mixer::Effect>(m.effects[target]);
         preset.flags=effectTypes[m.effects[target].type].flags;
     } else routing(io,state->mixer);
     preset.nodes=stream.str().substr(1)+"\n";
@@ -631,8 +632,8 @@ Preset capturePreset(PresetBank bank,int target,const Mixer& m,const x32::Consol
 }
 
 static int applyPresetNodes(const Preset& preset,PresetBank bank,int target,int scope,Mixer& m,x32::ConsoleSetup& setup,
-                            ChannelScopeLayout layout=ChannelScopeLayout::classic) {
-    const bool identity=bank==PresetBank::channel && layout==ChannelScopeLayout::separateIdentity;
+                            PresetScopeLayout layout=PresetScopeLayout::classic) {
+    const bool identity=bank==PresetBank::channel && layout==PresetScopeLayout::v413;
     Nodes all=presetNodes(preset.nodes), nodes;
     auto state=std::make_unique<SceneMix>();
     auto& next=state->mixer;
@@ -647,10 +648,18 @@ static int applyPresetNodes(const Preset& preset,PresetBank bank,int target,int 
     for (const auto& entry:all) {
         const auto& path=entry.first;
         int group=bank==PresetBank::channel ? channelGroup(path) : routeGroup(path);
+        if (bank==PresetBank::routing && layout==PresetScopeLayout::v413) {
+            // Channel In, AES50, Card, XLR, Out, Aux, P16, User.
+            constexpr int classicToPreview[]={0,4,5,6,2,1};
+            if (path=="config/userrout/in" || path=="config/userrout/out") group=7;
+            else if (path=="config/routing/OUT") group=3;
+            else if (starts(path,"outputs/aes/")) group=5; // AES/EBU is on the Aux Patch page.
+            else if (group>=0) group=classicToPreview[group];
+        }
         if (identity && (path=="delay" || path=="insert")) group=0;
         if ((group>=0 && (scope & (1<<group))) ||
             (!identity && bank==PresetBank::channel && path=="preamp" && (scope&2)) ||
-            (bank==PresetBank::routing && path=="config/userrout/out" && scope==63))
+            (bank==PresetBank::routing && path=="config/userrout/out" && layout==PresetScopeLayout::classic && scope==63))
             nodes.emplace(path=="config/routing/routswitch" ? "config/routing" : path,entry.second);
     }
     if (bank==PresetBank::routing) {
@@ -707,7 +716,7 @@ static int applyPresetNodes(const Preset& preset,PresetBank bank,int target,int 
 }
 
 void recallPreset(const Preset& preset,PresetBank bank,int target,int scope,Mixer& m,x32::ConsoleSetup& setup,
-                  ChannelScopeLayout layout) {
+                  PresetScopeLayout layout) {
     applyPresetNodes(preset,bank,target,scope,m,setup,layout);
 }
 
@@ -752,6 +761,7 @@ Preset importPreset(const std::string& data,PresetBank bank) {
     x32::ConsoleSetup setup;
     if (!applyPresetNodes(preset,bank,bank==PresetBank::channel ? channelKind(nodes) : 0,63,*m,setup))
         throw std::runtime_error("Wrong preset type or empty preset.");
+    if (bank==PresetBank::effects) preset.effect=std::make_shared<Mixer::Effect>(m->effects[0]);
     return preset;
 }
 

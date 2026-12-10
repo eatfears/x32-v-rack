@@ -116,6 +116,7 @@ void setupControls() {
             restored.view.setup.addresses[0][3]==69 && restored.view.setup.dhcp==0,
             "committed setup state survives restart");
     auto legacy = encodeSettings(saved);
+    legacy.resize(legacy.rfind('\n')); // v34 library settings.
     legacy.resize(legacy.rfind('\n')); // v33 SETUP settings.
     legacy.resize(legacy.rfind('\n')); // v32 iQ settings.
     legacy.resize(legacy.rfind('\n')); // v31 meter settings.
@@ -127,6 +128,66 @@ void setupControls() {
     rack.restoreView(restored.view, restored.mixer);
     require(!rack.view().setup.dhcp && rack.view().setup.addresses == saved.view.setup.addresses,
             "restoring v27 keeps the static network configuration");
+}
+void shutdownPanel(lcd::Profile profile) {
+    using namespace rackart;
+    Rack rack;
+    x32::Mixer mix;
+    rack.setLcdProfile(profile, mix);
+    auto press = [&](ControlId id) {
+        const auto& c = controls[id];
+        require(rack.press(c.x,c.y,mix), "panel control accepts a physical press");
+        return rack.release(c.x,c.y,mix).saveBeforeShutdown;
+    };
+    press(setupKey);
+    if (profile == lcd::Profile::v4_13) {
+        require(!press(enc1), "selecting Shutdown opens confirmation");
+        press(pageLeft);
+        press(pageRight);
+        require(!press(enc1), "encoder one cancels Shutdown");
+        require(!press(enc1) && press(enc6), "encoder six confirms and requests a single save");
+    } else {
+        require(press(enc5), "Classic Safe Shutdown requests a save");
+    }
+
+    const auto brightness = rack.consoleSetup().display;
+    const auto master = mix.master.fader.step();
+    for (int id = enc1; id <= enc6; ++id) {
+        const auto& c = controls[id];
+        require(rack.interactive(c.x,c.y) && rack.rotaryAt(c.x,c.y) == id, "shutdown keeps encoder hit targets");
+        rack.turn(c.x,c.y,-1,mix);
+        require(!press(ControlId(id)), "pressing an encoder in Shutdown does not request another save");
+        require(rack.press(c.x,c.y,mix) && rack.move(c.x,c.y-8,mix) && rack.draggingKnob(),
+                "shutdown keeps the physical rotation gesture");
+        rack.release(c.x,c.y-8,mix);
+    }
+    press(pageRight);
+    press(layerDown);
+    press(muteGroupKey);
+    rack.turn(controls[mainLevel].x,controls[mainLevel].y,4,mix);
+    const auto& talk = controls[talkKey];
+    require(rack.press(talk.x,talk.y,mix) && !mix.talkActive, "talkback stays silent on mouse down");
+    rack.release(talk.x,talk.y,mix);
+    require(rack.view().tab == 0 && rack.view().layer == 0 && !rack.view().muteGroupsOpen &&
+            rack.consoleSetup().display == brightness && mix.master.fader.step() == master,
+            "panel gestures leave the shutdown state and mixer intact");
+
+    Gdiplus::Bitmap frame(800,480);
+    {
+        Gdiplus::Graphics graphics(&frame);
+        rack.screen(graphics,mix,x32::Connections{},{});
+    }
+    auto pixel = [&](int x, int y) {
+        Gdiplus::Color color;
+        require(frame.GetPixel(x,y,&color) == Gdiplus::Ok, "read shutdown LCD");
+        return color.GetValue() & 0xffffffu;
+    };
+    const auto& colors = profile == lcd::Profile::v4_13 ? lcd::palette413 : lcd::classicPalette;
+    require(pixel(400,300) == colors.shutdownFill && pixel(400,184) == colors.paper &&
+            pixel(150,240) == colors.shutdownSymbol, "LCD shows the safe power-off message after confirmation");
+    press(homeKey);
+    press(pageRight);
+    require(rack.view().page == homeKey && rack.view().tab == 1, "HOME resumes normal panel navigation");
 }
 void networkDhcp() {
     using namespace x32;
@@ -205,6 +266,7 @@ void configInitialization() {
     auto detached = decodeSettings(encodeSettings(saved));
     require(detached.ethernetCable, "restore rear Ethernet cable");
     auto legacy = bytes;
+    legacy.resize(legacy.rfind('\n')); // v34 library settings.
     legacy.resize(legacy.rfind('\n')); // v33 SETUP settings.
     legacy.resize(legacy.rfind('\n')); // v32 iQ settings.
     legacy.resize(legacy.rfind('\n')); // v31 meter settings.
@@ -219,6 +281,7 @@ void configInitialization() {
     saved.usbRoot = std::filesystem::u8path(u8"C:/Тест USB");
     require(decodeSettings(encodeSettings(saved)).usbCable, "restore rear USB cable");
     require(decodeSettings(encodeSettings(saved)).usbRoot == saved.usbRoot, "restore USB recording medium");
+    bytes.resize(bytes.rfind('\n')); // Drop library fields before locating the USB path.
     bytes.resize(bytes.rfind('"', bytes.rfind('"')-1)); // Удалить поле носителя версии 18.
     bytes.resize(bytes.rfind(' ',bytes.size()-2)+1);
     bytes.replace(0,bytes.find('\n'),"X32Rack 16");
@@ -1902,6 +1965,7 @@ void settings() {
             restoredPatch.play.auxRemap == 13 && restoredPatch.xlrBanks[1] == Bank::userOut41 &&
             restoredPatch.userOut[47] == 191, "restore both routing banks, user sources and XLR");
     auto asV12 = [](std::string bytes) {
+        bytes.resize(bytes.rfind('\n')); // v34 library settings.
         bytes.resize(bytes.rfind('\n')); // v33 SETUP settings.
         bytes.resize(bytes.rfind('\n')); // v32 iQ settings.
         bytes.resize(bytes.rfind('\n')); // v31 meter settings.
@@ -1910,7 +1974,8 @@ void settings() {
         bytes.replace(0, bytes.find('\n'), "X32Rack 12");
         return bytes;
     };
-    auto v13 = bytes.substr(0, bytes.rfind('\n')); // Drop SETUP fields.
+    auto v13 = bytes.substr(0, bytes.rfind('\n')); // Drop library fields.
+    v13.resize(v13.rfind('\n')); // Drop SETUP fields.
     v13.resize(v13.rfind('\n')); // Drop iQ fields.
     v13.resize(v13.rfind('\n',v13.rfind('\n')-1));
     v13.replace(0, v13.find('\n'), "X32Rack 13");
@@ -2952,6 +3017,8 @@ int main(int argc, char** argv) {
             sceneControls();
             monitorControls();
             setupControls();
+            shutdownPanel(lcd::Profile::classic);
+            shutdownPanel(lcd::Profile::v4_13);
             networkDhcp();
             configInitialization();
             homeControls();

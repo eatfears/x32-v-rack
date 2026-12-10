@@ -19,17 +19,11 @@ void heading(Canvas& c,int x,int y,int w,const wstring& text) {
     c.box(x,y,w,20,c.colors.tab);
     c.text(text,x,y,w,20,type413::compactHeading,c.colors.paper);
 }
-void outline(Canvas& c,int x,int y,int w,int h,DWORD color,int width=2) {
-    c.box(x,y,w,width,color);
-    c.box(x,y+h-width,w,width,color);
-    c.box(x,y,width,h,color);
-    c.box(x+w-width,y,width,h,color);
-}
 void checkRow(Canvas& c,int x,int y,int w,const wstring& text,bool on,bool focus) {
     c.box(x+4,y+3,14,14,c.colors.tab);
     c.box(x+6,y+5,10,10,on ? c.colors.amber : c.colors.face);
     c.text(text,x+23,y+1,w-23,19,type413::label,c.colors.paper,true);
-    if (focus) outline(c,x,y,w,21,c.colors.amber);
+    if (focus) c.outline(x,y,w,21,c.colors.amber);
 }
 wstring stripLabel(int i) {
     if (i<auxStrip) return L"Ch "+std::to_wstring(i+1);
@@ -48,25 +42,7 @@ wstring paramLabel(int col,int row) {
     if (col==1) return L"Send Bus "+std::to_wstring(row+1);
     return col==0 ? channel[row] : col==2 ? bus[row] : system[row];
 }
-struct Table {
-    Canvas& c;
-    int x,y,height,rows,first,selected,current;
-    void row(int i,std::initializer_list<int> edges,const std::vector<wstring>& values,bool left=false) const {
-        int top=y+i*height/rows;
-        int pitch=y+(i+1)*height/rows-top;
-        int col=0,previous=x;
-        for (int end:edges) {
-            c.box(previous,top,end-previous,pitch,c.colors.border);
-            c.box(previous+1,top+1,end-previous-2,pitch-2,
-                  first+i==current ? c.colors.selectedTap : c.colors.well);
-            c.text(values[col],previous+2,top,end-previous-4,pitch,type413::label,c.colors.paper,left && col>0);
-            previous=end;
-            ++col;
-        }
-        if (first+i==selected) outline(c,x,top,previous-x,pitch+1,c.colors.amber);
-    }
-};
-Table table(Canvas& c,int y,int height,int rows,int count,int selected,int current) {
+Table413 table(Canvas& c,int y,int height,int rows,int count,int selected,int current) {
     return {c,listLeft,y,height,rows,std::clamp(selected-rows+1,0,count-rows),selected,current};
 }
 void safeColumn(Canvas& c,int mask,int focus) {
@@ -290,7 +266,7 @@ void Rack::drawMuteGroups413(lcd::Canvas& c,const x32::Mixer& m) const {
         int x=i*800/6+2,w=(i+1)*800/6-x-2;
         bool on=(m.mutedGroups&(1u<<i))!=0;
         c.box(x,405,w,75,on ? c.colors.clipLit : c.colors.well);
-        outline(c,x,405,w,75,c.colors.recordLed,3);
+        c.outline(x,405,w,75,c.colors.recordLed,3);
         c.text(std::to_wstring(i+1),x+6,408,25,32,lcd::type413::activeTab,c.colors.paper);
         c.text(L"Mute Group",x+33,407,w-37,29,lcd::type413::compactHeading,c.colors.paper);
         c.text(L"MUTE",x+3,444,w-6,32,lcd::type413::heading,on ? c.colors.paper : c.colors.border);

@@ -14,7 +14,17 @@ struct NetworkRoute {
     bool operator!=(const NetworkRoute& other) const;
 };
 
+struct Dp48Config {
+    static constexpr int groups=12, lanes=48, nameLength=8;
+    std::array<std::string,groups> names{};
+    std::array<int,lanes> assign{};
+    std::array<int,lanes/2> link{};
+    int scope=0, port=0;
+    void setScope(int bits) { scope=(bits&12) ? bits|2 : bits; }
+};
+
 struct ConsoleSetup {
+    Dp48Config dp48;
     int preferences = 0xaf, linkPreferences = 15;
     std::array<int,3> display{100,80,50};
     int protocol = 0, midiPort = 0, midiOptions = 1, remote = 0;

@@ -270,6 +270,7 @@ void profileSwitch() {
     require(reopened.view().page == routingKey && reopened.view().tab == 1, "Return to Classic");
 
     // In v28 the same saved number (5) was the index of AES50-A.
+    bytes.resize(bytes.rfind('\n')); // v34 library settings.
     bytes.resize(bytes.rfind('\n')); // v33 SETUP settings.
     bytes.resize(bytes.rfind('\n')); // v32 iQ settings.
     bytes.resize(bytes.rfind('\n')); // v31 meter settings.

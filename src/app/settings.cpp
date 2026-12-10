@@ -358,7 +358,21 @@ template<class Archive> void panFollowFields(Archive& io, x32::Mixer& mixer) {
         }
     }
 }
-constexpr int settingsVersion = 33;
+constexpr int settingsVersion = 34;
+template<class Archive> void library413Fields(Archive& io,rackart::PanelView& view) {
+    auto& d=view.setup.dp48;
+    for (auto& name:d.names) {
+        io.string(name);
+        if (name.size()>d.nameLength) throw std::runtime_error("Invalid DP48 group name.");
+    }
+    for (auto& group:d.assign) io.integer(group,0,d.groups);
+    for (auto& link:d.link) io.integer(link,0,1);
+    io.integer(d.scope,0,15);
+    d.setScope(d.scope);
+    io.integer(d.port,0,1);
+    io.integer(view.routingRecall413,0,255);
+    io.integer(view.routingScopeRow413,0,7);
+}
 template<class Archive> void setup413Fields(Archive& io,x32::ConsoleSetup& setup) {
     io.integer(setup.extraPreferences,0,255);
     io.integer(setup.midiControls,0,x32::ConsoleSetup::midiMask);
@@ -399,7 +413,7 @@ template<class Archive> void effectFields(Archive& io,x32::Mixer& mixer) {
     }
 }
 template<class Archive> void libraryViewFields(Archive& io,rackart::PanelView& view) {
-    io.integer(view.lastLibraryTab,0,2);
+    io.integer(view.lastLibraryTab,0,3);
     for (auto& t:view.libraryTabs) {
         io.integer(t.load,0,99);
         io.integer(t.store,0,99);
@@ -577,6 +591,8 @@ std::string encodeSettings(const Settings& state) {
     iqFields(writer,copy.mixer);
     writer.line();
     setup413Fields(writer,copy.view.setup);
+    writer.line();
+    library413Fields(writer,copy.view);
     return writer.stream.str();
 }
 Settings decodeSettings(const std::string& bytes) {
@@ -697,13 +713,14 @@ Settings decodeSettings(const std::string& bytes) {
     if (version >= 31) meterFields(reader,state.mixer);
     if (version >= 32) iqFields(reader,state.mixer);
     if (version>=33) setup413Fields(reader,state.view.setup);
+    if (version>=34) library413Fields(reader,state.view);
     if (state.view.page == rackart::muteGroupKey) {
         state.view.page = rackart::homeKey;
         state.view.tab = state.view.layer = 0;
         state.view.muteGroupsOpen = true;
     }
     reader.stream >> std::ws;
-    if (!reader.stream.eof()) throw std::runtime_error("Invalid data at end of settings file.");
+    if (!reader.stream.eof()) throw std::runtime_error("Unexpected trailing data in settings version "+std::to_string(version)+".");
     auto& cables = state.audio.cables;
     for (int p = 0; p < x32::socketCount; ++p)
         if (cables.channel[p] >= 0 && !cables.available(p, cables.channel[p], 65536))

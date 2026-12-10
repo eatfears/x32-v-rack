@@ -30,6 +30,25 @@ int main() {
         reply = oscReply(packet, mixer, changed, &setup);
         if (reply.find("X32RACK") == std::string::npos || changed)
             throw std::runtime_error("headless discovery preserves the mixer");
+        packet.clear();
+        append(packet,"/");append(packet,",s");append(packet,"config/dp48 %0101 0 AESB\n");
+        changed=false;
+        if (oscReply(packet,mixer,changed,&setup).empty() || !changed ||
+            setup.dp48.scope!=7 || setup.dp48.port!=1)
+            throw std::runtime_error("DP48 aggregate setup from editor");
+        packet.clear();
+        append(packet,"/config/dp48/assign/48");append(packet,",i");
+        packet.append(3,'\0');packet.push_back(12);
+        if (oscReply(packet,mixer,changed,&setup).empty() || setup.dp48.assign.back()!=12)
+            throw std::runtime_error("DP48 assignment write");
+        packet.clear();
+        append(packet,"/node");append(packet,",s");append(packet,"config/dp48/assign");
+        if (oscReply(packet,mixer,changed,&setup).find(" 12\n")==std::string::npos)
+            throw std::runtime_error("DP48 assignment node reflects OSC write");
+        packet.clear();
+        append(packet,"/config/dp48/grpname/12");append(packet,",s");append(packet,"Monitor");
+        if (oscReply(packet,mixer,changed,&setup).empty() || setup.dp48.names.back()!="Monitor")
+            throw std::runtime_error("DP48 group name write");
         setup.dhcp = 0;
         setup.addresses = {};
         setup.addressDraft = setup.addresses[0];

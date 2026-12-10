@@ -160,14 +160,16 @@ x32::RtaView Rack::rtaView(const x32::Mixer& mixer, bool windowVisible) const {
 
 void Rack::screen(Graphics &g, const x32::Mixer &mixer, const x32::Connections& connections, const SYSTEMTIME& now) {
     auto save = g.Save();
-    const bool home413 = page == homeKey && profile == lcd::Profile::v4_13 && notice.empty();
-    lcd::Canvas canvas(g,stripIcons.get(),home413 ? lcd::palette413 : lcd::classicPalette);
+    const bool previewCanvas = profile == lcd::Profile::v4_13 && (shutdownScreen || (page == homeKey && notice.empty()));
+    lcd::Canvas canvas(g,stripIcons.get(),previewCanvas ? lcd::palette413 : lcd::classicPalette);
     g.SetClip(Gdiplus::Rect(0, 0, 800, 480));
     if (consoleLocked) {
         canvas.box(0,0,800,480,canvas.colors.background);
         canvas.text(L"X",0,0,800,480,220,canvas.colors.paper,true);
     } else {
         drawPage(g, canvas, mixer, connections, now);
+    }
+    if (!consoleLocked && !shutdownScreen) {
         if (channelUtility) drawLibrary(g,canvas,mixer);
         if (usbFoldersOpen) drawUsbFolders(canvas);
         if (muteGroupsOpen && profile==lcd::Profile::v4_13) {
@@ -247,6 +249,7 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
     c.box(667,0,133,44,p.tab);
     c.textRight(time,667,0,91,44,28,p.amber,true);
     c.text(seconds,758,12,42,30,17,p.amber,true,true);
+    if (shutdownScreen) return;
     const auto list = lcd::section(profile,page);
     const auto tabText = [&](bool active) { return active ? p.paper : p.border; };
     if (page == routingKey) {
@@ -284,36 +287,17 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
     const auto& tag = setup.strips[headerStrip];
     wchar_t elapsed[32];
     swprintf_s(elapsed,L"%02u:%02u:%02u",recordSeconds/3600,recordSeconds/60%60,recordSeconds%60);
-    if (profile == lcd::Profile::v4_13 && (page == monitorKey || page == metersKey || page == routingKey || page==scenesKey || page==setupKey) && notice.empty()) {
-        lcd::Canvas preview(g, stripIcons.get(), lcd::palette413);
-        drawHeader413(preview,mixer,now,elapsed);
-        if (page == setupKey) drawSetup413(g,preview,mixer,now);
-        else if (page == scenesKey) drawScenes413(preview);
-        else if (page == routingKey) drawRouting413(g,preview,mixer,connections);
-        else if (page == metersKey) drawMeters413(preview,mixer);
-        else drawMonitor(preview,mixer);
-        return;
-    }
+    const bool previewSection = profile == lcd::Profile::v4_13 && notice.empty() &&
+        (page == monitorKey || page == metersKey || page == routingKey || page == scenesKey || page == setupKey || page == libraryKey);
+    lcd::Canvas preview(g,stripIcons.get(),lcd::palette413);
     const bool home413 = profile == lcd::Profile::v4_13 && page == homeKey && notice.empty();
-    if (home413) drawHeader413(canvas,mixer,now,elapsed);
+    if (previewSection || home413 || (shutdownScreen && profile == lcd::Profile::v4_13))
+        drawHeader413(preview,mixer,now,elapsed);
     else canvas.status(x32::stripName(headerStrip), !tag.name.empty() ? std::wstring(tag.name.begin(),tag.name.end()) :
                   headerStrip<x32::fxStrip ? x32::slotName(mixer.sourceSlot[headerStrip]) : L"",now,
                   tag.icon,tag.color,setup.clockSource,mixer.rate(),show.current,
                   show.current < 0 ? L"" : sceneTitle(show.current),
                   sceneLabel(sceneRow), recordName, elapsed, usbRecording, usbPlaying);
-    if (page == usbKey) {
-        drawUsb(canvas, mixer, elapsed);
-        return;
-    }
-    if (page == effectsKey) { drawEffects(g,canvas,mixer); return; }
-    if (page == libraryKey) {
-        drawLibrary(g,canvas,mixer);
-        return;
-    }
-    if (page == scenesKey && notice.empty()) {
-        drawScenes(canvas);
-        return;
-    }
     if (shutdownScreen) {
         canvas.box(100, 176, 600, 204, canvas.colors.shutdownFill);
         canvas.box(108, 182, 584, 191, canvas.colors.paper);
@@ -326,6 +310,28 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
         g.Restore(clip);
         canvas.text(L"You can safely switch off the console now", 267, 221, 384, 23, 16, canvas.colors.paper, true);
         canvas.text(L"(or press HOME to continue)", 267, 242, 384, 23, 16, canvas.colors.paper, true);
+        return;
+    }
+    if (previewSection) {
+        if (page == libraryKey) drawLibrary(g,preview,mixer);
+        else if (page == setupKey) drawSetup413(g,preview,mixer,now);
+        else if (page == scenesKey) drawScenes413(preview);
+        else if (page == routingKey) drawRouting413(g,preview,mixer,connections);
+        else if (page == metersKey) drawMeters413(preview,mixer);
+        else drawMonitor(preview,mixer);
+        return;
+    }
+    if (page == usbKey) {
+        drawUsb(canvas, mixer, elapsed);
+        return;
+    }
+    if (page == effectsKey) { drawEffects(g,canvas,mixer); return; }
+    if (page == libraryKey) {
+        drawLibrary(g,canvas,mixer);
+        return;
+    }
+    if (page == scenesKey && notice.empty()) {
+        drawScenes(canvas);
         return;
     }
     if (page == setupKey && notice.empty()) {

@@ -178,7 +178,7 @@ private:
     std::wstring notice;
     x32::PresetLibrary presets=x32::factoryLibrary();
     unsigned presetRevision=0;
-    enum class LibraryDialog { none,load,name,overwrite,erase,importUsb,importReplace,exportUsb,exportReplace,error };
+    enum class LibraryDialog { none,dpName,load,name,overwrite,erase,importUsb,importReplace,exportUsb,exportReplace,error };
     LibraryDialog libraryDialog=LibraryDialog::none;
     std::wstring libraryMessage;
     std::string presetName;
@@ -188,7 +188,7 @@ private:
     std::vector<UsbItem> usbItems;
     std::shared_ptr<const x32::Preset> pendingImport;
     bool channelUtility = false, usbFoldersOpen = false;
-    struct LibraryOrigin { int page, tab, layer; };
+    struct LibraryOrigin { int page, tab, layer, fxSlot; };
     std::optional<LibraryOrigin> libraryOrigin;
     std::optional<x32::Preset> copiedChannel;
     std::filesystem::path recordingDirectory;
@@ -205,6 +205,11 @@ private:
     void confirmLibrary(bool yes,x32::Mixer&);
     void editLibrary(int enc,int steps,bool push,x32::Mixer&);
     void drawEffectPicture(Gdiplus::Graphics&,lcd::Canvas&,const x32::Mixer::Effect&,int x,int y,int w,int h,int activeLayer=-1) const;
+    int dpGroup=0, dpLane=0, dpScopeRow=0;
+    void drawDp48(lcd::Canvas&,const x32::Mixer&) const;
+    void editDp48(int enc,int steps,bool push);
+    void drawPresetBank413(Gdiplus::Graphics&,lcd::Canvas&,const x32::Mixer&) const;
+    void drawLibraryDialog(lcd::Canvas&) const;
     void drawHomeLibrary413(lcd::Canvas&) const;
     void drawLibrary(Gdiplus::Graphics&,lcd::Canvas&,const x32::Mixer&) const;
     x32::Show show;

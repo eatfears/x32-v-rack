@@ -20,7 +20,7 @@ inline std::wstring patchSourceName(int code) {
     return code >= 17 && code <= 32 ? L"[" + text + L"]" : text;
 }
 inline std::wstring bankName(Bank bank, int offset = 0, int width = bankSize,
-                             lcd::Profile profile = lcd::Profile::classic) {
+                             lcd::Profile profile = lcd::Profile::classic,const wchar_t* rackOutputLabel=L"Output ") {
     const bool rack413 = profile == lcd::Profile::v4_13;
     const wchar_t* dash = rack413 ? L"-" : L"–";
     if (bank == Bank::auxMonitor || bank == Bank::auxTalk) {
@@ -31,7 +31,7 @@ inline std::wstring bankName(Bank bank, int offset = 0, int width = bankSize,
     }
     constexpr Bank starts[] = {Bank::local1,Bank::aesA1,Bank::aesB1,Bank::card1,Bank::out1,Bank::p16_1,Bank::userOut1,Bank::userIn1};
     const wchar_t* names[] = {L"Local ",rack413 ? L"AES50 A" : L"AES50-A ",rack413 ? L"AES50 B" : L"AES50-B ",
-                              L"Card ",rack413 ? L"Output " : L"Out ",L"P16 ",L"User Out ",L"User In "};
+                              L"Card ",rack413 ? rackOutputLabel : L"Out ",L"P16 ",L"User Out ",L"User In "};
     int group = int(std::size(starts)) - 1;
     while (bank < starts[group]) --group;
     int first = 1 + (int(bank) - int(starts[group])) * bankSize + offset;

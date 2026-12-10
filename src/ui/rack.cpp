@@ -210,7 +210,6 @@ bool Rack::usbDriveAt(int x, int y) const {
 const Control* Rack::controlAt(int x, int y) const {
     if (rearAt(y)) return nullptr;
     const auto* c = usbDriveAt(x, y) ? &controls[usbSocket] : hit(x, y);
-    if (shutdownScreen && c != &controls[homeKey] && c != &controls[powerSwitch]) return nullptr;
     return ready() || c == &controls[powerSwitch] ? c : nullptr;
 }
 bool Rack::displayAt(int x, int y) const {
@@ -347,6 +346,7 @@ void Rack::setLcdProfile(lcd::Profile requested, const x32::Mixer& m) {
         page = libraryOrigin->page;
         tab = libraryOrigin->tab;
         layer = libraryOrigin->layer;
+        fxSlot = libraryOrigin->fxSlot;
     }
     const auto oldSection = lcd::section(profile, page);
     const int id = oldSection.tabs[tab].id;
@@ -354,9 +354,10 @@ void Rack::setLcdProfile(lcd::Profile requested, const x32::Mixer& m) {
     setupMessage.clear();
     initTarget = 0;
     profile = requested;
+    if (lastLibraryTab>=lcd::section(profile,libraryKey).count) lastLibraryTab=0;
     tab = lcd::section(profile, page).indexOf(id);
     if (tab < 0) {
-        page = homeKey;
+        if (page!=libraryKey) page = homeKey;
         tab = layer = 0;
     }
 
@@ -426,16 +427,12 @@ bool Rack::press(int x, int y, x32::Mixer& m) {
     if (!c) return false;
     pressedControl = int(c - controls);
     if (consoleLocked && pressedControl == homeKey) homePressedAt = GetTickCount64();
-    if (consoleLocked && pressedControl != homeKey && pressedControl != powerSwitch) {
-        pressedControl = -1;
-        return false;
-    }
     auto& cap = motion[pressedControl];
     cap.releaseAt = 0;
     cap.depth = rotary(pressedControl) || pressedControl == usbSocket ? 0.f : 1.f;
     pressX = x;
     pressY = lastY = y;
-    holdingTalk = pressedControl == talkKey && !m.talkLatch[0];
+    holdingTalk = pressedControl == talkKey && !consoleLocked && !shutdownScreen && !m.talkLatch[0];
     if (holdingTalk) m.talkActive = true;
     return true;
 }
@@ -481,8 +478,8 @@ void Rack::onPowerLost(x32::Mixer& m) {
     usbAccessUntil = 0;
 }
 void Rack::click(int id, x32::Mixer& m) {
-    if (shutdownScreen && id == homeKey) {
-        home();
+    if (shutdownScreen && id != powerSwitch) {
+        if (id == homeKey) home();
         return;
     }
     if (consoleLocked && id != powerSwitch) {
@@ -528,6 +525,7 @@ void Rack::click(int id, x32::Mixer& m) {
             page = libraryOrigin->page;
             tab = libraryOrigin->tab;
             layer = libraryOrigin->layer;
+            fxSlot = libraryOrigin->fxSlot;
             libraryOrigin.reset();
             if (page == effectsKey && tab) fxSlot = tab-1;
             syncSource(m);
@@ -544,7 +542,7 @@ void Rack::click(int id, x32::Mixer& m) {
             }
             routingChoices = {};
         } else if (page == routingKey || page == effectsKey) {
-            libraryOrigin = LibraryOrigin{page,tab,layer};
+            libraryOrigin = LibraryOrigin{page,tab,layer,fxSlot};
             tab = lastLibraryTab = page == effectsKey ? 1 : 2;
             page = libraryKey;
             layer = 0;
@@ -559,7 +557,7 @@ void Rack::click(int id, x32::Mixer& m) {
     if (id <= usbKey || id == pageLeft || id == pageRight) {
         scenePrompt = ScenePrompt::none;
         sceneUtility = routingUtility = channelUtility = usbFoldersOpen = false;
-        libraryOrigin.reset();
+        if (id<=usbKey || profile==lcd::Profile::classic) libraryOrigin.reset();
     }
     if (channelUtility && (id == layerUp || id == layerDown)) return;
     if (id == powerSwitch) {
@@ -571,7 +569,7 @@ void Rack::click(int id, x32::Mixer& m) {
         if (page == usbKey) refreshTracks();
         tab = layer = outputNumber = sendStart = 0;
         if (page==scenesKey && profile==lcd::Profile::v4_13) tab=std::min(2,(setup.extraPreferences>>4)&3);
-        if (page==libraryKey && (setup.preferences&8)) tab=lastLibraryTab;
+        if (page==libraryKey && (setup.preferences&8)) tab=lastLibraryTab<lcd::section(profile,page).count ? lastLibraryTab : 0;
         if (page == setupKey) enterSetupTab();
         syncSource(m);
     } else if (id == channelSelect) {
@@ -604,7 +602,6 @@ void Rack::click(int id, x32::Mixer& m) {
     }
 }
 int Rack::rotaryAt(int x, int y) const {
-    if (consoleLocked) return -1;
     auto c = controlAt(x, y);
     if (!c) return -1;
     int id = int(c - controls);
@@ -622,6 +619,7 @@ void Rack::rotate(int id, int steps, x32::Mixer& m) {
     cap.angle = std::fmod(cap.angle + (steps % 30) * 12.f + 360.f, 360.f);
     cap.depth = 0;
     cap.releaseAt = 0;
+    if (shutdownScreen || consoleLocked) return;
     if (muteGroupsOpen && id >= enc1 && id <= enc6) return;
     notice.clear();
     control(id, steps, false, m);

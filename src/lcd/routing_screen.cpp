@@ -476,21 +476,8 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
             auto source=[&](int i){return output ? m.userOut[i] : m.userIn[i];};
             int active=source(slot),focus=cursor(output ? 5 : 2,active,0);
             caption(7,122,L"SLOT",L"USER");caption(138,121,output ? L"OUTPUT" : L"INPUT",L"USER");
-            auto slotSelector=[&](int top,int rows,int selected,auto label) {
-                constexpr int x=8,width=121,height=26;
-                c.box(x,top,width,rows*height,p.tab);
-                c.box(x+1,top+1,width-2,rows*height-2,p.well);
-                for (int i=0;i<rows;++i) {
-                    const int y=top+i*height;
-                    if (i==selected) {
-                        c.box(x,y,width,height,p.choiceField);
-                        c.box(x+1,y+1,width-2,height-2,p.amber);
-                    }
-                    c.text(label(i),x,y,width,height,type::value,i==selected ? p.ink : p.paper);
-                }
-            };
-            slotSelector(136,2,layer,[](int i){return i ? L"OUTPUT" : L"INPUT";});
-            slotSelector(200,slots/bankSize,slot/bankSize,[&](int i){return range(i*bankSize,bankSize);});
+            lcd::slotSelector413(c,8,136,121,2,layer,[](int i){return i ? L"OUTPUT" : L"INPUT";});
+            lcd::slotSelector413(c,8,200,121,slots/bankSize,slot/bankSize,[&](int i){return range(i*bankSize,bankSize);});
             list(138,121,slots,slot,slot,[&](int i){return std::wstring(output ? L"Out " : L"In ")+
                 std::to_wstring(i+1)+L" : "+userSource413(source(i),true);});
             caption(279,121,L"CATEGORY");caption(408,121,output ? L"OUT SIGNAL" : L"IN SIGNAL");caption(537,121,L"SETTING");

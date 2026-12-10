@@ -7,37 +7,10 @@
 namespace x32 {
 namespace {
 using namespace lcd;
-enum class Stage { input, invert, delay, lowCut, gate, eq, dynamics, insert, fader };
-
-void symbol(Canvas& c, Stage stage, int x, int y, int w, int h, DWORD ink) {
-    const auto line=[&](int a,int b,int d,int e) {
-        c.line(x+a*w/16.f,y+b*h/16.f,x+d*w/16.f,y+e*h/16.f,ink,1.7f);
-    };
-    switch (stage) {
-    case Stage::input:  line(2,2,14,8); line(14,8,2,14); line(2,14,2,2); break;
-    case Stage::invert:
-        c.text(L"Ø",x,y-1,w,h+2,std::min(w,h),ink,false,false,false,L"Arial");
-        break;
-    case Stage::delay: line(1,13,5,3); line(5,3,9,13); line(9,13,1,13);
-        line(12,5,12,12); line(10,7,15,7); line(12,12,15,12); break;
-    case Stage::lowCut: line(1,13,4,13); line(4,13,8,4); line(8,4,15,4); break;
-    case Stage::gate: line(2,14,6,14); line(6,14,8,7); line(8,7,14,2); break;
-    case Stage::eq: line(1,10,4,9); line(4,9,6,5); line(6,5,8,4);
-        line(8,4,11,8); line(11,8,15,8); break;
-    case Stage::dynamics: line(2,14,8,7); line(8,7,14,4); break;
-    case Stage::insert:
-        line(0,8,5,8); line(11,8,16,8);
-        c.ellipse(x+4*w/16,y+5*h/16,w/5,h/3,c.colors.face,ink);
-        c.ellipse(x+9*w/16,y+5*h/16,w/5,h/3,c.colors.face,ink); break;
-    case Stage::fader: line(1,8,15,8); line(6,3,10,3); line(10,3,10,13);
-        line(10,13,6,13); line(6,13,6,3); break;
-    }
-}
-
 void stageTile(Canvas& c,Stage stage,int cx,int cy,int w,bool active,int height=23) {
     const auto accent=stage==Stage::lowCut ? color413::lowCut : c.colors.amber;
     c.box(cx-w/2,cy-height/2,w,height,active ? accent : c.colors.choiceField);
-    symbol(c,stage,cx-w/2+2,cy-height/2+2,w-4,height-4,c.colors.ink);
+    stageSymbol(c,stage,cx-w/2+2,cy-height/2+2,w-4,height-4,c.colors.ink);
 }
 
 void knob(Canvas &c, int x, int y, Encoder e, const std::wstring &caption) {
@@ -219,7 +192,7 @@ void overview(Canvas &c, const HomePage &ui, int id, rackart::PanelView view, co
     auto ins = [&] {
         int a = section(L"Ins", 54);
         if (preview) {
-            symbol(c,Stage::insert,a+2,150,49,26,c.colors.paper);
+            stageSymbol(c,Stage::insert,a+2,150,49,26,c.colors.paper);
             for (int y=177;y<225;y+=7) c.box(a+26,y,2,3,p.insertOn ? c.colors.amber : c.colors.border);
         } else {
             c.line(a,168,a+17,168,c.colors.border,2);

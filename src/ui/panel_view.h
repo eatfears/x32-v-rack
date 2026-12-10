@@ -46,6 +46,7 @@ struct PanelView {
     struct LibraryTab { int load=0,store=0,focus=0,scope=63,scopeRow=0; };
     std::array<LibraryTab,3> libraryTabs{};
     int lastLibraryTab=0;
+    int routingRecall413=255, routingScopeRow413=0;
     x32::ConsoleSetup setup;
     bool bodyZoom = false;
     bool muteGroupsOpen = false;

@@ -14,6 +14,7 @@ constexpr Tab routing[] = {{0,L"home",68}, {5,L"analog out",117}, {6,L"aux out",
 constexpr Tab routing413[] = {{0,L"INPUT",68},{1,L"AES A",67},{2,L"AES B",67},{3,L"CARD",67},{4,L"XLR",67},
                               {5,L"OUT",68},{6,L"AUX",67},{7,L"P16",67},{8,L"USER",67}};
 constexpr Tab library[] = {{0,L"channel"}, {1,L"effects"}, {2,L"routing"}};
+constexpr Tab library413[] = {{0,L"CHANNEL"}, {1,L"EFFECTS"}, {2,L"ROUTING"}, {3,L"AES50"}};
 constexpr Tab effects[] = {{0,L"home"}, {1,L"fx1",60}, {2,L"fx2",60}, {3,L"fx3",60}, {4,L"fx4",60},
                            {5,L"fx5",60}, {6,L"fx6",60}, {7,L"fx7",60}, {8,L"fx8",60}};
 constexpr Tab setup[] = {{0,L"global",79}, {1,L"config",75}, {2,L"remote",87}, {3,L"network",97},
@@ -52,6 +53,7 @@ Section classicSection(int page) {
 Section section(Profile profile, int page) {
     switch (profile) {
     case Profile::v4_13:
+        if (page == rackart::libraryKey) return listed(library413);
         if (page == rackart::setupKey) return listed(setup413);
         if (page == rackart::homeKey) return listed(home413);
         if (page == rackart::scenesKey) return listed(scenes413);

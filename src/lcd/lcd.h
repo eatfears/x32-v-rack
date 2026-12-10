@@ -1,4 +1,6 @@
 #pragma once
+#include <initializer_list>
+#include <vector>
 #include "palette.h"
 #include "typography.h"
 #include "platform/graphics.h"
@@ -38,6 +40,10 @@ public:
     void spectrum(int x, int y, int w, int h, const x32::Spectrum&, bool history, int gainDb, bool autoGain, int opacity, int rangeDb=48);
     void panel(int x, int y, int w, int h, DWORD color, int radius = 5);
     void panel(int x, int y, int w, int h) { panel(x, y, w, h, colors.face); }
+    void outline(int x,int y,int w,int h,DWORD color,int stroke=2);
+    void radio413(int x,int y,bool on);
+    void choice413(int x,int y,int w,const std::wstring&,bool on,bool focus,bool radio=false);
+    void heading413(int x,int y,int w,const std::wstring&,bool light=false);
     void line(float x, float y, float xx, float yy, DWORD color, float width = 1);
     void text(const std::wstring& s, int x, int y, int w, int h, int size = 17) {
         text(s, x, y, w, h, size, colors.textInk);
@@ -78,10 +84,34 @@ private:
     Gdiplus::Graphics &g;
     Gdiplus::Bitmap* stripIcons;
 };
+enum class Stage { input, invert, delay, lowCut, gate, eq, dynamics, insert, fader };
+void stageSymbol(Canvas&,Stage,int x,int y,int w,int h,DWORD ink);
+struct Table413 {
+    Canvas& c;
+    int x,y,height,rows,first,selected,current;
+    std::optional<DWORD> field{};
+    void row(int i,std::initializer_list<int> edges,const std::vector<std::wstring>& values,
+             bool left=false,std::optional<DWORD> textColor={}) const;
+};
 using Encoders = std::array<Encoder,6>;
+template<class Label>
+void slotSelector413(Canvas& c,int x,int top,int width,int rows,int selected,Label label) {
+    constexpr int height=26;
+    const auto& p=c.colors;
+    c.box(x,top,width,rows*height,p.tab);
+    c.box(x+1,top+1,width-2,rows*height-2,p.well);
+    for (int i=0;i<rows;++i) {
+        const int y=top+i*height;
+        if (i==selected) {
+            c.box(x,y,width,height,p.choiceField);
+            c.box(x+1,y+1,width-2,height-2,p.amber);
+        }
+        c.text(label(i),x,y,width,height,type413::value,i==selected ? p.ink : p.paper);
+    }
+}
 void listRowFrame413(Canvas&,int x,int y,int width,int height,bool focused,bool applied);
 void plotFrame413(Canvas&,int x,int y,int width,int height,int rim,DWORD field=palette413.background);
-void bracketHeading413(Canvas&,int x,int y,int width,const wchar_t* name,int labelWidth);
+void bracketHeading413(Canvas&,int x,int y,int width,const wchar_t* name,int labelWidth,const TextStyle& style=type413::caption);
 void value413(Canvas&,int x,int y,int width,const std::wstring&,const std::wstring& unit);
 void button413(Canvas&,int x,int y,int width,const std::wstring&,bool on);
 void knob413(Canvas&,int x,int y,const Encoder&,float origin=0.f);

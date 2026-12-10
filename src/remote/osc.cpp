@@ -199,7 +199,7 @@ std::string effectNode(x32::Mixer& mixer,std::string_view command,bool write,boo
     return reply;
 }
 // Non-scene settings and values for external devices absent from the model.
-std::string extraNodeArgs(std::string_view path, const x32::Mixer& mixer) {
+std::string extraNodeArgs(std::string_view path, const x32::Mixer& mixer,const x32::ConsoleSetup* setup) {
     const auto& r = mixer.rta;
     if (path.substr(0,11) == "-prefs/rta/") {
         auto key = path.substr(11);
@@ -226,12 +226,16 @@ std::string extraNodeArgs(std::string_view path, const x32::Mixer& mixer) {
     }
     if (path == "config/talk") return "ON EXT";
     if (path == "config/tape") return "0 0 ON";
-    if (path == "config/dp48") return "%0000 0 A";
-    if (path == "config/dp48/grpname") return "\"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\"";
-    if (path == "config/dp48/assign") {
-        std::string args = "0";
-        for (int i=1;i<48;++i) args += " 0";
-        return args;
+    if (path.substr(0,11)=="config/dp48") {
+        static const x32::Dp48Config empty;
+        const auto& d=setup ? setup->dp48 : empty;
+        if (path=="config/dp48") return "%"+std::bitset<4>(d.scope).to_string()+(d.port ? " 0 B" : " 0 A");
+        std::ostringstream args;
+        if (path=="config/dp48/grpname") for (const auto& name:d.names) args<<' '<<std::quoted(name);
+        else if (path=="config/dp48/assign") for (int group:d.assign) args<<' '<<group;
+        else if (path=="config/dp48/link") for (int link:d.link) args<<' '<<link;
+        else return {};
+        return args.str().substr(1);
     }
     if (path.substr(0,16) == "config/userctrl/" && path.size() >= 17 &&
         path[16] >= 'A' && path[16] <= 'C') {
@@ -812,7 +816,8 @@ bool sameSetup(const x32::ConsoleSetup& a,const x32::ConsoleSetup& b) {
     auto fields=[](const auto& s) {
         return std::tie(s.preferences,s.linkPreferences,s.display,s.protocol,s.midiPort,s.midiOptions,
                         s.remote,s.clockSource,s.busPreset,s.clockOffsetMinutes,s.dhcp,s.addresses,
-                        s.extraPreferences,s.midiControls,s.preampOptions,s.clockSeconds);
+                        s.extraPreferences,s.midiControls,s.preampOptions,s.clockSeconds,
+                        s.dp48.scope,s.dp48.port,s.dp48.names,s.dp48.assign,s.dp48.link);
     };
     return fields(a)==fields(b) && std::equal(a.strips.begin(),a.strips.end(),b.strips.begin(),
         [](const auto& l,const auto& r){ return l.icon==r.icon && l.color==r.color && l.name==r.name; });
@@ -1084,6 +1089,15 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
         showRevision=control ? control->sceneRevision() : 0;
         showReady=true;
     }
+    const auto& d=setup.dp48;
+    integer("/config/dp48/scope",d.scope);
+    integer("/config/dp48/aesAB",d.port);
+    for (int i=0;i<d.groups;++i) {
+        auto path="/config/dp48/grpname/"+number(i+1,2);
+        extra.emplace(path,stringPacket(path,d.names[i]));
+    }
+    for (int i=0;i<d.lanes;++i) integer("/config/dp48/assign/"+number(i+1,2),d.assign[i]);
+    for (int i=0;i<d.lanes/2;++i) integer("/config/dp48/link/"+number(i+1,2),d.link[i]);
     if (newLibrary) {
         library.clear();
         constexpr const char* bankNames[]={"ch","fx","r"};
@@ -1326,8 +1340,31 @@ std::string oscReply(std::string_view packet, x32::Mixer& mixer, bool& changed, 
             auto path=command.substr(0,space), args=command.substr(start);
             if (path.substr(0,3)=="fx/") {
                 if (effectNode(mixer,command,true,changed).empty()) return {};
-            } else if (!extraNodeArgs(path,mixer).empty()) {
-                if (!writeExtraNode(path,args,mixer,changed)) return {};
+            } else if (!extraNodeArgs(path,mixer,setup).empty()) {
+                if (path.substr(0,11)=="config/dp48") {
+                    if (!setup) return {};
+                    auto next=setup->dp48;
+                    std::istringstream input{std::string(args)};
+                    if (path=="config/dp48/grpname") {
+                        for (auto& name:next.names)
+                            if (!(input>>std::quoted(name)) || !validLabel(name,next.nameLength)) return {};
+                    } else if (path=="config/dp48/assign") {
+                        for (int& v:next.assign) if (!(input>>v) || v<0 || v>next.groups) return {};
+                    } else if (path=="config/dp48/link") {
+                        for (int& v:next.link) if (!(input>>v) || v<0 || v>1) return {};
+                    } else {
+                        std::string mask,port;
+                        int broadcast;
+                        if (!(input>>mask>>broadcast>>port) || mask.size()!=5 || mask[0]!='%' ||
+                            mask.find_first_not_of("01",1)!=mask.npos || (port!="A" && port!="B" && port!="AESA" && port!="AESB") ||
+                            broadcast<0 || broadcast>1) return {};
+                        next.setScope(int(std::bitset<4>(mask.substr(1)).to_ulong()));
+                        next.port=port=="B" || port=="AESB";
+                    }
+                    if (!(input>>std::ws).eof()) return {};
+                    setup->dp48=std::move(next);
+                    changed=true;
+                } else if (!writeExtraNode(path,args,mixer,changed)) return {};
             } else {
                 if (!setup || !x32::writeMixNode(std::string(path),std::string(args),mixer,*setup)) return {};
                 changed=true;
@@ -1336,7 +1373,7 @@ std::string oscReply(std::string_view packet, x32::Mixer& mixer, bool& changed, 
         }
         if (command.substr(0,3)=="fx/") return effectNode(mixer,command,false,changed);
         if (command.empty() || command.size()>96 || command.find_first_of(" \t\r\n")!=command.npos) return {};
-        auto args = extraNodeArgs(command,mixer);
+        auto args = extraNodeArgs(command,mixer,setup);
         static const x32::ConsoleSetup defaults;
         auto line = args.empty() ? x32::readMixNode(std::string(command),mixer,
                         setup ? *setup : defaults) : "/"+std::string(command)+" "+args+"\n";
@@ -1355,15 +1392,39 @@ std::string oscReply(std::string_view packet, x32::Mixer& mixer, bool& changed, 
             if (key=="automix/weight") return scalar(address,",f",0x3f000000); // 0 dB.
         }
     }
-    if (query && address.substr(0,13)=="/config/dp48/") {
+    if (address.substr(0,13)=="/config/dp48/") {
+        if (!setup && !query) return {};
+        x32::Dp48Config empty;
+        auto& d=setup ? setup->dp48 : empty;
         auto key=address.substr(13);
-        if (key=="scope" || key=="broadcast" || key=="aesAB") return scalar(address,",i",0);
-        int assignment=indexedField(key,"assign/",2,"");
-        if (assignment>=1 && assignment<=48) return scalar(address,",i",0);
-        int link=indexedField(key,"link/",2,"");
-        if (link>=1 && link<=24) return scalar(address,",i",0);
         int group=indexedField(key,"grpname/",2,"");
-        if (group>=1 && group<=12) return stringValue(address,"");
+        if (group>=1 && group<=d.groups) {
+            auto& name=d.names[group-1];
+            if (!query) {
+                std::string_view value;
+                if (tags!=",s" || !takeString(packet,value) || !packet.empty() || !validLabel(value,d.nameLength)) return {};
+                name=value;
+                changed=true;
+            }
+            return stringValue(address,name);
+        }
+        int lane=indexedField(key,"assign/",2,""), pair=indexedField(key,"link/",2,"");
+        int broadcast=0, maximum=1;
+        int* field=nullptr;
+        if (key=="scope") {field=&d.scope;maximum=15;}
+        else if (key=="broadcast") field=&broadcast;
+        else if (key=="aesAB") field=&d.port;
+        else if (lane>=1 && lane<=d.lanes) {field=&d.assign[lane-1];maximum=d.groups;}
+        else if (pair>=1 && pair<=d.lanes/2) field=&d.link[pair-1];
+        if (!field) return {};
+        if (!query) {
+            int value;
+            if (tags!=",i" || !takeInt(packet,value) || !packet.empty() || value<0 || value>maximum) return {};
+            if (field==&d.scope) d.setScope(value);
+            else if (field!=&broadcast) *field=value;
+            changed|=field!=&broadcast;
+        }
+        return scalar(address,",i",*field);
     }
     constexpr std::string_view userControl="/config/userctrl/";
     if (query && address.substr(0,userControl.size())==userControl && address.size()>userControl.size()) {
@@ -1540,7 +1601,7 @@ std::string Osc::request(std::string_view packet,x32::Mixer& mixer,x32::ConsoleS
             auto empty=emptySlots.find(path);
             return empty==emptySlots.end() ? std::string{} : empty->second;
         }
-        auto args=extraNodeArgs(command,mixer);
+        auto args=extraNodeArgs(command,mixer,&setup);
         if (!args.empty()) return nodePacket(path+" "+args);
         if (command.substr(0,3)=="fx/") return effectNode(mixer,command,false,changed);
         if (state->nodes.empty()) indexLines(state->nodes,x32::mixNodeLines(mixer,setup),"");

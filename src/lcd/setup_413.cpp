@@ -183,43 +183,19 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
     auto label=[&](int x,int y,int w,int h,const wstring& s,bool left=false) {
         c.text(s,x,y,w,h,type::label,p.paper,left);
     };
-    auto title=[&](int x,int y,int w,const wchar_t* s,bool light=false) {
-        c.box(x,y,w,25,light?p.choiceField:p.tab);
-        c.text(s,x,y,w,25,type::compactHeading,light?p.ink:p.paper);
-    };
     auto row=[&](int x,int y,int w,int h,const wstring& s,bool focus,bool applied) {
         listRowFrame413(c,x,y,w,h,focus,applied);label(x,y,w,h,s);
     };
-    auto outline=[&](int x,int y,int w,int h,DWORD color,int stroke=2) {
-        c.box(x,y,w,stroke,color);c.box(x,y+h-stroke,w,stroke,color);
-        c.box(x,y,stroke,h,color);c.box(x+w-stroke,y,stroke,h,color);
-    };
-    auto radioMark=[&](int x,int y,bool on) {
-        c.ellipse(x,y,14,14,on?p.amber:p.tab,p.border);
-        if (on) {
-            c.line(x+3,y+7,x+6,y+10,p.ink,1.5f);
-            c.line(x+6,y+10,x+11,y+4,p.ink,1.5f);
-        }
-    };
-    auto check=[&](int x,int y,int w,const wchar_t* s,bool on,bool focus,bool radio=false) {
-        if (focus) outline(x,y,w,22,p.amber);
-        if (radio) radioMark(x+5,y+4,on);
-        else {
-            outline(x+5,y+5,13,13,p.tab,1);
-            if (on) c.box(x+7,y+7,9,9,p.amber);
-        }
-        label(x+22,y,w-22,22,s,true);
-    };
     if (tab==0) {
-        title(7,84,122,L"FIRMWARE");c.box(7,113,122,155,p.tab);
+        c.heading413(7,84,122,L"FIRMWARE");c.box(7,113,122,155,p.tab);
         c.text(L"VERSION",22,118,60,21,type::caption,p.paper);
         c.text(L"4.13",82,118,29,21,type::caption,p.amber);
         constexpr const wchar_t* revisions[]={L"8ch in C1",L"8ch out A1",L"rack A0.10",L"x-usb A3"};
         for (int i=0;i<int(std::size(revisions));++i)
             c.text(revisions[i],8,135+14*i,120,16,type::detail,p.border);
         c.text(L"Emulator " X32_VERSION,8,243,120,22,type::detail,p.paper);
-        title(7,277,122,L"SYS CONTROL");title(140,84,122,L"AUDIO SETTINGS");
-        title(140,114,122,L"SAMPLE RATE",true);title(140,250,122,L"CLOCK SOURCE",true);
+        c.heading413(7,277,122,L"SYS CONTROL");c.heading413(140,84,122,L"AUDIO SETTINGS");
+        c.heading413(140,114,122,L"SAMPLE RATE",true);c.heading413(140,250,122,L"CLOCK SOURCE",true);
         auto actionRow=[&](int x,int y,int w,const wchar_t* text,bool selected) {
             c.box(x,y,w,26,selected?p.amber:p.well);
             c.text(text,x,y,w,26,type::label,selected?p.ink:p.paper);
@@ -229,20 +205,20 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
             int y=i<2 ? 145+24*i : 282+(i-2)*24;
             label(145,y,92,24,i<2 ? wstring(rateLabels[i])+L" kHz" : sources[i-2],true);
             bool on=i<2 ? m.rateIndex==i : setup.clockSource==i-2;
-            radioMark(239,y+5,on);
-            if (i==audioField) outline(140,y,122,25,p.amber);
+            c.radio413(239,y+5,on);
+            if (i==audioField) c.outline(140,y,122,25,p.amber);
         }
-        title(273,84,121,L"RESET");title(273,231,121,L"BACKUP");title(273,327,121,L"CUSTOM BOOT");
+        c.heading413(273,84,121,L"RESET");c.heading413(273,231,121,L"BACKUP");c.heading413(273,327,121,L"CUSTOM BOOT");
         for (int i=0;i<7;++i) actionRow(273,i<4 ? 113+26*i : i<6 ? 261+26*(i-4) : 357,
             121,resetActions[i],i==resetAction);
-        title(402,84,262,L"TIME | DATE");
+        c.heading413(402,84,262,L"TIME | DATE");
         const int values[]={now.wHour,now.wMinute,now.wSecond,now.wDay,now.wMonth,now.wYear};
         const wchar_t* fields[]={L"HOUR",L"MIN",L"SEC",L"DAY",L"MONTH",L"YEAR"};
         for (int side=0;side<2;++side) {
             int x=408+129*side;
             int cx=x+53;
             if (side) {
-                outline(cx-11,120,23,19,p.paper);
+                c.outline(cx-11,120,23,19,p.paper);
                 c.box(cx-11,125,23,2,p.paper);
                 for (int j:{-6,5}) c.box(cx+j,116,3,7,p.paper);
             } else {
@@ -256,7 +232,7 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
                 DWORD ink=editing?p.ink:p.paper;
                 DWORD fill=editing ? p.choiceField : selected ? p.face : p.well;
                 c.box(x,y,121,40,fill);
-                outline(x,y,121,40,p.border);
+                c.outline(x,y,121,40,p.border);
                 c.text(fields[i],x+6,y,58,39,type::label,ink,true);
                 c.textRight(digits(values[i]),x+46,y,70,39,24,ink,true);
             }
@@ -264,7 +240,7 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
         }
         for (int i=0;i<2;++i) {
             int y=88+i*101;
-            if (brightnessField==i) outline(671,y,119,97,p.amber,3);
+            if (brightnessField==i) c.outline(671,y,119,97,p.amber,3);
             c.dial(730,y+31,20,setup.display[1-i]/100.f,0,4,p.paper);
             label(672,y+55,116,46,i?L"LED\nBRIGHTNESS":L"MAIN LCD\nBRIGHTNESS");
         }
@@ -277,18 +253,18 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
     } else if (tab==1) {
         const wchar_t* headings[]={L"POP-UP PREFS",L"SELECT PREFS",L"GENERAL PREFS",L"MUTE SYSTEM",L"SHOW VIEW",L"RECORDER VIEW"};
         for (int group=0;group<6;++group) {
-            int x=7+134*(group/2),y=84+111*(group%2);title(x,y,122,headings[group]);
+            int x=7+134*(group/2),y=84+111*(group%2);c.heading413(x,y,122,headings[group]);
             for (int j=0;j<3 && group*3+j<int(std::size(prefs));++j) {
-                int i=group*3+j;check(x,y+30+20*j,122,prefs[i],preference(setup,i),i==preference413,i>=12);
+                int i=group*3+j;c.choice413(x,y+30+20*j,122,prefs[i],preference(setup,i),i==preference413,i>=12);
             }
         }
         if (!preference413) label(8,304,386,69,L"ⓘ  Enable confirmation pop-ups when:\n      - linking channels\n      - loading or importing presets, scenes, etc.",true);
-        title(408,84,137,L"LINK PREFS");title(408,242,137,L"PANNING MODE");
-        for (int i=0;i<7;++i) check(408,i<5?115+20*i:270+21*(i-5),137,links[i],
+        c.heading413(408,84,137,L"LINK PREFS");c.heading413(408,242,137,L"PANNING MODE");
+        for (int i=0;i<7;++i) c.choice413(408,i<5?115+20*i:270+21*(i-5),137,links[i],
             i<5 ? bool(setup.linkPreferences&(1<<i)) : m.lcr==(i==6),link413==i,i>=5);
         label(423,217,120,19,L"follows L/R lvl");
         for (int x:{401,551}) c.box(x,83,2,308,p.tab);
-        title(558,84,234,L"BUS CONFIGURATION");
+        c.heading413(558,84,234,L"BUS CONFIGURATION");
         const auto taps=bus413?presets413[bus413-1].taps():m.channels[displayStrip<x32::busStrip?displayStrip:0].taps;
         constexpr const wchar_t* groups[]={L"PRE",L"GRP",L"POST"};
         for (int i=0;i<3;++i) c.verticalText(groups[i],574+i*25,152,42,18,type::caption,p.paper);
@@ -301,12 +277,12 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
         const wchar_t* tapNames[]={L"INPUT",L"PRE EQ",L"POST EQ",L"PRE FADER",L"POST FADER",L"SUBGROUP"};
         for (int i=0;i<16;++i) {
             int y=114+17*i;
-            outline(674,y,22,15,p.paper,1);
+            c.outline(674,y,22,15,p.paper,1);
             label(674,y,22,15,to_wstring(i+1));
             const auto tap=taps[i/2];
             bool post=tap==x32::Tap::postFader;
             if (post) c.box(700,y,89,15,p.paper);
-            else outline(700,y,89,15,p.paper,1);
+            else c.outline(700,y,89,15,p.paper,1);
             c.text(tapNames[int(tap)],700,y,89,15,type::detail,post?p.ink:p.paper);
         }
         keys[1]={L"Select",prefCodes[preference413],L"SET",-1,preference(setup,preference413)};
@@ -314,18 +290,18 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
         keys[3]={L"Select",codes[link413],L"SET",-1,link413<5?bool(setup.linkPreferences&(1<<link413)):m.lcr==(link413==6)};
         keys[4]={L"Select",{},L"SET",-1,bus413!=0};
     } else if (tab==2) {
-        title(535,84,249,L"MIDI CONTROL INTERFACE");
-        title(535,178,121,L"MIDI RECEIVE",true);title(672,178,121,L"MIDI TRANSMIT",true);
-        title(535,312,249,L"X-TOUCH REMOTE CONTROL");
+        c.heading413(535,84,249,L"MIDI CONTROL INTERFACE");
+        c.heading413(535,178,121,L"MIDI RECEIVE",true);c.heading413(672,178,121,L"MIDI TRANSMIT",true);
+        c.heading413(535,312,249,L"X-TOUCH REMOTE CONTROL");
         for (int i=0;i<int(std::size(midi));++i) {
             bool tx=i>=7 && i<11;
             int y=i<2?112+i*21:i>=11?341+(i-11)*21:207+(i-(tx?7:2))*20;
-            check(tx?674:535,y,i==6||i>=11?250:120,midi[i],midiEnabled(setup,i),i==midi413);
+            c.choice413(tx?674:535,y,i==6||i>=11?250:120,midi[i],midiEnabled(setup,i),i==midi413);
         }
         keys[4]={L"Select",midi413==0?L"MIDI":midi[midi413],L"SET",-1,midiEnabled(setup,midi413)};
     } else if (tab==3) {
         for (int i=0;i<3;++i) {
-            int y=99+i*81;outline(135,y,528,83,p.border);
+            int y=99+i*81;c.outline(135,y,528,83,p.border);
             label(144,y+2,130,25,networkLabels[i],true);
             const auto& addr=i==networkField && setup.addressDraft?*setup.addressDraft:setup.addresses[i];
             for (int j=0;j<4;++j) {
@@ -335,7 +311,7 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
                 if (!setup.dhcp && i==networkField) keys[j+1]={L"Edit",to_wstring(addr[j]),{}};
             }
         }
-        outline(133,98+networkField*81,532,86,p.amber,4);
+        c.outline(133,98+networkField*81,532,86,p.amber,4);
         const auto& mac=setup.host.mac;wchar_t id[32],address[40];
         swprintf_s(id,L"X32RACK-%02X-%02X-%02X",mac[3],mac[4],mac[5]);
         swprintf_s(address,L"MAC: %02X:%02X:%02X:%02X:%02X:%02X",mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);
@@ -345,7 +321,7 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
         if (!setup.dhcp) keys[5].button=L"ASSIGN";
     } else if (tab==4) {
         const auto& strip=setup.strips[setupStrip];
-        title(9,86,782,L"SETUP NAME AND ICON");
+        c.heading413(9,86,782,L"SETUP NAME AND ICON");
         const int xs[]={6,141,277,538,672},widths[]={121,119,243,120,118};
         const wchar_t* heads[]={L"CHANNEL",L"COLOR",L"ICON",L"NAME",L"EDIT"};
         for (int i=0;i<5;++i) bracketHeading413(c,xs[i],126,widths[i],heads[i],65);
@@ -356,7 +332,7 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
         c.box(141,155,119,224,p.tab);
         for (int i=0;i<8;++i) {
             c.box(149,164+26*i,103,21,stripColors[i]);
-            if (i==strip.color%8) outline(143,159+26*i,115,31,p.amber,3);
+            if (i==strip.color%8) c.outline(143,159+26*i,115,31,p.amber,3);
         }
         const int icon=setupChoices[2].value_or(strip.icon);
         const int top=std::clamp(icon/3-1,0,(x32::stripIconCount-1)/3-2)*3;
@@ -364,7 +340,7 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
         for (int i=0;i<9 && top+i<x32::stripIconCount;++i) {
             int x=284+(i%3)*69,y=163+(i/3)*69;c.box(x,y,66,66,p.background);
             c.stripIcon(top+i,Gdiplus::Rect(x+5,y+5,56,56),true);
-            if (top+i==icon) outline(x-3,y-3,72,72,p.amber,3);
+            if (top+i==icon) c.outline(x-3,y-3,72,72,p.amber,3);
         }
         c.box(497,156,22,220,p.tab);c.box(498,157+int(197.f*icon/(x32::stripIconCount-1)),20,22,p.amber);
         for (int i=0;i<int(std::size(names));++i) {
@@ -375,7 +351,7 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
         keys[2]={L"Select",{},L"SELECT"};keys[2].turnIcon=ActionIcon::horizontal;
         keys[3]=keys[2];keys[3].turnIcon=ActionIcon::select;keys[4]={L"Select",{},L"SELECT"};keys[5].button=L"EDIT";
         if (editingName) {
-            c.box(152,143,496,175,p.tab);title(152,143,496,L"EDIT NAME");
+            c.box(152,143,496,175,p.tab);c.heading413(152,143,496,L"EDIT NAME");
             auto draft=wstring(nameDraft.begin(),nameDraft.end());draft.insert(nameCursor,L"|");label(165,180,470,40,draft);
             const char* sets[]={"ABCDEFGHIJKLMNOPQRSTUVWXYZ ","abcdefghijklmnopqrstuvwxyz ","0123456789-_/+. "};
             label(165,232,470,34,wstring(1,sets[nameAlphabet][nameChar]));
@@ -383,8 +359,8 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
             keys[4]={L"Character",wstring(1,sets[nameAlphabet][nameChar]),L"SET"};keys[5]={L"Select",{},L"EXIT"};
         }
     } else if (tab==5) {
-        title(136,84,510,L"HEAD AMP/PREAMP CONTROLS");title(653,84,141,L"SELECTED DEVICE");
-        title(653,220,141,L"GLOBAL OPTIONS");title(653,303,141,L"HA REMOTE");
+        c.heading413(136,84,510,L"HEAD AMP/PREAMP CONTROLS");c.heading413(653,84,141,L"SELECTED DEVICE");
+        c.heading413(653,220,141,L"GLOBAL OPTIONS");c.heading413(653,303,141,L"HA REMOTE");
         label(6,96,124,44,L"PREAMP\nBLOCKS");
         int start=std::clamp(preampBlock-5,0,4);
         for (int j=0;j<12;++j) {
@@ -392,15 +368,15 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
             auto bank=x32::bankName(x32::Bank(i),0,x32::bankSize,profile);
             row(5,142+j*20,125,21,bank,i==preampBlock,i==preampBlock);
         }
-        outline(653,113,141,105,p.border);
+        c.outline(653,113,141,105,p.border);
         if (preampBlock<2 && rackFrontThumbnail)
             g.DrawImage(rackFrontThumbnail.get(),Gdiplus::Rect(666,150,115,32));
-        for (int i=0;i<4;++i) check(655,i<2?249+i*21:335+(i-2)*21,135,options[i],
+        for (int i=0;i<4;++i) c.choice413(655,i<2?249+i*21:335+(i-2)*21,135,options[i],
             i?bool(setup.preampOptions&(1<<(i-1))):bool(setup.preferences&256),i==preampOption);
         int first=(preampBlock<4?preampBlock:(preampBlock-4)%6)*8;
         keys[0]={L"Select",(preampBlock<4?L"L":preampBlock<10?L"A":L"B")+to_wstring(first+1)+L"-"+to_wstring(first+8),layer?L"5-8":L"1-4",-1,false,L"1-4",L"5-8"};
         for (int j=0;j<8;++j) {
-            int x=138+j%4*127,y=115+j/4*151;outline(x,y,124,122,p.border);
+            int x=138+j%4*127,y=115+j/4*151;c.outline(x,y,124,122,p.border);
             label(x+2,y,20,20,to_wstring(first+j+1));if (preampBlock>=2) continue;
             const int input=first+j,total=m.headAmp[input];
             constexpr int analogMin=-20,analogMax=455,analogStep=25;
@@ -416,13 +392,13 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
                 key.positionMarker=true;
             }
         }
-        outline(135,112+151*layer,511,128,p.amber,3);
+        c.outline(135,112+151*layer,511,128,p.amber,3);
         label(138,240,507,25,preampBlock<2?L"Analog preamp Gain (2.5dB steps, -2dB ... +45.5dB)":L"No preamp available");
         const wchar_t* codes[]={L"Lock",L"Split",L"A",L"B"};keys[5]={L"Select",codes[preampOption],L"SELECT"};
     } else {
         label(33,94,211,27,L"X-USB    32in/32out USB Card");
         drawXUsbCard413(g,c,34,122);
-        title(140,216,120,L"CONFIGURATION");
+        c.heading413(140,216,120,L"CONFIGURATION");
         int cursor=setupChoices[1].value_or(m.cardMode);
         for (int i=0;i<6;++i) {
             wstring text=cardModes[i];text.replace(text.find(L'/'),1,L"in / ");text+=L"out";
@@ -431,7 +407,7 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
         keys[1]={L"Select",cardModes[cursor],L"SET"};
     }
     if (confirmingInit || !setupMessage.empty()) {
-        c.box(155,164,490,128,p.tab);outline(155,164,490,128,p.border);
+        c.box(155,164,490,128,p.tab);c.outline(155,164,490,128,p.border);
         wstring message=setupMessage;
         if (confirmingInit) message=wstring(initTarget>=7?systemActions[initTarget-7]:resetActions[initTarget])+L"?";
         label(161,187,478,61,message);keys={};

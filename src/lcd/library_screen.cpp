@@ -1,5 +1,6 @@
 #include "ui/rack.h"
 #include "effects/effects.h"
+#include "lcd/mix_labels.h"
 #include <algorithm>
 #include <cwctype>
 #include <utility>
@@ -76,6 +77,11 @@ void Rack::listPresetUsb() {
     usbRow=0;
 }
 void Rack::confirmLibrary(bool yes,x32::Mixer& m) {
+    if (libraryDialog==LibraryDialog::dpName) {
+        if (yes) setup.dp48.names[dpGroup]=presetName;
+        libraryDialog=LibraryDialog::none;
+        return;
+    }
     const int bankIndex = libraryBank();
     auto dialog=std::exchange(libraryDialog,LibraryDialog::none);
     if (!yes || dialog==LibraryDialog::error) { pendingImport.reset(); return; }
@@ -86,8 +92,8 @@ void Rack::confirmLibrary(bool yes,x32::Mixer& m) {
     try {
         switch (dialog) {
         case LibraryDialog::load:
-            if (slots[t.load]) recallPreset(*slots[t.load],bank,target,channelUtility ? channelScope() : t.scope,m,setup,
-                channelUtility && profile==lcd::Profile::v4_13 ? ChannelScopeLayout::separateIdentity : ChannelScopeLayout::classic);
+            if (slots[t.load]) recallPreset(*slots[t.load],bank,target,channelUtility ? channelScope() : bankIndex==2 && profile==lcd::Profile::v4_13 ? routingRecall413 : t.scope,m,setup,
+                profile==lcd::Profile::v4_13 ? PresetScopeLayout::v413 : PresetScopeLayout::classic);
             syncSource(m);
             return;
         case LibraryDialog::name:
@@ -135,7 +141,13 @@ void Rack::confirmLibrary(bool yes,x32::Mixer& m) {
     }
 }
 void Rack::editLibrary(int enc,int steps,bool push,x32::Mixer& m) {
-    const int bankIndex = libraryBank();
+    const bool dpPage=page==rackart::libraryKey && tab==3;
+    if (dpPage && libraryDialog!=LibraryDialog::dpName) {
+        if (libraryDialog==LibraryDialog::none) editDp48(enc,steps,push);
+        else if (push && (enc==0 || enc==5)) libraryDialog=LibraryDialog::none;
+        return;
+    }
+    const int bankIndex = dpPage ? 0 : libraryBank();
     auto turn=[&](int& n,int last) { n=std::clamp(n+steps,0,last); };
     auto& t=libraryTabs[bankIndex];
     auto& slots=presets[bankIndex];
@@ -145,7 +157,7 @@ void Rack::editLibrary(int enc,int steps,bool push,x32::Mixer& m) {
         presetAlphabet=presetLetter=0;
     };
     try {
-        if (libraryDialog==LibraryDialog::name || libraryDialog==LibraryDialog::exportUsb) {
+        if (dpPage || libraryDialog==LibraryDialog::name || libraryDialog==LibraryDialog::exportUsb) {
             bool exporting=libraryDialog==LibraryDialog::exportUsb;
             if (exporting && enc==0) {
                 if (!push) turn(exportRow,99);
@@ -167,7 +179,7 @@ void Rack::editLibrary(int enc,int steps,bool push,x32::Mixer& m) {
                 }
             } else if (enc==4) {
                 if (!push) turn(presetLetter,int(std::char_traits<char>::length(alphabets[presetAlphabet]))-1);
-                else if (presetName.size()<32) presetName.insert(presetCaret++,1,alphabets[presetAlphabet][presetLetter]);
+                else if (presetName.size()<(dpPage ? Dp48Config::nameLength : 32)) presetName.insert(presetCaret++,1,alphabets[presetAlphabet][presetLetter]);
             } else if (enc==5) {
                 if (push) confirmLibrary(true,m);
                 else {turn(presetAlphabet,2); presetLetter=0;}
@@ -207,7 +219,7 @@ void Rack::editLibrary(int enc,int steps,bool push,x32::Mixer& m) {
                                              tab >= 2 && tab <= 4 ? 1 << tab : 63);
             } else if (copiedChannel) {
                 recallPreset(*copiedChannel, PresetBank::channel, displayStrip, channelScope(), m, setup,
-                    profile==lcd::Profile::v4_13 ? ChannelScopeLayout::separateIdentity : ChannelScopeLayout::classic);
+                    profile==lcd::Profile::v4_13 ? PresetScopeLayout::v413 : PresetScopeLayout::classic);
                 syncSource(m);
             }
             return;
@@ -216,7 +228,10 @@ void Rack::editLibrary(int enc,int steps,bool push,x32::Mixer& m) {
         case 0:
             if (channelUtility && tab >= 2 && tab <= 4) return;
             if (bankIndex==1) { if (!push) turn(fxSlot,7); }
-            else if (push) t.scope^=1<<t.scopeRow;
+            else if (bankIndex==2 && profile==lcd::Profile::v4_13) {
+                if (push) routingRecall413^=1<<routingScopeRow413;
+                else turn(routingScopeRow413,7);
+            } else if (push) t.scope^=1<<t.scopeRow;
             else turn(t.scopeRow,5);
             return;
         case 1:
@@ -238,6 +253,10 @@ void Rack::editLibrary(int enc,int steps,bool push,x32::Mixer& m) {
             }
             return;
         case 3:
+            if (!push && !channelUtility && profile==lcd::Profile::v4_13) {
+                auto& row=t.focus==2 ? t.store : t.load;
+                turn(row,99);
+            }
             if (push && slots[focusedPreset()]) {
                 libraryDialog=LibraryDialog::erase;
                 if (!(setup.preferences&2)) confirmLibrary(true,m);
@@ -368,13 +387,289 @@ void Rack::drawHomeLibrary413(lcd::Canvas& c) const {
         if (i==4) c.box(x+6,428,15,15,c.colors.well);
     }
 }
+namespace {
+constexpr const wchar_t* channelRecall[]={L"HA Config",L"Name/Icon",L"Gate",L"Compressor",L"Equalizer",L"Sends/Main"};
+constexpr const wchar_t* routingRecall[]={L"Channel In",L"AES50 Out",L"Card Out",L"XLR Out",L"Out Patch",L"Aux Patch",L"P16 Patch",L"User Slots"};
+constexpr const wchar_t* dpScopes[]={L"Group Name",L"Group Assign",L"Chan Level",L"Chan Pan"};
+
+}
+
+void Rack::drawPresetBank413(Gdiplus::Graphics& g,lcd::Canvas& c,const Mixer& m) const {
+    using namespace lcd;
+    const auto& t=libraryTabs[tab];
+    const auto& slots=presets[tab];
+    const bool fx=tab==1, routing=tab==2;
+    const int row=fx ? fxSlot : routing ? routingScopeRow413 : t.scopeRow;
+    const int scope=routing ? routingRecall413 : t.scope;
+    auto label=[&](int i)->wstring {
+        if (fx) return L"Effect "+std::to_wstring(i+1);
+        return routing ? routingRecall[i] : channelRecall[i];
+    };
+    const auto& p=c.colors;
+    c.box(0,79,800,321,p.face);
+    c.heading413(8,88,146,fx ? L"SELECT FX SLOT" : routing ? L"RECALL ROUTING" : L"RECALL SCOPE");
+    for (int i=0;i<(fx || routing ? 8 : 6);++i)
+        c.choice413(8,119+i*24,146,label(i),fx ? i==fxSlot : bool(scope&(1<<i)),i==row,fx);
+
+    constexpr int left=164, top=118, height=252, rows=9, nameLeft=left+41;
+    const int right=fx ? 537 : routing ? 476 : 638;
+    const int selected=focusedPreset();
+    const int first=std::clamp(selected-rows/2,0,int(slots.size())-rows);
+    c.box(left-4,88,right-left+8,top+height+4-88,p.tab);
+    c.heading413(left,89,right-left,L"PRESET LIBRARY");
+    Table413 grid{c,left,top,height,rows,first,selected,selected};
+    for (int i=0;i<rows;++i) {
+        const int n=first+i;
+        const auto& preset=slots[n];
+        const wstring name=preset ? wideText(preset->name) : L"";
+        const DWORD ink=n==selected ? p.effectTitle : p.paper;
+        if (routing) grid.row(i,{nameLeft,right},{number(n),name},true,ink);
+        else if (fx) {
+            const auto* effect=preset ? preset->effect.get() : nullptr;
+            grid.row(i,{nameLeft,386,right},{number(n),name,effect ? effectTypes[effect->type].name : L""},true,ink);
+        } else {
+            constexpr int symbolsLeft=452;
+            grid.row(i,{nameLeft,symbolsLeft,right},{number(n),name,L""},true,ink);
+            if (!preset) continue;
+            constexpr Stage stages[]={Stage::input,Stage::delay,Stage::lowCut,Stage::gate,Stage::eq,Stage::dynamics};
+            for (int k=0;k<int(std::size(stages));++k) {
+                if (!(preset->flags&(256<<k))) continue;
+                stageSymbol(c,stages[k],symbolsLeft+8+k*29,top+i*height/rows+5,21,17,
+                            preset->flags&(1<<k) ? ink : p.choiceField);
+            }
+        }
+    }
+    if (fx) {
+        constexpr int x=550,w=242;
+        c.box(x,88,w,286,p.choiceField);
+        auto card=[&](int y,const wchar_t* title,const Mixer::Effect* effect) {
+            c.heading413(x,y,w,title,true);
+            c.box(x+3,y+25,w-6,113,p.well);
+            if (!effect) return;
+            const auto& type=effectTypes[effect->type];
+            c.text(type.name,x+4,y+25,w-8,23,type413::label,p.paper);
+            drawEffectPicture(g,c,*effect,x+13,y+50,w-26,61);
+            if (type.libraryCaption)
+                c.text(type.libraryCaption,x+4,y+113,w-8,22,type413::label,p.choiceField);
+        };
+        card(88,L"CURRENT EFFECT",&m.effects[fxSlot]);
+        card(232,L"REPLACE WITH",slots[selected] ? slots[selected]->effect.get() : nullptr);
+    }
+    Encoders keys{};
+    constexpr const wchar_t* shortChannel[]={L"HA",L"Name",L"Gate",L"Dyn",L"EQ",L"Sends"};
+    constexpr const wchar_t* shortRouting[]={L"IN",L"AES50",L"Card",L"XLR",L"Out",L"Aux",L"P16",L"User"};
+    keys[0]={L"Select",fx ? L"FX "+std::to_wstring(row+1) : routing ? shortRouting[row] : shortChannel[row],fx ? L"" : L"Scope",-1,!fx && bool(scope&(1<<row))};
+    keys[1]={L"Scroll",{},L"Load Preset"};
+    keys[2]={L"Scroll",{},L"Save Preset"};
+    keys[3]={L"Scroll",{},L"Delete"};
+    for (int i=1;i<=3;++i) keys[i].turnIcon=ActionIcon::select;
+    if (!presetUsb.empty()) {keys[4].button=L"Import";keys[5].button=L"Export";}
+    for (auto& key:keys) key.button=uppercase(key.button);
+    footer413(c,keys);
+}
+
+void Rack::editDp48(int enc,int steps,bool push) {
+    auto& d=setup.dp48;
+    auto& group=d.assign[dpLane];
+    auto& linked=d.link[dpLane/2];
+    auto assign=[&](int value) {
+        group=value;
+        if (linked) d.assign[dpLane^1]=value;
+    };
+    switch (enc) {
+    case 0:
+        if (!push) dpGroup=std::clamp(dpGroup+steps,0,d.groups-1);
+        else {
+            presetName=d.names[dpGroup];
+            presetCaret=int(presetName.size());
+            presetAlphabet=presetLetter=0;
+            libraryDialog=LibraryDialog::dpName;
+        }
+        break;
+    case 1:
+        if (!push) assign(std::clamp(group+steps,0,d.groups));
+        else {
+            linked=!linked;
+            if (linked) d.assign[dpLane^1]=group;
+        }
+        break;
+    case 2: case 3:
+        if (push) assign(group==dpGroup+1 ? 0 : dpGroup+1);
+        else {
+            int row=dpLane/bankSize,col=dpLane%bankSize;
+            if (enc==2) col=std::clamp(col+steps,0,bankSize-1);
+            else row=std::clamp(row+steps,0,d.lanes/bankSize-1);
+            dpLane=row*bankSize+col;
+        }
+        break;
+    case 4:
+        if (!push) dpScopeRow=std::clamp(dpScopeRow+steps,0,3);
+        else if (dpScopeRow==1 && (d.scope&2)) d.scope&=1;
+        else d.setScope(d.scope^(1<<dpScopeRow));
+        break;
+    case 5:
+        if (!push) d.port=std::clamp(d.port+steps,0,1);
+        else {
+            libraryMessage=L"No DP48 connected on AES50 "+wstring(d.port ? L"B" : L"A");
+            libraryDialog=LibraryDialog::error;
+        }
+        break;
+    }
+}
+
+namespace {
+void drawPersonalMonitor(lcd::Canvas& c,int x,int y) {
+    const auto& p=c.colors;
+    constexpr int width=175,height=94;
+    c.panel(x,y+3,width,height,p.tab,9);
+    c.panel(x+1,y,width-2,height-3,p.border,8);
+    c.panel(x+5,y+4,width-10,height-12,p.well,6);
+    c.line(x+10,y+6,x+width-11,y+6,p.face);
+    for (int corner:{10,width-14}) {
+        c.ellipse(x+corner,y+9,4,4,p.ink,p.tab);
+        c.ellipse(x+corner,y+79,4,4,p.ink,p.tab);
+    }
+
+    // The two mix sections flank the display and the group keys.
+    for (int side=0;side<2;++side) {
+        const int cx=x+13+side*123;
+        c.text(side ? L"B" : L"A",cx,y+6,27,13,10,p.choiceField,true);
+        for (int row=0;row<2;++row) {
+            const int cy=y+18+row*23;
+            c.ellipse(cx+4,cy,20,20,p.border,p.ink);
+            c.ellipse(cx+7,cy+3,14,14,p.tab,p.choiceField);
+            c.line(cx+14,cy+9,cx+17,cy+4,p.paper,1.5f);
+            const int keyX=side ? cx-11 : cx+27;
+            c.box(keyX,cy+2,9,7,p.ink);
+            c.box(keyX+1,cy+3,7,3,p.eqFill);
+            c.box(keyX,cy+12,9,6,p.tab);
+            c.line(keyX+2,cy+14,keyX+7,cy+14,p.border);
+        }
+    }
+    c.box(x+54,y+10,66,34,p.ink);
+    c.box(x+57,y+13,60,28,p.tab);
+    c.box(x+59,y+15,56,8,p.eqFill);
+    c.box(x+61,y+17,18,4,p.effectTitle);
+    c.line(x+94,y+19,x+111,y+19,p.ink);
+    for (int i=0;i<6;++i) {
+        const int bar=5+(i%3)*3;
+        c.box(x+62+i*8,y+37-bar,4,bar,i==4 ? p.amber : p.statusReady);
+    }
+    for (int i=0;i<6;++i) {
+        const int bx=x+51+i*13;
+        c.panel(bx,y+48,10,8,p.ink,2);
+        c.box(bx+1,y+49,8,4,i==0 ? p.effectTitle : p.border);
+        c.line(bx+2,y+59,bx+7,y+59,p.face);
+    }
+    c.line(x+10,y+65,x+width-11,y+65,p.border);
+    for (int key=0;key<x32::Dp48Config::groups;++key) {
+        const int kx=x+11+key*13;
+        c.panel(kx,y+70,10,11,p.ink,2);
+        c.box(kx+1,y+71,8,7,p.choiceField);
+        c.box(kx+3,y+69,4,2,p.eqFill);
+    }
+}
+}
+
+void Rack::drawDp48(lcd::Canvas& c,const Mixer& m) const {
+    using namespace lcd;
+    const auto& d=setup.dp48;
+    const auto& p=c.colors;
+    c.box(0,79,800,321,p.face);
+    constexpr int left=11,groupRight=163,groupsY=123,groupsH=264;
+    c.heading413(left,87,530,L"AES50 PERSONAL MONITORING REMOTE CONFIGURATION");
+    Table413 groups{c,left,groupsY,groupsH,d.groups,0,dpGroup,dpGroup,p.face};
+    for (int i=0;i<d.groups;++i)
+        groups.row(i,{left+33,groupRight},{std::to_wstring(i+1),wideText(d.names[i])},true,
+                   i==dpGroup ? p.effectTitle : p.paper);
+
+    constexpr int banks=d.lanes/bankSize, matrixX=300, matrixY=192, pitch=30;
+    const int base=4+banks*d.port;
+    const int code=m.bankSource(m.digital[base+dpLane/bankSize],dpLane%bankSize);
+    const int index=outputPatchIndex(code);
+    constexpr int bankX=174,bankWidth=120,headingTop=137,linePitch=16;
+    c.text(d.port ? L"AES B" : L"AES A",bankX,headingTop,bankWidth,21,type413::label,p.paper);
+    c.text(L"OUTPUT",bankX,headingTop+linePitch,bankWidth,21,type413::label,p.paper);
+    bracketHeading413(c,bankX,headingTop+2*linePitch,bankWidth,L"BANKS",49,type413::label);
+
+    constexpr int cardY=116,cardHeight=70,cardWidth=pitch*bankSize,half=cardWidth/2;
+    constexpr int iconX=matrixX+half,iconSize=52,stripe=9;
+    c.box(iconX,cardY,half,cardHeight,p.border);
+    c.box(iconX+1,cardY+1,half-2,cardHeight-2,p.background);
+    std::array<std::wstring,3> labels{};
+    if (index>=0) {
+        const auto& route=m.outputs[index];
+        labels[0]=route.signal>=busOut && route.signal<matrixOut
+            ? L"Mix Bus "+std::to_wstring(route.signal-busOut+1) : signalName(route.signal);
+        labels[1]=tapName(route.tap);
+        if (route.signal>=busOut && route.signal<listenL) {
+            const int strip=route.signal>=directOut ? route.signal-directOut : busStrip+route.signal-busOut;
+            const auto& tag=setup.strips[strip];
+            labels[2]=wideText(tag.name);
+            c.stripIcon(tag.icon,Gdiplus::Rect(iconX+(half-stripe-iconSize)/2,cardY+(cardHeight-iconSize)/2,iconSize,iconSize),true);
+            c.box(iconX+half-stripe-2,cardY+2,stripe,cardHeight-4,lcd::stripColors[tag.color%8]);
+        }
+    } else labels[0]=patchSourceName(code);
+    const Table413 sourceCard{c,matrixX,cardY,cardHeight,int(labels.size()),0,-1,-1};
+    for (int row=0;row<sourceCard.rows;++row)
+        sourceCard.row(row,{iconX},{labels[row]});
+    for (int r=0;r<banks;++r) {
+        const int y=matrixY+r*32;
+        c.text(bankName(m.digital[base+r],0,bankSize,profile,L"Out "),bankX,y,bankWidth,28,type413::label,p.paper);
+        for (int col=0;col<bankSize;col+=2) {
+            const int first=r*bankSize+col, x=matrixX+col*pitch;
+            constexpr int cell=27;
+            const bool linked=d.link[first/2]!=0;
+            if (linked) c.box(x,y,pitch+cell,cell,p.border);
+            for (int side=0;side<2;++side) {
+                const int n=first+side, laneX=x+side*pitch;
+                const bool assigned=d.assign[n]==dpGroup+1;
+                if (linked) {
+                    // A shared frame spans both lanes; each keeps its group and cursor.
+                    const int start=side ? laneX : laneX+1;
+                    const int end=side ? laneX+cell-1 : laneX+pitch;
+                    c.box(start,y+1,end-start,cell-2,assigned ? p.selectedTap : p.tab);
+                    if (n==dpLane) c.outline(laneX,y,cell,cell,p.amber);
+                } else listRowFrame413(c,laneX,y,cell,cell,n==dpLane,assigned);
+                if (d.assign[n]) c.text(std::to_wstring(d.assign[n]),laneX,y,cell,cell,type413::label,p.paper);
+            }
+        }
+    }
+    c.text(L"DP48",550,82,242,37,29,p.paper,true);
+    drawPersonalMonitor(c,584,122);
+    c.heading413(551,235,123,L"SCOPE");
+    for (int i=0;i<4;++i)
+        c.choice413(551,267+i*26,123,dpScopes[i],bool(d.scope&(1<<i)),i==dpScopeRow);
+    constexpr int hintX=676,hintWidth=122,hintY=254,hintPitch=19;
+    c.text(L"Push to broadcast",hintX,hintY,hintWidth,hintPitch,type413::detail,p.paper);
+    c.text(L"to all connected",hintX,hintY+hintPitch,hintWidth,hintPitch,type413::detail,p.choiceField);
+    c.text(L"DP48",hintX+17,hintY+2*hintPitch,35,hintPitch,type413::detail,p.paper);
+    c.text(L"on port:",hintX+55,hintY+2*hintPitch,52,hintPitch,type413::detail,p.choiceField,true);
+    slotSelector413(c,685,322,104,2,d.port,[](int port){return port ? L"AES B" : L"AES A";});
+
+    Encoders keys{};
+    keys[0]={L"Scroll",{},L"EDIT"};
+    keys[0].turnIcon=ActionIcon::select;
+    keys[1]={L"Group",{},L"LINK",-1,bool(d.link[dpLane/2])};
+    keys[2]={L"Select",{},L"ASSIGN"};
+    keys[2].turnIcon=ActionIcon::horizontal;
+    keys[3]={L"Select",{},L"ASSIGN"};
+    keys[3].turnIcon=ActionIcon::select;
+    constexpr const wchar_t* shortScope[]={L"Name",L"Assign",L"Level",L"Pan"};
+    keys[4]={L"Select",shortScope[dpScopeRow],L"SCOPE",-1,bool(d.scope&(1<<dpScopeRow))};
+    keys[5]={L"A/B",d.port ? L"AES B" : L"AES A",L"BROADCAST"};
+    footer413(c,keys);
+}
 void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) const {
     const int bankIndex = libraryBank();
     using namespace lcd;
     constexpr const wchar_t* buttons[]={L"",L"Load Preset",L"Save Preset",L"Delete",L"Import",L"Export"};
     const bool home413=channelUtility && profile==Profile::v4_13;
-    if (home413 && libraryDialog==LibraryDialog::none) {
-        drawHomeLibrary413(c);
+    if (profile==Profile::v4_13) {
+        if (home413) drawHomeLibrary413(c);
+        else if (tab==3) drawDp48(c,m);
+        else drawPresetBank413(g,c,m);
+        if (libraryDialog!=LibraryDialog::none) drawLibraryDialog(c);
         return;
     }
     if (!channelUtility) {
@@ -453,12 +748,23 @@ void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
         }
         return;
     }
-    if (home413) drawHomeLibrary413(c);
+    drawLibraryDialog(c);
+}
+
+void Rack::drawLibraryDialog(lcd::Canvas& c) const {
+    using namespace lcd;
+    const bool dpName=libraryDialog==LibraryDialog::dpName;
+    Encoders knobs{};
+    const int bankIndex=dpName || (page==rackart::libraryKey && tab==3) ? 0 : libraryBank();
+    const auto& t=libraryTabs[bankIndex];
+    const auto& slots=presets[bankIndex];
+    int selected=t.focus==2 ? t.store : t.load;
     bool importing=libraryDialog==LibraryDialog::importUsb,exporting=libraryDialog==LibraryDialog::exportUsb;
-    bool naming=libraryDialog==LibraryDialog::name || exporting;
+    bool naming=dpName || libraryDialog==LibraryDialog::name || exporting;
     wstring title;
     switch (libraryDialog) {
     case LibraryDialog::load: title=L"Load Preset "+number(t.load)+L"   "+wideText(slots[t.load]->name)+L"?"; break;
+    case LibraryDialog::dpName: title=L"Group "+number(dpGroup); break;
     case LibraryDialog::name: title=L"Save Preset "+number(t.store); break;
     case LibraryDialog::overwrite: title=L"Overwrite Preset "+number(t.store)+L"?"; break;
     case LibraryDialog::erase: title=L"Delete Preset "+number(selected)+L"?"; break;
@@ -510,7 +816,7 @@ void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
     }
     int cancel=profile==lcd::Profile::v4_13 && !naming && !importing ? 0 : 1;
     knobs[cancel].button=importing ? L"Exit" : L"Cancel";
-    if (home413) {
+    if (profile==Profile::v4_13) {
         if (!naming && !importing && libraryDialog!=LibraryDialog::error) knobs[5].button=L"Confirm";
         footer413(c,knobs);
     } else for (int i=0;i<6;++i) c.encoder(i,knobs[i]);

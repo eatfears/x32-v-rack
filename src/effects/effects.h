@@ -5,11 +5,11 @@
 #include <vector>
 
 namespace x32 {
-struct EffectType { const char* code; const wchar_t* name; int flags; bool insertSlot; };
+struct EffectType { const char* code; const wchar_t* name; int flags; bool insertSlot; const wchar_t* libraryCaption=nullptr; };
 inline constexpr EffectType effectTypes[] = {
-    {"HALL",L"Hall Reverb",0,false},{"AMBI",L"Ambience",5,false},{"RPLT",L"Rich Plate Reverb",3,false},
+    {"HALL",L"Hall Reverb",0,false,L"Reverb"},{"AMBI",L"Ambience",5,false},{"RPLT",L"Rich Plate Reverb",3,false},
     {"ROOM",L"Room Reverb",2,false},{"CHAM",L"Chamber Reverb",1,false},{"PLAT",L"Plate Reverb",4,false},
-    {"VREV",L"Vintage Reverb",9,false},{"VRM",L"Vintage Room",8,false},{"GATE",L"Gated Reverb",6,false},
+    {"VREV",L"Vintage Reverb",9,false},{"VRM",L"Vintage Room",8,false,L"Vintage Reverb"},{"GATE",L"Gated Reverb",6,false},
     {"RVRS",L"Reverse Reverb",7,false},{"DLY",L"Stereo Delay",20,false},{"3TAP",L"3-Tap Delay",21,false},
     {"4TAP",L"Rhythm Delay",22,false},{"CRS",L"Stereo Chorus",10,false},{"FLNG",L"Stereo Flanger",11,false},
     {"PHAS",L"Stereo Phaser",27,true},{"DIMC",L"Dimension-C",58,false},{"FILT",L"Mood Filter",41,true},
