@@ -56,6 +56,8 @@ struct MeterLevels {
     std::array<float, fxStrip> inputs{};
     std::array<float, 16> fxInputs{}, fxOutputs{};
     std::array<std::array<float,5>,16> fxBands{};
+    std::array<StereoProducts,effectRackSlots> fxPhase{};
+    std::array<float,2*effectRackSlots> fxGainReduction{}; // Linear attenuation: zero is unity gain.
     Spectrum::Row rta{};
     RtaTap rtaTap;
     std::array<float,2> usbRecord{}, usbPlay{};

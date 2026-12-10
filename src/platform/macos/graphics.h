@@ -12,7 +12,7 @@ constexpr int Ok = 0, UnitPixel = 0, PixelFormat32bppPARGB = 0, PixelFormat32bpp
               StringAlignmentCenter = 1, StringAlignmentFar = 2, StringFormatFlagsNoWrap = 1,
               CombineModeIntersect = 1, WrapModeTile = 0, InterpolationModeHighQualityBilinear = 0,
               InterpolationModeHighQualityBicubic = 1, InterpolationModeBilinear = 2,
-              SmoothingModeAntiAlias = 0, TextRenderingHintAntiAlias = 0,
+              SmoothingModeAntiAlias = 0, SmoothingModeNone = 1, TextRenderingHintAntiAlias = 0,
               TextRenderingHintAntiAliasGridFit = 0, TextRenderingHintSingleBitPerPixelGridFit = 1;
 using StringAlignment = int;
 using TextRenderingHint = int;
@@ -343,7 +343,7 @@ class Graphics {
         CGContextSetInterpolationQuality(c, mode == InterpolationModeBilinear ? kCGInterpolationLow
                                                                            : kCGInterpolationHigh);
     }
-    void SetSmoothingMode(int) { CGContextSetShouldAntialias(c, true); }
+    void SetSmoothingMode(int mode) { CGContextSetShouldAntialias(c, mode != SmoothingModeNone); }
     void SetTextRenderingHint(int n) { hint = n; }
     int GetTextRenderingHint() const { return hint; }
     void Clear(Color col) {

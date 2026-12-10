@@ -3,61 +3,98 @@
 #include <cstring>
 #include <stdexcept>
 
-UsbPlayer::UsbPlayer(const std::filesystem::path& path, unsigned rate)
-    : UsbPlayer(std::ifstream(path, std::ios::binary), rate) {}
+UsbPlayer::UsbPlayer(const std::filesystem::path& path, unsigned consoleRate)
+    : source(path), rate(consoleRate),
+      frames((std::uint64_t(source.frames)*rate + source.rate-1)/source.rate),
+      pcm(capacity*source.channels) {
+    if (!rate) throw std::invalid_argument("Invalid USB playback rate.");
+    if (rate < source.rate)
+        lowPass = std::make_unique<x32::SincKernelTable>(double(rate)/source.rate);
+    startBuffering();
+}
 
-UsbPlayer::UsbPlayer(std::ifstream stream, unsigned rate)
-    : info(x32::readPcmInfo(stream)), file(std::move(stream)), pcm(capacity * info.channels) {
-    if (info.rate != rate)
-        throw std::runtime_error("WAV sample rate must match the console.");
-    refill();
+void UsbPlayer::startBuffering() {
     worker.start([this] { refill(); });
+    waitBuffered(x32::blockSize);
 }
 
 UsbPlayer::~UsbPlayer() { worker.stop(); }
 
-void UsbPlayer::waitBuffered(unsigned frames) {
-    if (frames > capacity) throw std::invalid_argument("Requested playback exceeds the PCM buffer.");
+void UsbPlayer::waitBuffered(unsigned count) {
+    if (count > capacity) throw std::invalid_argument("Requested playback exceeds the PCM buffer.");
     worker.waitFor([&] {
-        return loaded.load() - consumed.load() >= frames || loaded.load() == info.frames;
+        return loaded.load() - consumed.load() >= count || loaded.load() == frames;
     });
 }
 
-void UsbPlayer::seek(unsigned frame) {
+void UsbPlayer::seek(std::uint64_t frame) {
     worker.stop();
-    frame = std::min(frame, info.frames);
-    file.clear();
-    file.seekg(info.dataPos + std::int64_t(frame) * info.channels * 2);
+    frame = std::min(frame, frames);
+    sourceWindow.clear();
+    windowEnd=0;
     consumed.store(frame);
     loaded.store(frame);
-    refill();
-    worker.start([this] { refill(); });
+    startBuffering();
+}
+
+void UsbPlayer::convert(std::uint64_t first,unsigned count,float* output) {
+    using Filter = x32::SincKernelTable;
+    const auto& filter = lowPass ? *lowPass : Filter::fullBandwidth();
+    const auto firstCenter = std::int64_t(first*source.rate/rate);
+    const auto lastCenter = std::int64_t((first+count-1)*source.rate/rate);
+    const auto begin = std::max<std::int64_t>(0,firstCenter-Filter::radius+1);
+    const auto end = std::min<std::int64_t>(source.frames,lastCenter+Filter::radius+1);
+    // Retain the filter overlap so sequential MP3 playback only decodes forward.
+    const auto windowBegin=windowEnd-std::int64_t(sourceWindow.size()/source.channels);
+    const auto overlap=begin>=windowBegin ? std::clamp<std::int64_t>(windowEnd-begin,0,end-begin) : 0;
+    if (overlap) std::memmove(sourceWindow.data(),sourceWindow.data()+(begin-windowBegin)*source.channels,
+                              overlap*source.channels*sizeof(float));
+    sourceWindow.resize((end-begin)*source.channels);
+    source.readAt(begin+overlap,sourceWindow.data()+overlap*source.channels,unsigned(end-begin-overlap));
+    windowEnd=end;
+
+    // Absolute phase keeps seeks and block boundaries sample-identical.
+    for (unsigned i=0;i<count;++i) {
+        const auto phase = (first+i)*source.rate;
+        const auto left = std::int64_t(phase/rate)-Filter::radius+1;
+        const auto weights = filter.kernel(double(phase%rate)/rate);
+        std::array<float,2> sum{};
+        for (int tap=0;tap<Filter::taps;++tap) {
+            const auto idx=(std::clamp(left+tap,begin,end-1)-begin)*source.channels;
+            for (unsigned side=0;side<source.channels;++side)
+                sum[side] += weights[tap]*sourceWindow[idx+side];
+        }
+        for (unsigned side=0;side<source.channels;++side) *output++=sum[side];
+    }
 }
 
 void UsbPlayer::refill() {
-    unsigned pos = loaded.load();
-    const unsigned end = std::min(info.frames, consumed.load() + capacity);
+    auto pos = loaded.load();
+    const auto end = std::min(frames, consumed.load() + capacity);
     while (pos < end) {
-        const unsigned slot = pos % capacity;
-        const unsigned count = std::min(end - pos, capacity - slot);
-        if (!file.read(reinterpret_cast<char*>(&pcm[slot * info.channels]), count * info.channels * 2))
-            throw std::runtime_error("Could not read the USB track.");
+        const unsigned slot = unsigned(pos % capacity);
+        // Bound each conversion window even for high-rate source material.
+        constexpr unsigned chunk = 2048;
+        const unsigned count = unsigned(std::min<std::uint64_t>(end-pos,std::min(chunk,capacity-slot)));
+        auto* output=pcm.data()+slot*source.channels;
+        if (rate==source.rate) source.readAt(pos,output,count);
+        else convert(pos,count,output);
         pos += count;
         loaded.store(pos, std::memory_order_release);
     }
 }
 
-void UsbPlayer::read(x32::Plane& left, x32::Plane& right, unsigned frames) noexcept {
-    unsigned pos = consumed.load(std::memory_order_relaxed);
-    unsigned count = std::min(frames, loaded.load(std::memory_order_acquire) - pos);
-    for (unsigned i = 0; i < count; ++i) {
-        const auto idx = (pos + i) % capacity * info.channels;
-        left[i] = pcm[idx] / 32768.f;
-        right[i] = pcm[idx + info.channels - 1] / 32768.f;
+void UsbPlayer::read(x32::Plane& left, x32::Plane& right, unsigned requested) noexcept {
+    const auto pos = consumed.load(std::memory_order_relaxed);
+    const unsigned count = unsigned(std::min<std::uint64_t>(requested, loaded.load(std::memory_order_acquire)-pos));
+    for (unsigned i=0;i<count;++i) {
+        const auto idx=(pos+i)%capacity*source.channels;
+        left[i]=pcm[idx];
+        right[i]=pcm[idx+source.channels-1];
     }
-    std::fill(left.begin() + count, left.begin() + frames, 0.f);
-    std::fill(right.begin() + count, right.begin() + frames, 0.f);
-    consumed.store(pos + count, std::memory_order_release);
+    std::fill(left.begin()+count,left.begin()+requested,0.f);
+    std::fill(right.begin()+count,right.begin()+requested,0.f);
+    consumed.store(pos+count,std::memory_order_release);
 }
 
 UsbRecorder::UsbRecorder(const std::filesystem::path& folder, unsigned sampleRate)

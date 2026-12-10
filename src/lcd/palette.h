@@ -87,9 +87,9 @@ inline constexpr Palette palette413 = [] {
     p.border = 0xa2b4c7;
     p.amber = 0xffc336;
     p.paper = 0xf1f3f5;
-    p.clipUnlit = 0x8a302f;
-    p.meterAmberUnlit = 0x938836;
-    p.meterGreenUnlit = 0x357942;
+    p.clipUnlit = 0xb33147;
+    p.meterAmberUnlit = 0xa9994d;
+    p.meterGreenUnlit = 0x448d50;
     return p;
 }();
 } // namespace lcd

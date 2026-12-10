@@ -60,6 +60,19 @@ inline std::wstring signalName(int i) {
     constexpr const wchar_t* labels[] = {L"Off", L"Main L", L"Main R", L"Main C/M"};
     return labels[i];
 }
+inline int outputSignalStrip(int signal) {
+    if (signal >= directOut && signal < listenL) return signal - directOut;
+    if (signal >= busOut && signal < directOut) return busStrip + signal - busOut;
+    if (signal == mainMono) return monoStrip;
+    if (signal == mainL || signal == mainR) return stereoStrip;
+    return -1;
+}
+inline std::wstring outputSignalName413(int signal) {
+    if (signal == off) return L"OFF";
+    if (signal == mainMono) return L"Main M/C";
+    if (signal >= busOut && signal < matrixOut) return L"MixBus " + std::to_wstring(signal - busOut + 1);
+    return signalName(signal);
+}
 inline std::wstring slotName(int slot) {
     return slot == 0 ? L"Off" : slot <= channelCount ? L"In " + channelNumber(slot - 1) : stripName(slot - 1);
 }

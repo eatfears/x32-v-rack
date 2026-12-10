@@ -1030,7 +1030,7 @@ struct Osc::State {
     unsigned showRevision=0, libraryRevision=0;
     bool showReady=false, extraDirty=true, remoteDirty=true, observed=false;
     int selected=-1, source=-1, scene=-1, screen=-1, tab=-1;
-    bool muteGroups=false, utility=false;
+    bool muteGroups=false, utility=false, geqOnFaders=false;
     // Mixer contains only values. Padding differences can only invalidate the cache.
     static_assert(std::is_trivially_copyable_v<x32::Mixer>);
     std::array<unsigned char,sizeof(x32::Mixer)> lastMix;
@@ -1062,8 +1062,8 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
     bool newShow=!showReady || (control && showRevision!=control->sceneRevision());
     bool newLibrary=control && (library.empty() || libraryRevision!=control->libraryRevision());
     if (!extraDirty && !newShow && !newLibrary && source==wireSource && selected==strip &&
-        scene==row && screen==page && tab==pageTab && muteGroups==groups && utility==utils) return;
-    source=wireSource; selected=strip; scene=row; screen=page; tab=pageTab; muteGroups=groups; utility=utils;
+        scene==row && screen==page && tab==pageTab && muteGroups==groups && utility==utils && geqOnFaders==status.geqOnFaders) return;
+    source=wireSource; selected=strip; scene=row; screen=page; tab=pageTab; muteGroups=groups; utility=utils; geqOnFaders=status.geqOnFaders;
     extraDirty=false;
     remoteDirty=true;
     extra.clear();
@@ -1215,6 +1215,7 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
     integer("/-stat/screen/screen",active);
     integer("/-stat/screen/mutegrp",groups);
     integer("/-stat/screen/utils",utils);
+    integer("/-stat/geqonfdr",geqOnFaders);
     constexpr const char* pages[]={"CHAN","METER","ROUTE","SETUP","LIB","FX","MON","USB","SCENE"};
     if (active<9) integer(std::string("/-stat/screen/")+pages[active]+"/page",pageTab);
 }

@@ -258,7 +258,13 @@ PortLevels renderPorts(const Connections& cables, const Mixer& mix, const Inputs
         }
         for (int i = 0; i < patchCount; ++i)
             m.outputs[i] = peak(block.patched[i].data(), n, m.outputs[i]);
+        for (int slot=0;slot<int(m.fxPhase.size());++slot) {
+            m.fxPhase[slot].leftEnergy+=block.fxPhase[slot].leftEnergy;
+            m.fxPhase[slot].rightEnergy+=block.fxPhase[slot].rightEnergy;
+            m.fxPhase[slot].cross+=block.fxPhase[slot].cross;
+        }
         for (int side=0;side<16;++side) {
+            m.fxGainReduction[side]=std::max(m.fxGainReduction[side],block.fxGainReduction[side]);
             for (int k=0;k<5;++k) m.fxBands[side][k]=std::max(m.fxBands[side][k],block.fxBands[side][k]);
             m.fxInputs[side] = peak(block.fxInputs[side].data(),n,m.fxInputs[side]);
             m.fxOutputs[side] = side<8 && mix.fxFeed[side] ? peak(block.pre[fxStrip+side].data(),n,m.fxOutputs[side]) :

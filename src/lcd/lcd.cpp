@@ -15,6 +15,11 @@ Color rgb(DWORD c) {
 constexpr int levelDb[] = {0, -1, -2, -4, -6, -8, -10, -12, -14, -16, -18,
                            -21, -24, -30, -33, -36, -42, -48, -54, -60};
 constexpr int levelRows = int(std::size(levelDb));
+// HOME continues two six-decibel steps below the last printed tick (-60).
+constexpr int homeLevelRows=levelRows+2;
+constexpr int homeThreshold(int i) {
+    return i<levelRows ? levelDb[i] : levelDb[levelRows-1]-(i-levelRows+1)*6;
+}
 int rowHeight(int row, int height, int count) {
     int pitch = (row + 1) * height / count - row * height / count;
     return std::max(1, pitch - std::max(1, pitch / 3));
@@ -38,6 +43,12 @@ float meterDb(float peak) {
 void Canvas::box(int x, int y, int w, int h, DWORD color, int opacity) {
     SolidBrush brush(Color((DWORD(255*opacity/100)<<24) | color));
     g.FillRectangle(&brush, x, y, w, h);
+}
+void Canvas::pixelBox(int x,int y,int w,int h,DWORD color) {
+    const auto state=g.Save();
+    g.SetSmoothingMode(Gdiplus::SmoothingModeNone);
+    box(x,y,w,h,color);
+    g.Restore(state);
 }
 void Canvas::ellipse(int x, int y, int w, int h, DWORD fill, DWORD outline) {
     SolidBrush brush(rgb(fill));
@@ -334,7 +345,7 @@ void value413(Canvas& c, int x, int y, int w, const std::wstring& label, const s
 }
 
 void button413(Canvas& c, int x, int y, int w, const std::wstring& label, bool on) {
-    c.box(x,y,w,20,on ? c.colors.amber : c.colors.border);
+    c.pixelBox(x,y,w,20,on ? c.colors.amber : c.colors.border);
     c.text(label,x,y,w,20,type413::value,c.colors.ink);
 }
 
@@ -366,8 +377,8 @@ void knob413(Canvas& c, int x, int y, const Encoder& e, float origin) {
 void footer413(Canvas& c, const Encoders& encoders, const std::array<float,6>& origins,const TextStyle& names) {
     for (int i=0; i<int(encoders.size()); ++i) {
         const auto& e = encoders[i];
-        const int x=i*800/6, w=(i+1)*800/6-x-2;
-        c.box(x,401,w,56,c.colors.well);
+        const int x=frame413::columnLeft(i), w=frame413::columnWidth(i);
+        c.pixelBox(x,frame413::footerTop,w,56,c.colors.well);
         if (!e.name.empty()) {
             if (e.position < 0) {
                 if (e.turnIcon == ActionIcon::none) c.selectorRing(x+30,432,19);
@@ -387,41 +398,91 @@ void footer413(Canvas& c, const Encoders& encoders, const std::array<float,6>& o
             const int half=w/2;
             button413(c,x,460,half,e.leftChoice,e.button==e.leftChoice);
             button413(c,x+half,460,w-half,e.rightChoice,e.button==e.rightChoice);
-        } else if (e.button.empty()) c.box(x,460,w,20,c.colors.well);
+        } else if (e.button.empty()) c.pixelBox(x,460,w,20,c.colors.well);
         else button413(c,x,460,w,e.button,e.lit);
     }
 }
 
 namespace {
-DWORD segmentColor(const Palette& colors,int i,float db) {
-    const bool lit=db>=levelDb[i];
+DWORD segmentColor(const Palette& colors,int i,bool yellow,bool lit) {
     if (i==0) return lit ? colors.clipLit : colors.clipUnlit;
-    if (i<=levelRows/2) return lit ? colors.amber : colors.meterAmberUnlit;
+    if (yellow) return lit ? colors.amber : colors.meterAmberUnlit;
     return lit ? colors.meterGreenLit : colors.meterGreenUnlit;
 }
 }
 void Canvas::horizontalMeter(int x,int y,int w,int h,float db,bool scale) {
-    for (int i=0;i<levelRows;++i) {
-        const int left=x+(levelRows-i-1)*w/levelRows;
-        const int width=x+(levelRows-i)*w/levelRows-left;
-        box(left,y,width-1,h,segmentColor(colors,i,db));
-        const int threshold=levelDb[i];
-        if (scale && (i==0 || threshold==-6 || threshold==-18 || threshold==-42))
+    for (int i=0;i<homeLevelRows;++i) {
+        const int left=x+(homeLevelRows-i-1)*w/homeLevelRows;
+        const int width=x+(homeLevelRows-i)*w/homeLevelRows-left;
+        const int threshold=homeThreshold(i);
+        box(left,y,width-std::max(1,width/4),h,segmentColor(colors,i,i<homeLevelRows/2,db>=threshold));
+        if (scale && (i==0 || threshold==-2 || threshold==-6 || threshold==-12 || threshold==-18 || threshold==-42))
             text(i ? std::to_wstring(threshold) : L"Clip",left+width/2-13,y+h,26,15,type413::scale,colors.paper);
+    }
+}
+MeterGrid413::MeterGrid413(int top,int height,int count) : rows(count) {
+    const int nearest=std::max(1,(height+rows/2)/rows);
+    pitch=std::max(1,(height+std::max(1,nearest/3))/rows);
+    cell=std::max(1,pitch-std::max(1,pitch/3));
+    first=top+(height-span()+1)/2;
+}
+
+void levelMeter413(Canvas& c, int x, int top, int labelsX, float peak) {
+    const auto& p=c.colors;
+    const float db=meterDb(peak);
+    for (int i=0; i<int(std::size(meterThresholds413)); ++i) {
+        const int threshold=meterThresholds413[i], y=top+meterPitch413*i;
+        const bool lit=db>=threshold;
+        const auto color=i==0 ? (lit?p.clipLit:p.clipUnlit) : i<8 ? (lit?p.amber:p.meterAmberUnlit)
+                                                                  : (lit?p.meterGreenLit:p.meterGreenUnlit);
+        c.meterCell413(x,y,31,meterPitch413,color);
+        if (labelsX>=0 && (i==0 || i==2 || i==4 || i==7 || i==10 || i==13))
+            c.text(i ? std::to_wstring(threshold) : L"Clip",labelsX,y-4,32,17,type413::scale,p.paper);
+    }
+}
+
+void Canvas::meterCell413(int x,int y,int w,int pitch,DWORD color) {
+    box(x,y,w,std::max(1,pitch-std::max(1,pitch/3)),color);
+}
+
+void Canvas::levelCells413(int x,int y,int w,int h,float db,LevelScale413 scale) {
+    // The Mix Bus bank has four LED intervals between consecutive printed ticks.
+    constexpr int bankThresholds[]={0,-1,-2,-4,-6,-9,-12,-15,-18,-21,-24,-30,-36,-42,-48,-54,-60,-66};
+    const bool bank=scale==LevelScale413::meterBank;
+    const bool compact=scale==LevelScale413::effects;
+    const int rows=bank ? int(std::size(bankThresholds)) : compact ? homeLevelRows/2 : homeLevelRows;
+    if (scale==LevelScale413::home) {
+        meterStack413(x,w,MeterGrid413(y,h,rows),[&](int i) {
+            return segmentColor(colors,i,i<rows/2,db>=homeThreshold(i));
+        });
+        return;
+    }
+    for (int i=0;i<rows;++i) {
+        const int threshold=bank ? bankThresholds[i] : homeThreshold(compact ? 2*i : i);
+        const int top=i*h/rows, pitch=(i+1)*h/rows-top;
+        const auto color=segmentColor(colors,i,i<rows/2,db>=threshold);
+        meterCell413(x,y+top,w,pitch,color);
     }
 }
 void Canvas::meter(int x, int y, int w, int h, float db) {
     box(x, y, w, h, colors.well);
+    if (&colors==&palette413) {
+        levelCells413(x+2,y,w-4,h,db,LevelScale413::home);
+        return;
+    }
     for (int i = 0; i < levelRows; ++i) {
-        box(x + 2, y + i * h / levelRows, w - 4, rowHeight(i, h, levelRows), segmentColor(colors,i,db));
+        box(x + 2, y + i * h / levelRows, w - 4, rowHeight(i, h, levelRows),
+            segmentColor(colors,i,i<=levelRows/2,db>=levelDb[i]));
     }
 }
 void Canvas::meterLabels(int x, int y, int w, int h, int fontSize, DWORD color, bool compact) {
+    const MeterGrid413 grid(y,h,homeLevelRows);
     for (int i = 0; i < levelRows; ++i) {
         int db = levelDb[i];
         if (db != 0 && db != -6 && db != -12 && db != -18 && db != -60 &&
             !(compact ? db == -36 : db == -2 || db == -30 || db == -42)) continue;
-        int mid = y + i * h / levelRows + rowHeight(i, h, levelRows) / 2;
+        const int mid=&colors==&palette413 ? grid.y(i)+grid.cell/2 :
+            y+i*h/levelRows+rowHeight(i,h,levelRows)/2;
         text(i ? std::to_wstring(db) : L"Clip", x, mid - fontSize, w, 2 * fontSize, fontSize, color);
     }
 }
@@ -429,6 +490,35 @@ void Canvas::gainReduction(int x, int y, int w, int h, float db, int rows, int d
     for (int i = 0; i < rows; ++i)
         box(x, y + i * h / rows, w, rowHeight(i, h, rows),
             db > 0 && db >= i * dbPerRow ? colors.clipLit : colors.clipUnlit);
+}
+void Canvas::processingReduction413(int x,int y,int w,int h,float db,bool gate,bool detailed) {
+    // Row positions of the printed dB ticks on Rack 4.13 (photos 214454 and 214456).
+    struct Tick { int row, db; };
+    constexpr Tick gateTicks[]={{0,0},{2,6},{7,18},{12,30},{19,48}};
+    constexpr Tick dynTicks[]={{0,0},{1,3},{3,6},{8,12},{14,18}};
+    constexpr int fullRows=24, overviewRows=22;
+    const auto& ticks=gate ? gateTicks : dynTicks;
+    const int rows=detailed ? fullRows : overviewRows;
+    const MeterGrid413 grid(y,h,rows);
+    int tick=1;
+    meterStack413(x,w,grid,[&](int i) {
+        const float row=i*float(fullRows-1)/(rows-1);
+        while (tick+1<int(std::size(ticks)) && row>ticks[tick].row) ++tick;
+        const auto a=ticks[tick-1], b=ticks[tick];
+        const float threshold=a.db+(row-a.row)*(b.db-a.db)/(b.row-a.row);
+        return db>0 && db>=threshold ? colors.clipLit : colors.clipUnlit;
+    });
+    if (detailed) for (const auto& mark : ticks) {
+        if (mark.db) text(L"−"+std::to_wstring(mark.db),x+w,grid.y(mark.row)+grid.cell/2-8,
+                          30,16,type413::scale,colors.paper);
+    }
+}
+
+void Canvas::automixReduction413(int x, int y, int w, int h, float db) {
+    constexpr int rows = 12, dbPerRow = 2;
+    meterStack413(x,w,MeterGrid413(y,h,rows),[&](int i) {
+        return db>i*dbPerRow ? color413::routeActive : colors.spectrum[2];
+    });
 }
 void Canvas::fader(int x, int y, int w, int h, float position, float db) {
     panel(x, y, w, h, colors.well, 3);

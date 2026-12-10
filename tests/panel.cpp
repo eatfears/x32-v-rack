@@ -1,6 +1,6 @@
 #include "remote/osc.h"
 #include "ui/rack.h"
-#include "media/usb_recorder.h"
+#include "app/usb_transport.h"
 #include "console/console_clock.h"
 #include "effects/effects.h"
 #include "ui/rack_layout.h"
@@ -1114,7 +1114,264 @@ void destinationMixing() {
     turn(enc4,1);
     require(m.send(auxStrip, 15).level.fader.step() == 5, "Aux Home edits Bus16 send");
 }
-void usbRecorderControls() {
+void captureUsbFrame(Rack& rack,const x32::Mixer& mix,const std::filesystem::path& file,WORD second=0,WORD minute=48) {
+    Gdiplus::Bitmap image(800,480);
+    {
+        Gdiplus::Graphics graphics(&image);
+        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+        SYSTEMTIME clock{2026,12,4,10,9,28,second,0};
+        if (rack.view().profile==lcd::Profile::v4_13) { clock.wHour=12; clock.wMinute=minute; }
+        rack.screen(graphics,mix,{},clock);
+    }
+    UINT count=0,size=0;
+    Gdiplus::GetImageEncodersSize(&count,&size);
+    std::vector<BYTE> storage(size);
+    auto codecs=reinterpret_cast<Gdiplus::ImageCodecInfo*>(storage.data());
+    require(Gdiplus::GetImageEncoders(count,size,codecs)==Gdiplus::Ok,"read PNG codecs");
+    auto png=std::find_if(codecs,codecs+count,[](const auto& c){return !wcscmp(c.MimeType,L"image/png");});
+    require(png!=codecs+count && image.Save(file.c_str(),&png->Clsid)==Gdiplus::Ok,"save USB LCD");
+}
+void usbReferenceFrames(const std::filesystem::path& directory,const std::filesystem::path& root,
+                        const std::filesystem::path& stereo) {
+    namespace fs=std::filesystem;
+    using namespace x32;
+    using namespace rackart;
+    Rack rack;
+    Mixer mix;
+    require(rack.load(),"load photographed USB fixture");
+    rack.setLcdProfile(lcd::Profile::v4_13,mix);
+    rack.select(matrixStrip,mix);
+    auto& label=rack.consoleSetup().strips[matrixStrip];
+    label.name="Hi Left"; label.color=5;
+    const auto drive=root/"Gallery";
+    const auto session=drive/"ADMAYA";
+    fs::create_directories(session);
+    for (auto name : {"At The Park Audio","Cloud Nine Eve NYE","Its BREAKING 130 BPM PLAYBACK",
+                      "New Sounds of Worship","PERMISSION 120 BPM PLAYBACK","SAVE SESSION",
+                      "VR-TOWN HALL","WING SESSION","X32_2024-08-28_12h45"})
+        fs::create_directory(session/name);
+    const fs::path current="Manyara Dress Rehearsal.wav";
+    for (auto name:{current,fs::path("R_20241021-200644.wav"),fs::path("R_20241021-200659.wav"),
+                    fs::path("R_20251019-131901.wav")})
+        fs::copy_file(stereo,session/name);
+    rack.mountUsb(drive);
+    auto press=[&](ControlId id){click(rack,controls[id].x,controls[id].y,mix);};
+    auto turn=[&](ControlId id,int n){rack.turn(controls[id].x,controls[id].y,n,mix);};
+    auto frame=[&](const char* name,WORD minute,WORD second){
+        captureUsbFrame(rack,mix,directory/"frames"/(std::string(name)+".png"),second,minute);
+    };
+    press(usbKey); press(utilityKey); press(enc1); press(enc2);
+    press(enc6); turn(enc6,100);
+    require(rack.selectedPlaybackTrack().filename()=="R_20251019-131901.wav","scroll reaches final WAV");
+    turn(enc6,-4);
+    rack.loadedTrack=fs::path("ADMAYA")/current;
+    rack.recordName=current.filename().wstring(); rack.recordSeconds=4;
+    rack.trackDuration=6; // Duration of the stereo acceptance fixture.
+    mix.usbRecordRoutes={{{mainL,Tap::input},{mainR,Tap::input}}};
+    rack.consoleSetup().strips[stereoStrip].color=7;
+    frame("home-00m28s",46,16);
+    press(enc6); require(rack.tracks.size()==1,"photographed empty folder");
+    frame("home-00m42s",47,51); frame("home-00m48s",48,4);
+    press(pageRight); turn(enc4,1); frame("config-00m50s",48,15);
+    turn(enc3,1); turn(enc4,2); frame("config-00m58s",48,27);
+    turn(enc4,4); frame("config-00m59s",48,28);
+    require(mix.usbRecordRoutes[0].signal==mainL && mix.usbRecordRoutes[0].tap==Tap::input,
+            "photographed source candidates leave Main L assigned");
+
+    // The card follows the assigned strip, including its custom scribble-strip data.
+    rack.consoleSetup().strips[busStrip+6]={"Drums",4,10};
+    press(enc4); frame("config-assigned",48,29);
+    press(enc2); turn(enc2,-4); press(enc6); frame("config-right",48,30);
+    require(mix.usbRecordRoutes[0].signal==busOut+6 && mix.usbRecordRoutes[1].signal==mainR &&
+            mix.usbTrimHalfDb[0]==0 && mix.usbTrimHalfDb[1]==-4 && mix.playbackFolder,
+            "CONFIG shows independent right trim and assigned right source");
+    turn(enc4,-mainR); press(enc4); frame("config-off",48,31);
+    require(mix.usbRecordRoutes[1].signal==off,"OFF clears the assigned source");
+
+    const auto release=directory/"Release";
+    const auto media=release/"USB";
+    fs::create_directories(media);
+    auto wave=fs::absolute(media/"Stereo 400 and 600 Hz.wav");
+    fs::copy_file(stereo,wave,fs::copy_options::overwrite_existing);
+    Settings demo;
+    demo.view.profile=lcd::Profile::v4_13;
+    demo.view.page=usbKey;
+    demo.usbRoot=fs::absolute(media);
+    demo.files[0]={wave,false}; demo.files[1]={wave,true};
+    demo.mixer.usbRecordRoutes={{{directOut,Tap::input},{directOut+1,Tap::input}}};
+    std::ofstream settings(release/"X32Rack.settings",std::ios::binary);
+    settings<<encodeSettings(demo);
+    require(bool(settings),"save isolated Release settings");
+    Settings configDemo;
+    configDemo.view.profile=lcd::Profile::v4_13;
+    configDemo.view.page=usbKey;
+    configDemo.view.tab=1;
+    configDemo.usbRoot=fs::absolute(media);
+    configDemo.mixer.usbRecordRoutes={{{mainL,Tap::input},{mainR,Tap::input}}};
+    configDemo.view.setup.strips[stereoStrip].color=7;
+    std::ofstream configSettings(directory/"config-demo.settings",std::ios::binary);
+    configSettings<<encodeSettings(configDemo);
+    require(bool(configSettings),"save isolated CONFIG settings");
+}
+
+void usbPreviewControls(const std::filesystem::path& root,const char* output) {
+    using namespace x32;
+    using namespace rackart;
+    namespace fs=std::filesystem;
+    struct Feeds final : UsbFeedTarget {
+        UsbPlaybackFeed* player=nullptr;
+        UsbRecordFeed* recorder=nullptr;
+        void setPlayer(UsbPlaybackFeed* p) override { player=p; }
+        void setRecorder(UsbRecordFeed* p) override { recorder=p; }
+    } feeds;
+    Rack rack;
+    Mixer mix;
+    Inputs inputs;
+    UsbTransport transport(rack,feeds);
+    rack.setLcdProfile(lcd::Profile::v4_13,mix);
+    auto press=[&](ControlId id) {
+        click(rack,controls[id].x,controls[id].y,mix);
+        transport.apply(std::exchange(rack.usbAction,Rack::UsbAction::none),mix);
+    };
+    auto turn=[&](ControlId id,int n){rack.turn(controls[id].x,controls[id].y,n,mix);};
+    auto frame=[&](const char* name,WORD second=0){
+        if (output) captureUsbFrame(rack,mix,fs::path(output)/"frames"/(std::string(name)+".png"),second);
+    };
+    if (output) require(rack.load(),"load USB Preview assets");
+    auto process=[&](unsigned pos,unsigned n) {
+        rack.meters=renderPorts({},mix,inputs,0,pos,nullptr,nullptr,0,n,nullptr,nullptr,
+                                nullptr,nullptr,{},nullptr,{},feeds.recorder,feeds.player).meters;
+    };
+    press(usbKey);
+    press(enc5); require(!feeds.recorder,"record without drive is idle");
+    frame("no-drive");
+    rack.mountUsb(root);
+    require(rack.tracks.empty(),"empty mounted drive");
+    fs::create_directories(root/"Takes"/"Empty");
+    press(usbKey); press(enc6); turn(enc6,1); press(enc6);
+    require(rack.tracks.size()==1 && rack.tracks.front()=="..","nested empty directory has only parent");
+    press(enc6); press(enc6);
+    require(rack.tracks.size()==1 && rack.tracks.front()!="..","parent stops at drive root");
+    press(pageRight); press(enc1); press(enc1); press(enc6);
+    require(fs::equivalent(rack.recordFolder(),root) && !rack.utilityOpen(),"cancel recording folder");
+    press(utilityKey); press(enc1); frame("select-folder"); press(enc2);
+    require(fs::equivalent(rack.recordFolder(),root/"Takes") && !rack.utilityOpen(),"confirm recording folder via utility");
+
+    // Distinct periodic sources make a restart or swapped channel detectable in the PCM.
+    constexpr int periodLeft=120, periodRight=80;
+    for (auto [side,period,amplitude] : {std::tuple{0,periodLeft,.25},std::tuple{1,periodRight,.5}}) {
+        auto& clip=inputs.local[side];
+        for (int i=0;i<period;++i) clip.push_back(float(amplitude*std::sin(math::tau<double>*i/period)));
+    }
+    mix.usbRecordRoutes={{{directOut,Tap::input},{directOut+1,Tap::input}}};
+    mix.level(1).fader.setStep(0);
+    turn(enc4,1); turn(enc5,8);
+    require(mix.usbRecordRoutes[0].signal==directOut && mix.usbRecordRoutes[0].tap==Tap::input,
+            "source and tap candidates do not reach the mixer");
+    auto record=[&](unsigned frames,bool takeFrame=false) {
+        press(pageLeft); press(enc5);
+        require(rack.usbRecording && feeds.recorder,"physical RECORD attaches recorder");
+        unsigned pos=0;
+        while (pos<frames) {
+            unsigned n=std::min<unsigned>(4096,frames-pos);
+            process(pos,n);
+            static_cast<UsbRecorder*>(feeds.recorder)->flush();
+            pos+=n;
+        }
+        transport.tick(mix);
+        if (takeFrame) frame("record");
+        press(pageRight); press(enc1); press(utilityKey);
+        require(!rack.utilityOpen(),"folder selection locked during recording");
+        press(pageLeft); press(enc1);
+        require(!feeds.recorder && !rack.usbRecording,"physical STOP finishes the file");
+        press(pageRight);
+        return root/rack.loadedTrack;
+    };
+    const unsigned length=6*mix.rate()+blockSize;
+    const auto stereo=record(length,true);
+    auto checkFile=[&](const fs::path& path,unsigned count,int leftSource) {
+        auto left=readWav(path,0,true), right=readWav(path,1,true);
+        require(left.rate==mix.rate() && left.size()==count && right.size()==count,"recorded stereo WAV rate and duration");
+        auto sample=[&](int side,unsigned i) {
+            const auto& clip=inputs.local[side];
+            return toPcm(clip[i%clip.size()])/32768.f;
+        };
+        for (unsigned i=0;i<count;++i)
+            require(left[i]==(leftSource<0 ? 0.f : sample(leftSource,i)) && right[i]==sample(1,i),
+                    "recorded PCM follows committed source and tap independently");
+    };
+    checkFile(stereo,length,0);
+    turn(enc4,1); press(enc4); turn(enc5,8);
+    const auto assigned=record(blockSize);
+    checkFile(assigned,blockSize,1);
+    turn(enc5,8); press(enc5);
+    const auto tapped=record(blockSize);
+    checkFile(tapped,blockSize,-1);
+    require(stereo!=assigned && assigned!=tapped,"new take gets a fresh name");
+    checkFile(stereo,length,0);
+    press(enc2); turn(enc2,-4); turn(enc5,1); press(enc5);
+    require(mix.usbRecordRoutes[1].followMute && mix.usbRecordRoutes[0].tap==Tap::postFader &&
+            mix.usbTrimHalfDb[0]==0 && mix.usbTrimHalfDb[1]==-4,"right trim and mute-follow tap are independent");
+    Settings settings;
+    settings.mixer=mix;
+    auto restored=decodeSettings(encodeSettings(settings)).mixer;
+    require(restored.usbRecordRoutes[1].position()==1 && restored.usbTrimHalfDb[1]==-4,"input +M persists");
+    turn(enc4,listenL-directOut-1); press(enc4); turn(enc5,4); press(enc5);
+    require(mix.usbRecordRoutes[1].signal==listenL && mix.usbRecordRoutes[1].position()==1,"monitor has no adjustable tap");
+
+    press(pageLeft); press(enc6); // Open Takes in the playback browser.
+    turn(enc6,2); press(enc6);
+    require(rack.usbPlaying && root/rack.loadedTrack==stereo,"PLAY TRACK starts the chosen file");
+    process(0,blockSize);
+    require(rack.meters.usbPlay[0]==.25f && rack.meters.usbPlay[1]==.5f,"stereo playback meters");
+    turn(enc6,1);
+    require(root/rack.loadedTrack==stereo && feeds.player,"scroll leaves playing file attached");
+    auto pos=static_cast<UsbPlayer*>(feeds.player)->position();
+    press(enc2);
+    require(rack.usbPaused && !feeds.player,"pause detaches the audio callback");
+    process(pos,blockSize);
+    require(rack.meters.usbPlay==std::array<float,2>{},"silence while paused");
+    frame("pause");
+    press(enc2);
+    require(static_cast<UsbPlayer*>(feeds.player)->position()==pos,"resume at exact sample");
+    press(enc4);
+    require(static_cast<UsbPlayer*>(feeds.player)->position()==pos+5*mix.rate(),"fast forward five seconds");
+    press(enc3);
+    require(static_cast<UsbPlayer*>(feeds.player)->position()==pos,"rewind five seconds");
+    press(utilityKey); require(!rack.utilityOpen(),"folder picker locked during playback");
+    press(enc4); press(enc4); transport.tick(mix);
+    require(!feeds.player && !rack.usbPlaying,"single mode stops at EOF");
+    press(pageRight); press(enc6); press(pageLeft); press(enc2);
+    turn(enc6,-100); press(enc6); // Browse the root while a file in Takes is playing.
+    press(enc4); press(enc4); transport.tick(mix);
+    require(root/rack.loadedTrack==assigned && rack.usbPlaying,"folder mode advances in the playing file's directory");
+    process(0,blockSize); transport.tick(mix);
+    process(0,blockSize); transport.tick(mix);
+    require(!feeds.player,"folder playback stops after last WAV");
+    std::ofstream(root/"broken.wav")<<"broken";
+    press(usbKey); turn(enc6,1);
+    bool rejected=false;
+    try { press(enc6); } catch (const std::runtime_error&) { rejected=true; }
+    require(rejected && !feeds.player,"unreadable track is not attached");
+    rack.mountUsb({}); rack.mountUsb(root);
+    require(rack.loadedTrack.empty() && rack.tracks.size()==2,"remount clears the previous session");
+    const auto mp3=root/"01 Music.MP3";
+    fs::copy_file(fs::path(__FILE__).parent_path()/"fixtures"/"stereo-vbr.mp3",mp3);
+    fs::copy_file(stereo,root/"02 Music.wav");
+    rack.mountUsb(root);
+    turn(enc6,1); press(enc6);
+    require(rack.loadedTrack==mp3.filename() && rack.usbPlaying,"USB browses and plays uppercase MP3");
+    process(0,blockSize);
+    require(rack.meters.usbPlay[0]>.1f && rack.meters.usbPlay[1]>.2f,"MP3 reaches USB L/R");
+    press(enc4); transport.tick(mix);
+    require(rack.loadedTrack=="02 Music.wav" && rack.usbPlaying,"folder mode advances from MP3 to WAV");
+    press(enc1);
+    if (output) {
+        usbReferenceFrames(output,root,stereo);
+    }
+}
+void usbRecorderControls(const char* output) {
     using namespace x32;
     using namespace rackart;
     Rack rack;
@@ -1122,7 +1379,7 @@ void usbRecorderControls() {
     auto press=[&](ControlId id){click(rack,controls[id].x,controls[id].y,mix);};
     auto turn=[&](ControlId id,int n){rack.turn(controls[id].x,controls[id].y,n,mix);};
     auto folder=std::filesystem::temp_directory_path()/("x32-usb-"+std::to_string(GetCurrentProcessId()));
-    std::filesystem::create_directories(folder);
+    require(std::filesystem::create_directory(folder),"create private USB test directory");
     std::filesystem::path file;
     {
         UsbRecorder rec(folder,x32::sampleRate48k);
@@ -1135,7 +1392,7 @@ void usbRecorderControls() {
         rec.finish();
         file=rec.path;
         UsbPlayer player(file,x32::sampleRate48k);
-        require(player.info.frames==2200*blockSize, "USB recording retains all frames");
+        require(player.frames==2200*blockSize, "USB recording retains all frames");
         for (int i=0; i<2150; ++i) {
             player.waitBuffered(blockSize);
             player.read(left,right,blockSize);
@@ -1148,13 +1405,21 @@ void usbRecorderControls() {
         require(levels.meters.usbRecord[0]==.25f && levels.meters.usbRecord[1]==.5f &&
                 levels.meters.usbPlay==levels.meters.usbRecord, "WAV feeds USB L/R strips and recorder meters");
         mix.usbRecordRoutes = {{{mainL},{mainR}}};
-        player.seek(player.info.frames-1);
+        player.seek(player.frames-1);
         player.read(left,right,blockSize);
         require(left[0]==.25f && right[0]==-.5f && left[1]==0 && right[1]==0 &&
-                player.position()==player.info.frames,"seek, zero pad and stop at end");
+                player.position()==player.frames,"seek, zero pad and stop at end");
     }
     rack.mountUsb(folder);
     press(usbKey);
+    if (output) {
+        std::filesystem::create_directories(std::filesystem::path(output)/"frames");
+        require(rack.load(),"load rack assets for capture");
+        captureUsbFrame(rack,mix,std::filesystem::path(output)/"frames"/"classic-home.png");
+        press(pageRight);
+        captureUsbFrame(rack,mix,std::filesystem::path(output)/"frames"/"classic-config.png");
+        press(pageLeft);
+    }
     require(!rack.tracks.empty(),"list recorded WAV");
     press(enc6); require(rack.usbAction==Rack::UsbAction::playSelected,"play highlighted track");
     press(pageRight); press(enc2); turn(enc2,-6); turn(enc3,1); turn(enc4,3); turn(enc5,-2); press(enc6);
@@ -1171,7 +1436,8 @@ void usbRecorderControls() {
     require(!rack.usbDriveAt(driveX, driveY) && rack.tracks.empty() && rack.loadedTrack.empty(),
             "eject clears the drive and recorder track list");
     std::filesystem::remove(file);
-    std::filesystem::remove(folder);
+    usbPreviewControls(folder,output);
+    std::filesystem::remove_all(folder);
 }
 
 void utilityAndEffects() {
@@ -2982,8 +3248,8 @@ int main(int argc, char** argv) {
             Gdiplus::GdiplusShutdown(token);
             return 0;
         }
-        if (argc==2 && std::string(argv[1])=="--usb-recorder") {
-            usbRecorderControls();
+        if ((argc==2 || argc==3) && std::string(argv[1])=="--usb-recorder") {
+            usbRecorderControls(argc==3 ? argv[2] : nullptr);
             Gdiplus::GdiplusShutdown(token);
             return 0;
         }

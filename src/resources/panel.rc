@@ -7,7 +7,7 @@ ID_APP_ICON ICON "resources/rack/x32-rack.ico"
 
 ID_PATCH DIALOGEX 0, 0, 396, 244
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
-CAPTION "Connections and Input WAVs"
+CAPTION "Connections and Input Files"
 FONT 9, "Segoe UI"
 BEGIN
     GROUPBOX "Audio Devices", -1, 9, 5, 378, 64
@@ -28,10 +28,10 @@ BEGIN
     COMBOBOX ID_DEVICE_CHANNEL, 214, 87, 163, 120, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
     LTEXT "", ID_PAIR_LABEL, 156, 114, 220, 11
     COMBOBOX ID_CHANNEL_PAIR, 156, 129, 221, 100, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
-    LTEXT "Input WAV", ID_WAV_LABEL, 156, 152, 55, 11
+    LTEXT "WAV / MP3", ID_WAV_LABEL, 156, 152, 55, 11
     LTEXT "", ID_INPUT_LABEL, 214, 152, 163, 12, SS_PATHELLIPSIS | SS_NOPREFIX
-    PUSHBUTTON "Choose WAV…", ID_INPUT_FILE, 156, 168, 69, 16
-    PUSHBUTTON "Stereo WAV to pair…", ID_STEREO_FILE, 228, 168, 93, 16
+    PUSHBUTTON "Choose file…", ID_INPUT_FILE, 156, 168, 69, 16
+    PUSHBUTTON "Stereo file to pair…", ID_STEREO_FILE, 228, 168, 93, 16
     PUSHBUTTON "Clear File", ID_CLEAR_FILE, 324, 168, 53, 16
     LTEXT "", ID_INPUT_STATUS, 156, 190, 222, 15
     DEFPUSHBUTTON "Apply", IDOK, 233, 217, 77, 17
@@ -41,8 +41,7 @@ ID_RACK_MATERIALS RCDATA "resources/rack/rack-materials.png"
 ID_BEHRINGER_LOGO RCDATA "resources/rack/behringer.png"
 ID_X32_RACK_LOGO RCDATA "resources/rack/x32-rack.png"
 ID_X_USB_LOGO RCDATA "resources/rack/x-usb.png"
-ID_FX_CONTROL_FACES RCDATA "resources/lcd/fx-control-faces.jpg"
-ID_FX_PANELS RCDATA "resources/lcd/fx-panels.jpg"
+ID_FX_THUMBNAILS RCDATA "resources/lcd/fx-thumbnails.jpg"
 ID_RACK_FRONT_THUMBNAIL RCDATA "resources/lcd/rack-front-thumbnail.png"
 ID_STRIP_ICONS RCDATA "resources/lcd/strip-icons.png"
 ID_FACTORY_PRESETS RCDATA "console/factory_presets.txt"

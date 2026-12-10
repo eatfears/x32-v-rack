@@ -8,6 +8,11 @@ namespace x32 {
 constexpr unsigned blockSize = 64;
 using Plane = std::array<float, blockSize>;
 struct GainReduction { float gate = 0, compressor = 0; }; // dB of attenuation
+// Accumulate products before normalization so callback and processing block
+// boundaries do not change the correlation meter reading.
+struct StereoProducts {
+    float leftEnergy=0,rightEnergy=0,cross=0;
+};
 struct AudioBlock {
     std::array<GainReduction, dcaStrip> reduction{};
     std::array<float,Automix::inputs> automixReduction{};
@@ -21,6 +26,8 @@ struct AudioBlock {
     std::array<Plane, 16> fxInputs{};
     std::array<float,16> fxInsertOutputPeaks{};
     std::array<std::array<float,5>,16> fxBands{};
+    std::array<StereoProducts,effectRackSlots> fxPhase{};
+    std::array<float,2*effectRackSlots> fxGainReduction{}; // Linear attenuation: zero is unity gain.
     std::array<Plane,2> usbRecord{};
     std::array<Plane, patchCount> patched{};
 };

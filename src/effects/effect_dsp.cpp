@@ -60,9 +60,15 @@ void ProcessingHistory::processGraphic(const Mixer::Effect& fx,int side,Plane& a
 }
 
 void ProcessingHistory::collectEffectMeters(AudioBlock& b) const {
-    for (int i=0;i<16;++i)
-        if (rackState[i].type==Combinator || rackState[i].type==DualCombinator)
-            b.fxBands[i]=rackState[i].bandMeter;
+    b.fxGainReduction.fill(0);
+    for (int i=0;i<16;++i) {
+        const auto& state=rackState[i];
+        if (state.type==Combinator || state.type==DualCombinator) b.fxBands[i]=state.bandMeter;
+        if (state.type<Fair || state.type>DualUltimo) continue;
+        const auto& unit=rackCache[i/2].colour[i%2];
+        if (unit && unit->enabled && unit->type==state.type)
+            b.fxGainReduction[i]=1.f-compress(state.envelope,unit->threshold,unit->ratio);
+    }
 }
 void ProcessingHistory::runSlot(const Mixer& m,int slot,const std::array<Plane,16>& inputs,unsigned n) {
     int left=slot*2;

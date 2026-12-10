@@ -78,6 +78,73 @@ void checkProfileColors(Rack& rack,Mixer& mix) {
     }
 }
 
+void checkPageFrames(Rack& rack,Mixer& mix) {
+    namespace frame=lcd::frame413;
+    const auto& p=lcd::palette413;
+    Gdiplus::Bitmap image(frame::width,frame::height);
+    auto pixel=[&](int x,int y,DWORD expected) {
+        Gdiplus::Color color;
+        if (image.GetPixel(x,y,&color)!=Gdiplus::Ok || (color.GetValue() & 0xffffffu)!=expected)
+            throw std::runtime_error("LCD frame at page "+std::to_string(rack.view().page)+
+                " tab "+std::to_string(rack.view().tab)+" x="+std::to_string(x)+" y="+std::to_string(y));
+    };
+    auto footer=[&](bool mute) {
+        for (int y=frame::bodyBottom;y<frame::footerTop;++y)
+            for (int x=0;x<frame::width;++x) pixel(x,y,p.background);
+        for (int i=0;i<frame::columns;++i) {
+            const int left=frame::columnLeft(i), right=left+frame::columnWidth(i);
+            pixel(left,frame::footerTop,mute ? p.recordLed : p.well);
+            pixel(right-1,frame::footerTop,mute ? p.recordLed : p.well);
+            if (i+1<frame::columns) pixel(right,frame::footerTop,p.background);
+        }
+    };
+    for (auto page:{homeKey,metersKey,routingKey,libraryKey,effectsKey,setupKey,monitorKey,scenesKey,usbKey}) {
+        press(rack,mix,page);
+        const auto tabs=lcd::section(lcd::Profile::v4_13,page);
+        for (int tab=0;tab<tabs.count;++tab) {
+            expect(rack.view().tab==tab,"Visit each LCD tab");
+            render(image,rack,mix);
+            for (int x:{0,frame::width-1}) {
+                pixel(x,frame::bodyTop,p.face);
+                pixel(x,frame::bodyBottom-1,p.face);
+            }
+            const bool routing=page==routingKey;
+            const bool block=routing && lcd::routingPage(lcd::Profile::v4_13,tab)<=lcd::RoutingPage::xlr;
+            const int first=routing && !block ? 5 : 0, end=block ? 5 : tabs.count;
+            int left=routing ? (block ? 170 : 346) : 97;
+            for (int i=first;i<end;++i) {
+                const int x=left+tabs.tabs[i].width/2;
+                const DWORD active=routing ? p.amber : p.face;
+                const DWORD inactive=routing ? p.face : p.tab;
+                pixel(x,frame::tabBottom(false)-1,i==tab ? active : inactive);
+                for (int y=frame::tabBottom(false);y<frame::bodyTop;++y)
+                    pixel(x,y,i==tab ? active : p.background);
+                left+=tabs.tabs[i].width;
+            }
+            if (page==metersKey && tab<4) pixel(0,frame::height-1,p.face);
+            else footer(false);
+            press(rack,mix,muteGroupKey);
+            render(image,rack,mix);
+            footer(true);
+            press(rack,mix,muteGroupKey);
+            press(rack,mix,pageRight);
+        }
+    }
+    press(rack,mix,homeKey);
+    press(rack,mix,utilityKey);
+    render(image,rack,mix);
+    pixel(0,frame::bodyTop,p.choiceField);
+    pixel(frame::width-1,frame::bodyBottom-1,p.choiceField);
+    footer(false);
+    press(rack,mix,utilityKey);
+    rack.select(matrixStrip,mix);
+    render(image,rack,mix);
+    pixel(0,frame::bodyTop,p.face);
+    pixel(frame::width-1,frame::bodyBottom-1,p.face);
+    footer(false);
+    rack.select(0,mix);
+}
+
 struct Column {
     int x,y;
     float* reading;
@@ -144,7 +211,7 @@ void checkBanks(Rack& rack,Mixer& mix) {
             render(frame,rack,mix);
             for (size_t i=0;i<columns.size();++i) {
                 auto& col=columns[i];
-                auto clip=pixel(col.x,col.y+1);
+                auto clip=pixel(col.x,col.y+(col.reduction ? 2 : 1));
                 expect(clip==((i==tested && (db==0 || col.reduction)) ? palette.clipLit : palette.clipUnlit),
                        "Clip or GR affects only its own column");
                 if (!col.reduction)
@@ -155,9 +222,69 @@ void checkBanks(Rack& rack,Mixer& mix) {
             else *target.reading=0;
         }
         render(frame,rack,mix);
-        for (auto col:columns) expect(pixel(col.x,col.y+1)==palette.clipUnlit,"Meter clears in silence");
+        for (auto col:columns) {
+            expect(pixel(col.x,col.y+(col.reduction ? 2 : 1))==palette.clipUnlit,"Meter clears in silence");
+            if (col.reduction) {
+                // Measure the visible well from the rendered LED out to each divider.
+                const int y=col.y+2;
+                auto margin=[&](int direction) {
+                    int x=col.x;
+                    while (pixel(x,y)==palette.clipUnlit) x+=direction;
+                    const int edge=x;
+                    while (pixel(x,y)==palette.tab) x+=direction;
+                    return std::abs(x-edge);
+                };
+                const int left=margin(-1), right=margin(1);
+                expect(left>0 && left==right,"GR must have identical visible left and right margins");
+            }
+        }
         press(rack,mix,pageRight);
     }
+}
+void checkProcessingReduction(Rack& rack,Mixer& mix) {
+    const auto& p=lcd::palette413;
+    Gdiplus::Bitmap frame(800,480);
+    auto column=[&](int x,int top,int height,DWORD on,DWORD off,int lit,int total) {
+        render(frame,rack,mix);
+        DWORD previous=0;
+        int seen=0,active=0,first=-1,pitch=0;
+        for (int y=top;y<top+height;++y) {
+            Gdiplus::Color pixel;
+            expect(frame.GetPixel(x,y,&pixel)==Gdiplus::Ok,"Read reduction LED");
+            DWORD color=pixel.GetValue() & 0xffffffu;
+            if (previous!=color && (color==on || color==off)) {
+                expect((color==on)==(seen<lit),"Reduction lights from top to bottom");
+                if (!seen) first=y;
+                else if (seen==1) pitch=y-first;
+                expect(y==first+seen*pitch,"All reduction rows have the same native LCD pitch");
+                ++seen;
+                active+=color==on;
+            }
+            previous=color;
+        }
+        if (seen!=total || active!=lit)
+            throw std::runtime_error("Reduction column x="+std::to_string(x)+": "+
+                std::to_string(active)+"/"+std::to_string(seen)+" lit/total, expected "+
+                std::to_string(lit)+"/"+std::to_string(total));
+    };
+    press(rack,mix,homeKey);
+    rack.meters.reduction[0]={};
+    column(207,124,90,p.clipLit,p.clipUnlit,0,22);
+    press(rack,mix,pageRight);
+    press(rack,mix,pageRight);
+    rack.meters.reduction[0].gate=18.f;
+    column(354,91,216,p.clipLit,p.clipUnlit,8,24);
+    press(rack,mix,pageRight);
+    rack.meters.reduction[0].compressor=6.f;
+    column(354,91,216,p.clipLit,p.clipUnlit,4,24);
+    rack.meters.reduction[0]={};
+    column(354,91,216,p.clipLit,p.clipUnlit,0,24);
+    press(rack,mix,metersKey);
+    for (int i=0;i<5;++i) press(rack,mix,pageRight);
+    rack.meters.automixReduction[0]=6.f;
+    column(447,271,48,lcd::color413::routeActive,p.spectrum[2],3,12);
+    column(493,271,48,lcd::color413::routeActive,p.spectrum[2],0,12);
+    rack.meters.automixReduction[0]=0.f;
 }
 } // namespace
 
@@ -166,9 +293,12 @@ void metersPanel(const char* output) {
     Mixer m;
     expect(rack.load(),"Load panel for meter capture");
     rack.setLcdProfile(lcd::Profile::v4_13,m);
-    if (!output) checkProfileColors(rack,m);
+    if (!output) {
+        checkProfileColors(rack,m);
+        checkPageFrames(rack,m);
+    }
     press(rack,m,metersKey);
-    if (!output) {checkBanks(rack,m);return;}
+    if (!output) {checkBanks(rack,m);checkProcessingReduction(rack,m);return;}
     photographedMix(rack,m);
     UINT count=0,size=0;
     Gdiplus::GetImageEncodersSize(&count,&size);

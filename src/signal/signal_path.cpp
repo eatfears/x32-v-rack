@@ -302,6 +302,16 @@ void Inputs::process(const Mixer& m, std::size_t pos, AudioBlock& b, unsigned n,
     std::array<Plane,16> fxWet{};
     std::array<Plane,8> fxDry{};
     history->readEffects(m,fxWet,fxDry,n);
+    for (int slot=0;slot<int(m.effects.size());++slot) {
+        if (m.effects[slot].type!=fxdsp::Edison) continue;
+        auto& phase=b.fxPhase[slot];
+        for (unsigned j=0;j<n;++j) {
+            const float l=fxWet[2*slot][j],r=fxWet[2*slot+1][j];
+            phase.leftEnergy+=l*l;
+            phase.rightEnergy+=r*r;
+            phase.cross+=l*r;
+        }
+    }
     for (int ch = 0; ch < busStrip; ++ch) {
         int id = m.input(ch);
         if (live[id])

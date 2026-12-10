@@ -566,14 +566,7 @@ void dynamicsGraph(Canvas &c, bool gate, const Processing &p, float gr, bool pre
     if (preview) {
         const int px=int(std::clamp(1.f-inputDb/floor,0.f,1.f)*w);
         c.box(std::clamp(x+px-3,x,x+w-7),std::clamp(ordinate(px)-3,y,y+h-7),7,7,c.colors.amber);
-        const int rows=gate ? 20 : 24,dbPerRow=gate ? 3 : 1;
-        plotFrame413(c,grX,y,grWidth,h,1);
-        c.gainReduction(grX,y,grWidth,h,gr,rows,dbPerRow);
-        for (int db:{3,6,12,18,30,48}) {
-            if ((gate && db<6) || db>=rows*dbPerRow) continue;
-            const int yy=y+db*h/(rows*dbPerRow);
-            c.text(L"−"+std::to_wstring(db),grX+grWidth,yy-7,scaleWidth,15,type413::scale,c.colors.paper);
-        }
+        c.processingReduction413(grX,91,grWidth,216,gr,gate,true);
         auto field=[&](int left,const wchar_t* label,const std::wstring& value,const wchar_t* unit=L"") {
             c.text(uppercase(label),left,328,88,21,type413::label,c.colors.paper);
             value413(c,left+6,352,57,value,unit);

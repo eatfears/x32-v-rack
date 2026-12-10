@@ -1,9 +1,10 @@
 #pragma once
 #include "physical_audio.h"
+#include "media/usb_recorder.h"
 #include "xusb_driver_status.h"
 #include <future>
 
-class Monitor {
+class Monitor : public UsbFeedTarget {
 public:
     PhysicalAudio physical;
     unsigned activeRate() const { return streamRate; }
@@ -11,8 +12,8 @@ public:
     x32::AudioLoadReading loadReading() const { return physical.loadReading(); }
     void start(const x32::Mixer& mixer, const x32::Inputs& inputs, int selected, x32::RtaView view);
     void stop();
-    void setPlayer(x32::UsbPlaybackFeed* value) { physical.setPlayer(value); }
-    void setRecorder(x32::UsbRecordFeed* value) { physical.setRecorder(value); }
+    void setPlayer(x32::UsbPlaybackFeed* value) override { physical.setPlayer(value); }
+    void setRecorder(x32::UsbRecordFeed* value) override { physical.setRecorder(value); }
     bool active() const { return physical.active(); }
     bool metering() const { return active(); }
     void fill(const x32::Mixer& mixer, const x32::Inputs& inputs, int selected, x32::RtaView view, x32::RtaTap remote = {});

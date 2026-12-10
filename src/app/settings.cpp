@@ -335,16 +335,20 @@ template <class Archive> void patchFields(Archive& io, x32::Mixer& m) {
         b = x32::Bank(code);
     }
 }
-template<class Io> void usbRecorderFields(Io& io, x32::Mixer& mix) {
+template<class Io> void usbRecorderFields(Io& io, x32::Mixer& mix, int version) {
     int folder = mix.playbackFolder;
     io.integer(folder, 0, 1);
     mix.playbackFolder = folder != 0;
     for (int side = 0; side < 2; ++side) {
         auto& route = mix.usbRecordRoutes[side];
-        io.integer(route.signal, x32::mainL, x32::usbCardOut1);
-        int tap = int(route.tap);
-        io.integer(tap, int(x32::Tap::preEq), int(x32::Tap::postFader));
-        route.tap = x32::Tap(tap);
+        io.integer(route.signal, version >= 35 ? x32::off : x32::mainL, x32::usbCardOut1);
+        // Codes 1..4 retain their pre-v35 meaning. Muted taps follow the five base taps.
+        constexpr int baseTaps = int(x32::Tap::postFader) + 1;
+        int tap = int(route.tap) + (route.followMute ? baseTaps : 0);
+        io.integer(tap, version >= 35 ? 0 : int(x32::Tap::preEq),
+                   version >= 35 ? baseTaps + int(x32::Tap::preFader) : int(x32::Tap::postFader));
+        route.tap = x32::Tap(tap % baseTaps);
+        route.followMute = tap >= baseTaps;
         io.integer(mix.usbTrimHalfDb[side], -12, 48);
     }
 }
@@ -358,7 +362,7 @@ template<class Archive> void panFollowFields(Archive& io, x32::Mixer& mixer) {
         }
     }
 }
-constexpr int settingsVersion = 34;
+constexpr int settingsVersion = 35;
 template<class Archive> void library413Fields(Archive& io,rackart::PanelView& view) {
     auto& d=view.setup.dp48;
     for (auto& name:d.names) {
@@ -570,7 +574,7 @@ std::string encodeSettings(const Settings& state) {
     libraryViewFields(writer,copy.view);
     writer.integer(copy.view.setup.clockOffsetMinutes, INT_MIN, INT_MAX);
     writer.string(state.usbRoot.u8string());
-    usbRecorderFields(writer, copy.mixer);
+    usbRecorderFields(writer, copy.mixer, settingsVersion);
     pairPanFields(writer,copy.mixer);
     writer.integer(state.usbCable,0,1);
     writer.integer(!state.usbRoot.empty(),0,1);
@@ -646,7 +650,7 @@ Settings decodeSettings(const std::string& bytes) {
         reader.string(root);
         state.usbRoot = std::filesystem::u8path(root);
     }
-    if (version >= 19) usbRecorderFields(reader, state.mixer);
+    if (version >= 19) usbRecorderFields(reader, state.mixer, version);
     if (version >= 20) pairPanFields(reader,state.mixer);
     if (version >= 21) {
         int cable{};

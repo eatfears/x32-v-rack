@@ -44,7 +44,9 @@ if(WIN32)
   target_link_libraries(x32_audio_engine PRIVATE avrt winmm)
   target_compile_definitions(x32_audio_engine PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
-add_library(x32_media STATIC src/media/wav.cpp)
+add_library(x32_media STATIC src/media/wav.cpp src/media/audio_file.cpp)
+# minimp3 (CC0), lieff/minimp3 at 7f4620512609e5435231ffc0c8f931a945769fe5.
+target_include_directories(x32_media PRIVATE third_party/minimp3)
 target_link_libraries(x32_media PUBLIC x32_core)
 
 if(WIN32 OR APPLE)
@@ -102,6 +104,7 @@ if(WIN32 OR APPLE)
     src/lcd/home_screen.cpp
     src/lcd/processing_page.cpp
     src/lcd/effects_screen.cpp
+    src/lcd/effect_face_413.cpp
     src/lcd/library_screen.cpp
     src/lcd/meters_screen.cpp
     src/lcd/meters_413.cpp
@@ -149,6 +152,7 @@ if(WIN32 OR APPLE)
   else()
     include(cmake/macos.cmake)
   endif()
+  target_sources(X32Rack PRIVATE src/app/usb_transport.cpp)
   target_link_libraries(X32Rack PRIVATE x32_usb_status x32_audio_engine)
 endif()
 
@@ -244,7 +248,7 @@ if(BUILD_TESTING)
     add_dependencies(xusb_test X32UsbAsio)
     add_test(NAME xusb_asio_host COMMAND xusb_test)
     set_tests_properties(audio_threads xusb_asio_host PROPERTIES RESOURCE_LOCK xusb_windows_bus)
-    add_executable(panel_test tests/panel.cpp tests/meters_panel.cpp tests/routing_panel.cpp tests/library.cpp tests/scene_paths.cpp src/resources/panel.rc)
+    add_executable(panel_test src/app/usb_transport.cpp tests/panel.cpp tests/meters_panel.cpp tests/routing_panel.cpp tests/library.cpp tests/scene_paths.cpp src/resources/panel.rc)
     target_compile_definitions(panel_test PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(panel_test PRIVATE x32_remote x32_panel x32_media)
     add_test(NAME routing_panel_buffers COMMAND panel_test --routing)

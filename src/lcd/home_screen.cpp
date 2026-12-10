@@ -184,8 +184,8 @@ void overview(Canvas &c, const HomePage &ui, int id, rackart::PanelView view, co
     if (input) {
         int a = section(L"Gate", 110);
         graph(c, a + 4, preview ? 84 : 102, 0, p);
-        if (preview) plotFrame413(c,a+92,128,11,82,1);
-        c.gainReduction(a + 92, 128, 11, 82, levels.reduction[id].gate, 20, 3);
+        if (preview) c.processingReduction413(a+92,125,14,88,levels.reduction[id].gate,true,false);
+        else c.gainReduction(a + 92, 128, 11, 82, levels.reduction[id].gate, 20, 3);
         button(L"Gate", a + 24, 234, 62, p.gate);
         knob(c, a + 55, 261, ui.legend(id, view, 1, m), L"Thresh");
     }
@@ -204,8 +204,8 @@ void overview(Canvas &c, const HomePage &ui, int id, rackart::PanelView view, co
     auto dyn = [&] {
         int a = section(L"Dynamics", 112);
         graph(c, a + 4, preview ? 86 : 104, 2, p);
-        if (preview) plotFrame413(c,a+94,128,11,82,1);
-        c.gainReduction(a + 94, 128, 11, 82, levels.reduction[id].compressor, 20, 1);
+        if (preview) c.processingReduction413(a+94,125,14,88,levels.reduction[id].compressor,false,false);
+        else c.gainReduction(a + 94, 128, 11, 82, levels.reduction[id].compressor, 20, 1);
         button(preview ? (p.expand ? L"Exp" : L"Comp") : L"Dyn", a + 24, 234, 64, p.compressor);
         knob(c, a + 56, 261, ui.legend(id, view, 4, m), L"Thresh");
     };
@@ -225,16 +225,16 @@ void overview(Canvas &c, const HomePage &ui, int id, rackart::PanelView view, co
         ins();
     int out = section(L"Out", autoPanel ? 52 : 104);
     if (autoPanel) {
-        c.fader(out+3,126,46,87,m.level(id).fader.normalized(),meterDb(levels.post[id]));
+        c.fader(out+3,122,46,94,m.level(id).fader.normalized(),meterDb(levels.post[id]));
         const int ax=section(L"Auto",52);
-        plotFrame413(c,ax+3,126,15,51,1);
-        c.gainReduction(ax+3,126,15,51,levels.automixReduction[id],12,2);
+        c.box(ax+2,125,17,50,c.colors.well);
+        c.automixReduction413(ax+3,126,15,48,levels.automixReduction[id]);
         button413(c,ax+21,126,26,L"X",m.automix.group[id]==1);
         button413(c,ax+21,150,26,L"Y",m.automix.group[id]==2);
         c.text(L"MONO",ax+2,180,47,18,type413::scale,c.colors.paper);
         button413(c,ax+2,200,47,L"SUB",ch.mono);
     } else {
-        c.fader(out+63,125,36,91,m.level(id).fader.normalized(),meterDb(levels.post[id]));
+        c.fader(out+63,preview ? 122 : 125,36,preview ? 94 : 91,m.level(id).fader.normalized(),meterDb(levels.post[id]));
         c.check(out+4,175,L"Mono",ch.mono,42);
         c.check(out+4,194,L"Mute",!m.level(id).on,42);
     }
@@ -646,8 +646,7 @@ void mainPage(Canvas &c, const HomePage &ui, int id, const rackart::PanelView &v
 void HomePage::draw(lcd::Canvas &c, int id, const rackart::PanelView &v, const Mixer &m,
                     const MeterLevels &levels, const std::array<int, 2> &mainDb, const Spectrum& spectrum, bool safe) const {
     const bool preview = v.profile == lcd::Profile::v4_13;
-    if (preview) c.box(0,79,800,319,c.colors.face);
-    else c.pageBody();
+    if (!preview) c.pageBody();
     switch (v.tab) {
     case 0:
         overview(c, *this, id, v, m, levels, preview && safe);

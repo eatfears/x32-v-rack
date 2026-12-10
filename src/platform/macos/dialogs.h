@@ -31,7 +31,7 @@ inline void nativeError(const std::exception &e) {
     alert.alertStyle = NSAlertStyleWarning;
     [alert runModal];
 }
-inline std::filesystem::path nativeChoose(bool save, NSString *extension, bool folder = false,
+inline std::filesystem::path nativeChoose(bool save, NSArray<NSString *> *extensions, bool folder = false,
                                           const std::wstring& suggestedName = {},
                                           const std::filesystem::path& directory = {}) {
     NSSavePanel *panel = save ? [NSSavePanel savePanel] : [NSOpenPanel openPanel];
@@ -44,10 +44,13 @@ inline std::filesystem::path nativeChoose(bool save, NSString *extension, bool f
         open.canChooseDirectories = folder;
         open.allowsMultipleSelection = NO;
     }
-    if (extension && !folder) {
-        auto type = [UTType typeWithFilenameExtension:extension conformingToType:UTTypeData];
-        if (type)
-            panel.allowedContentTypes = @[ type ];
+    if (extensions.count && !folder) {
+        NSMutableArray<UTType *> *types = [NSMutableArray array];
+        for (NSString *ext in extensions) {
+            auto type = [UTType typeWithFilenameExtension:ext conformingToType:UTTypeData];
+            if (type) [types addObject:type];
+        }
+        panel.allowedContentTypes = types;
         panel.allowsOtherFileTypes = NO;
     }
     return [panel runModal] == NSModalResponseOK ? std::filesystem::path(panel.URL.fileSystemRepresentation)

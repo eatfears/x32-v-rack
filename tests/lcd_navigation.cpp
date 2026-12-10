@@ -1,4 +1,6 @@
 #include "ui/rack.h"
+#include "lcd/effect_layout.h"
+#include <algorithm>
 #include "app/settings.h"
 #include <iostream>
 #include <stdexcept>
@@ -237,6 +239,59 @@ void setupPreview() {
 }
 
 
+
+void effectsPreview() {
+    using namespace rackart;
+    using namespace x32;
+    using lcd::EffectLayout413;
+    for (int type=0;type<int(std::size(effectTypes));++type) {
+        const EffectLayout413 layout{type};
+        const auto count=effectControls(type).size();
+        std::vector<bool> reached(count);
+        for (int layer=0;layer<layout.layers();++layer)
+            for (int scroll=0;scroll<=(layout.graphic()?layout.bands-layout.window:0);++scroll)
+                for (int enc=0;enc<layout.encoders;++enc) {
+                    const int index=layout.parameter(layer,scroll,enc);
+                    require(index>=-1 && index<int(count),"FX layout parameter bounds");
+                    if (index>=0) reached[index]=true;
+                }
+        if (type==fxdsp::VintageRoom) reached.back()=true; // Freeze is reached through push.
+        require(std::find(reached.begin(),reached.end(),false)==reached.end(),"FX layout covers catalog");
+    }
+    Rack rack; Mixer m;
+    auto press=[&](ControlId id){rack.press(controls[id].x,controls[id].y,m);rack.release(controls[id].x,controls[id].y,m);};
+    auto turn=[&](ControlId id,int n){rack.turn(controls[id].x,controls[id].y,n,m);};
+    rack.setLcdProfile(lcd::Profile::v4_13,m);
+    press(effectsKey);press(enc6);
+    auto& fx=m.effects[0];
+    selectEffect(fx,fxdsp::VintageRoom);press(enc2);
+    require(fx.values[12]==1 && fx.values[1]==1.94f,"Vintage Room freeze and decay are independent");
+    selectEffect(fx,fxdsp::StereoDelay);press(layerDown);turn(enc6,-1);
+    require(fx.values[11]<20000 && rack.view().tab==1,"Delay second layer sixth parameter");
+    press(enc6);turn(enc6,7);press(enc6);
+    auto& eq=m.effects[7];
+    selectEffect(eq,fxdsp::DualGEQ);press(enc1);
+    require(rack.remoteStatus().geqOnFaders,"GEQ on faders status");
+    turn(enc1,99); turn(enc5,5);turn(enc6,3);
+    require(eq.values[30]>0 && eq.values[31]>0,"GEQ scroll reaches last band and master");
+    press(enc4);press(layerDown);turn(enc2,-4);
+    require(eq.values[59]<0 && eq.values[62]==eq.values[30] && eq.values[63]==eq.values[31],"GEQ B uses distinct parameters");
+    press(enc2);press(enc3);press(enc5);
+    require(m.rta.geqPost && m.rta.geqSpec && eq.values[59]==0 && eq.values[30]>0,"GEQ side reset and RTA controls");
+    rack.consoleSetup().preferences|=1;
+    auto lib=rack.library();
+    selectEffect(m.effects[0],fxdsp::GEQ);
+    lib[1][0]=std::make_shared<Preset>(capturePreset(PresetBank::effects,0,m,rack.consoleSetup()));
+    rack.restoreLibrary(std::move(lib));
+    press(utilityKey);press(enc2);press(enc1);press(utilityKey);
+    require(eq.type==fxdsp::DualGEQ && rack.view().tab==8 && rack.view().layer==1,"Cancel FX preset and restore side B");
+    press(utilityKey);press(enc2);press(enc6);press(utilityKey);
+    require(eq.type==fxdsp::GEQ && rack.view().tab==8 && rack.view().fxSlot==7 && rack.view().layer==0,"Recall shorter FX and normalize origin");
+    press(enc6);
+    require(rack.view().tab==0 && rack.view().fxSlot==7,"FX HOME from sixth encoder");
+}
+
+
 void profileSwitch() {
     using namespace rackart;
     Rack rack;
@@ -299,6 +354,7 @@ int main() {
     try {
         classicNavigation();
         profileSwitch();
+        effectsPreview();
         monitorPreview();
         metersPreview();
         setupPreview();

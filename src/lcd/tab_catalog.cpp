@@ -17,6 +17,8 @@ constexpr Tab library[] = {{0,L"channel"}, {1,L"effects"}, {2,L"routing"}};
 constexpr Tab library413[] = {{0,L"CHANNEL"}, {1,L"EFFECTS"}, {2,L"ROUTING"}, {3,L"AES50"}};
 constexpr Tab effects[] = {{0,L"home"}, {1,L"fx1",60}, {2,L"fx2",60}, {3,L"fx3",60}, {4,L"fx4",60},
                            {5,L"fx5",60}, {6,L"fx6",60}, {7,L"fx7",60}, {8,L"fx8",60}};
+constexpr Tab effects413[] = {{0,L"HOME",95},{1,L"FX1",60},{2,L"FX2",60},{3,L"FX3",60},{4,L"FX4",60},
+                              {5,L"FX5",60},{6,L"FX6",60},{7,L"FX7",60},{8,L"FX8",60}};
 constexpr Tab setup[] = {{0,L"global",79}, {1,L"config",75}, {2,L"remote",87}, {3,L"network",97},
                          {4,L"scribble strip",142}, {5,L"preamps",99}, {6,L"card",62}};
 constexpr Tab setup413[] = {{0,L"GLOBAL",96},{1,L"CONFIG",84},{2,L"REMOTE",96},{3,L"NETWORK",114},
@@ -27,6 +29,8 @@ constexpr Tab scenes[] = {{0,L"home",101}, {5,L"MIDI"}, {3,L"param safe",116}, {
 constexpr Tab scenes413[] = {{0,L"CUES",85}, {1,L"SCENES",95}, {2,L"SNIPPETS",110},
                              {3,L"PARAM SAFE",135}, {4,L"CHAN SAFE",130}, {5,L"MIDI",65}};
 constexpr Tab usb[] = {{0,L"home"}, {1,L"config"}};
+
+constexpr Tab usb413[] = {{0,L"HOME"}, {1,L"CONFIG"}};
 
 template<std::size_t N>
 constexpr Section listed(const Tab (&tabs)[N], int visible = int(N)) {
@@ -53,6 +57,8 @@ Section classicSection(int page) {
 Section section(Profile profile, int page) {
     switch (profile) {
     case Profile::v4_13:
+        if (page == rackart::usbKey) return listed(usb413);
+        if (page == rackart::effectsKey) return listed(effects413);
         if (page == rackart::libraryKey) return listed(library413);
         if (page == rackart::setupKey) return listed(setup413);
         if (page == rackart::homeKey) return listed(home413);

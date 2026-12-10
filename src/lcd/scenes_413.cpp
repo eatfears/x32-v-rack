@@ -7,7 +7,7 @@ using namespace x32;
 using namespace lcd;
 using std::wstring;
 enum SceneTab { cues, sceneList, snippets, paramSafe, chanSafe, midi };
-constexpr int listLeft=12, footerTop=397;
+constexpr int listLeft=12;
 constexpr int paramCounts[]={8,16,8,7};
 constexpr int snippetCounts[]={27,32,32,16};
 constexpr const wchar_t* safeLabels[]={L"Routing I/O",L"OutPtch/User",L"Preamp (HA)",L"Configuration",L"Channels",L"Mix Buses",L"Effects",L"Talkback"};
@@ -261,12 +261,15 @@ void Rack::editScenes413(int enc,int steps,bool push,x32::Mixer& m) {
 }
 
 void Rack::drawMuteGroups413(lcd::Canvas& c,const x32::Mixer& m) const {
-    c.box(0,400,800,80,c.colors.background);
-    for (int i=0;i<6;++i) {
-        int x=i*800/6+2,w=(i+1)*800/6-x-2;
+    namespace frame = lcd::frame413;
+    c.pixelBox(0,frame::bodyBottom,frame::width,frame::height-frame::bodyBottom,c.colors.background);
+    for (int i=0;i<frame::columns;++i) {
+        const int x=frame::columnLeft(i), w=frame::columnWidth(i);
         bool on=(m.mutedGroups&(1u<<i))!=0;
-        c.box(x,405,w,75,on ? c.colors.clipLit : c.colors.well);
-        c.outline(x,405,w,75,c.colors.recordLed,3);
+        const int h=frame::height-frame::footerTop;
+        constexpr int border=3;
+        c.pixelBox(x,frame::footerTop,w,h,c.colors.recordLed);
+        c.pixelBox(x+border,frame::footerTop+border,w-2*border,h-2*border,on ? c.colors.clipLit : c.colors.well);
         c.text(std::to_wstring(i+1),x+6,408,25,32,lcd::type413::activeTab,c.colors.paper);
         c.text(L"Mute Group",x+33,407,w-37,29,lcd::type413::compactHeading,c.colors.paper);
         c.text(L"MUTE",x+3,444,w-6,32,lcd::type413::heading,on ? c.colors.paper : c.colors.border);
@@ -278,7 +281,6 @@ void Rack::drawScenes413(lcd::Canvas& c) const {
     using namespace lcd;
     using std::to_wstring;
     const auto& p=c.colors;
-    c.box(0,78,800,footerTop-78,p.face);
     Encoders keys{};
     using Icon=ActionIcon;
     std::array<Icon,6> glyph{};
@@ -472,8 +474,8 @@ void Rack::drawScenes413(lcd::Canvas& c) const {
     footer413(c,keys);
     for (int i=0;i<6;++i) {
         if (glyph[i]==Icon::none) continue;
-        int x=i*800/6,w=(i+1)*800/6-x-2;
-        c.box(x,401,w,56,p.well);
+        const int x=frame413::columnLeft(i), w=frame413::columnWidth(i);
+        c.pixelBox(x,frame413::footerTop,w,56,p.well);
         c.actionIcon413(x+29,433,glyph[i]);
         c.text(keys[i].name,x+45,402,w-47,28,type413::compactHeading,p.paper);
         if (!keys[i].value.empty()) value413(c,x+57,431,51,keys[i].value,L"");

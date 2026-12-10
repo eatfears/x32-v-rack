@@ -85,6 +85,50 @@ void catalogSignal(unsigned rate) {
         }
     }
 }
+void compressorFaceMeter(unsigned rate) {
+    Mixer mixer;
+    selectEffect(mixer.effects[0],fxdsp::DualFair);
+    ProcessingHistory history;
+    history.setRate(rate);
+    history.reset();
+    std::array<Plane,16> in{},wet{};
+    std::array<Plane,8> dry{};
+    auto block=std::make_unique<AudioBlock>();
+    auto read=[&] {
+        history.readEffects(mixer,wet,dry,blockSize);
+        history.feedEffects(mixer,in,wet,blockSize);
+        history.collectEffectMeters(*block);
+        return block->fxGainReduction;
+    };
+    check(read()[0]==0,"GR needle rests at zero in silence");
+    in[0].fill(1);
+    auto driven=read();
+    check(driven[0]>0 && driven[1]==0,"Dual Fair meters follow independent detectors");
+    changeEffectParameter(mixer.effects[0],0,0);
+    check(read()[0]==0,"Bypass releases the GR meter");
+}
+void edisonFaceMeter() {
+    Mixer mixer;
+    selectEffect(mixer.effects[0],fxdsp::Edison);
+    changeEffectParameter(mixer.effects[0],0,0); // Measure a known stereo pair through bypass.
+    ProcessingHistory history;
+    history.reset();
+    Inputs ports;
+    auto block=std::make_unique<AudioBlock>();
+    std::array<Plane,16> in{},wet{};
+    ports.process(mixer,0,*block,blockSize,{},&history);
+    check(block->fxPhase[0].leftEnergy==0,"Phase meter dark in silence");
+    in[0].fill(.25f);
+    for (float polarity : {-1.f,1.f}) {
+        in[1].fill(polarity*.5f);
+        history.feedEffects(mixer,in,wet,blockSize);
+        ports.process(mixer,0,*block,blockSize,{},&history);
+        const auto& phase=block->fxPhase[0];
+        check(phase.leftEnergy>0 && phase.rightEnergy>0 &&
+              std::abs(phase.cross/std::sqrt(phase.leftEnergy*phase.rightEnergy)-polarity)<.00001f,
+              "Phase meter follows FX output polarity");
+    }
+}
 void routing() {
     Inputs in;
     in.local[0]={.25f}; in.local[1]={-.5f};
@@ -241,6 +285,7 @@ void response() {
 }
 int main(int argc,char** argv) {
     try { if (argc==2 && std::string(argv[1])=="--timing") { fullRack(true); return 0; }
+        edisonFaceMeter(); compressorFaceMeter(x32::sampleRate44k1); compressorFaceMeter(x32::sampleRate48k);
         dualPitchPresets(); fullRack(false); signalProperties(); response(); catalogSignal(x32::sampleRate48k); catalogSignal(x32::sampleRate44k1); routing(); transition(); }
     catch (const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}
 }

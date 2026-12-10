@@ -93,7 +93,7 @@ void add(NSPopUpButton *p, NSString *name, NSInteger tag) { nativePopupItem(p, n
 - (void)chooseFile:(id)sender {
     (void)sender;
     try {
-        auto path = nativeChoose(false, @"wav");
+        auto path = nativeChoose(false, @[@"wav", @"mp3"]);
         if (path.empty())
             return;
         editor->setFile(std::move(path), sender == self.stereo);
@@ -173,13 +173,13 @@ void add(NSPopUpButton *p, NSString *name, NSInteger tag) { nativePopupItem(p, n
     self.pairLabel.stringValue = first >= 0 ? nativeText(L"Assign " + x32::socketName(first) + L" / " +
                                                          x32::socketName(first + 1) + L" together")
                                             : @"";
-    self.stereo.hidden = e.wavPairFirst() < 0;
+    self.stereo.hidden = e.filePairFirst() < 0;
     if (!self.stereo.hidden) self.stereo.title = nativeText(e.stereoButtonLabel());
     self.choose.enabled = slot >= 0;
     self.clear.enabled = slot >= 0 && !e.files[slot].path.empty();
     self.file.stringValue = slot >= 0 && !e.files[slot].path.empty()
                                 ? [NSString stringWithUTF8String:e.files[slot].path.c_str()]
-                                : @"No input WAV selected";
+                                : @"No audio file selected";
 }
 @end
 bool editConnections(HWND, PhysicalAudio &audio, int port, decltype(Settings::files) &files,
@@ -222,12 +222,12 @@ bool editConnections(HWND, PhysicalAudio &audio, int port, decltype(Settings::fi
     controller.pair = popup(view, NSMakeRect(230, 103, 370, 28), controller, @selector(pairChanged:));
     controller.file = label(view, @"", NSMakeRect(0, 65, 600, 24));
     controller.file.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    controller.choose = [NSButton buttonWithTitle:@"Choose WAV…"
+    controller.choose = [NSButton buttonWithTitle:@"Choose file…"
                                            target:controller
                                            action:@selector(chooseFile:)];
     controller.choose.frame = NSMakeRect(0, 22, 150, 30);
     [view addSubview:controller.choose];
-    controller.stereo = [NSButton buttonWithTitle:@"Stereo WAV to pair…" target:controller action:@selector(chooseFile:)];
+    controller.stereo = [NSButton buttonWithTitle:@"Stereo file to pair…" target:controller action:@selector(chooseFile:)];
     controller.stereo.frame = NSMakeRect(160, 22, 175, 30);
     [view addSubview:controller.stereo];
     controller.clear = [NSButton buttonWithTitle:@"Clear File"
@@ -237,7 +237,7 @@ bool editConnections(HWND, PhysicalAudio &audio, int port, decltype(Settings::fi
     [view addSubview:controller.clear];
     [controller refresh];
     auto alert = [NSAlert new];
-    alert.messageText = @"Connections and Input WAVs";
+    alert.messageText = @"Connections and Input Files";
     alert.accessoryView = view;
     [alert addButtonWithTitle:@"Apply"];
     [alert addButtonWithTitle:@"Cancel"];

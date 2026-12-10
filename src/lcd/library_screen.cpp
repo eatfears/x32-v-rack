@@ -295,7 +295,7 @@ void processIcon(lcd::Canvas& c,int x,int y,int index,DWORD color) {
     }
 }
 void actionIcon(lcd::Canvas& c,int index,bool clipboard=false) {
-    int x=index*800/6+13,y=405;
+    int x=lcd::frame413::columnLeft(index)+13,y=405;
     c.ellipse(x,y,36,36,c.colors.face,c.colors.ink);
     if (clipboard) {
         c.box(x+8,y+7,15,20,c.colors.ink);
@@ -329,7 +329,6 @@ void Rack::drawHomeLibrary413(lcd::Canvas& c) const {
     const bool section=tab>=2 && tab<=4;
     const int scope=channelScope(), row=section ? tab : t.scopeRow;
     constexpr const wchar_t* labels[]={L"HA Config",L"Name / Icon",L"Gate",L"Compressor",L"Equalizer",L"Sends / Main"};
-    c.box(0,79,800,321,c.colors.choiceField);
     c.box(0,81,135,27,c.colors.amber);
     c.text(L"UTILITY",0,81,135,27,type413::heading,c.colors.ink);
     c.box(138,81,662,27,c.colors.tab);
@@ -406,7 +405,6 @@ void Rack::drawPresetBank413(Gdiplus::Graphics& g,lcd::Canvas& c,const Mixer& m)
         return routing ? routingRecall[i] : channelRecall[i];
     };
     const auto& p=c.colors;
-    c.box(0,79,800,321,p.face);
     c.heading413(8,88,146,fx ? L"SELECT FX SLOT" : routing ? L"RECALL ROUTING" : L"RECALL SCOPE");
     for (int i=0;i<(fx || routing ? 8 : 6);++i)
         c.choice413(8,119+i*24,146,label(i),fx ? i==fxSlot : bool(scope&(1<<i)),i==row,fx);
@@ -448,7 +446,7 @@ void Rack::drawPresetBank413(Gdiplus::Graphics& g,lcd::Canvas& c,const Mixer& m)
             if (!effect) return;
             const auto& type=effectTypes[effect->type];
             c.text(type.name,x+4,y+25,w-8,23,type413::label,p.paper);
-            drawEffectPicture(g,c,*effect,x+13,y+50,w-26,61);
+            drawEffectThumbnail(g,c,*effect,x+13,y+50,w-26,61,true);
             if (type.libraryCaption)
                 c.text(type.libraryCaption,x+4,y+113,w-8,22,type413::label,p.choiceField);
         };
@@ -575,7 +573,6 @@ void Rack::drawDp48(lcd::Canvas& c,const Mixer& m) const {
     using namespace lcd;
     const auto& d=setup.dp48;
     const auto& p=c.colors;
-    c.box(0,79,800,321,p.face);
     constexpr int left=11,groupRight=163,groupsY=123,groupsH=264;
     c.heading413(left,87,530,L"AES50 PERSONAL MONITORING REMOTE CONFIGURATION");
     Table413 groups{c,left,groupsY,groupsH,d.groups,0,dpGroup,dpGroup,p.face};
@@ -691,7 +688,7 @@ void Rack::drawLibrary(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
             if (i==fxSlot) c.box(10,y,125,29,c.colors.amber);
             c.box(14,y+3,19,21,c.colors.well);
             c.text(std::to_wstring(i+1),14,y+3,19,20,14,c.colors.paper,true);
-            drawEffectPicture(g,c,m.effects[i],36,y+1,96,26);
+            drawEffectThumbnail(g,c,m.effects[i],36,y+1,96,26,true);
         }
         c.text(effectTypes[m.effects[fxSlot].type].name,9,355,126,31,14,c.colors.textInk,true);
     } else {
@@ -830,12 +827,15 @@ void Rack::openUsbFolders() {
     catch (const std::exception& e) { usbItems.clear(); libraryMessage = wideText(e.what()); }
 }
 void Rack::editUsbFolders(int enc, int steps, bool push) {
+    if (push && enc==5 && profile==lcd::Profile::v4_13) { usbFoldersOpen=false; return; }
     if (push && enc == 1) {
         if (libraryMessage.empty() && recordingDirectory != usbDirectory) {
             recordingDirectory = usbDirectory;
-            loadedTrack.clear();
-            recordName.clear();
-            recordSeconds = 0;
+            if (profile==lcd::Profile::classic) {
+                loadedTrack.clear();
+                recordName.clear();
+                recordSeconds = trackDuration = 0;
+            }
             refreshTracks();
         }
         usbFoldersOpen = false;
@@ -863,5 +863,13 @@ void Rack::drawUsbFolders(lcd::Canvas& c) const {
     }
     if (usbItems.empty() || !libraryMessage.empty())
         c.text(libraryMessage.empty() ? L"(empty)" : libraryMessage,130,243,540,40,17,c.colors.paper);
+    if (profile==lcd::Profile::v4_13) {
+        lcd::Encoders keys{};
+        keys[0]={L"Folder",{},L"OPEN"};
+        keys[1].button=L"SELECT FOLDER";
+        keys[5].button=L"CANCEL";
+        lcd::footer413(c,keys);
+        return;
+    }
     for (int i=0;i<6;++i) c.encoder(i,{{},{},i==0 ? L"Open" : i==1 ? L"Select Folder" : L""});
 }

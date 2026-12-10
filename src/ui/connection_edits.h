@@ -1,6 +1,7 @@
 #pragma once
 #include "audio/physical_audio.h"
 #include "input_files.h"
+#include "media/audio_file.h"
 #include "rack.h"
 #include <map>
 
@@ -49,21 +50,21 @@ struct ConnectionEdits {
         }
     }
 
-    int wavPairFirst() const {
+    int filePairFirst() const {
         const int slot = fileSlotForPort(port);
         return slot >= 0 && slot < Settings::usbFile ? port - slot % 2 : -1;
     }
 
     std::wstring stereoButtonLabel() const {
-        const int slot = fileSlotForPort(wavPairFirst());
+        const int slot = fileSlotForPort(filePairFirst());
         const int left = slot < x32::localCount ? slot + 1 : slot - x32::localCount + 1;
-        return L"Stereo WAV → " + std::to_wstring(left) + L"/" + std::to_wstring(left + 1) + L"…";
+        return L"Stereo file → " + std::to_wstring(left) + L"/" + std::to_wstring(left + 1) + L"…";
     }
 
     std::wstring sourceLabel(int p) const {
         const int slot = fileSlotForPort(p);
         if (slot >= 0 && !files[slot].path.empty())
-            return L"WAV " + files[slot].path.filename().wstring() +
+            return files[slot].path.filename().wstring() +
                    (slot >= Settings::usbFile ? L" (L/R)" : files[slot].right ? L" (R)" : L" (L)");
         if (p < x32::socketCount && staged.cables.channel[p] >= 0)
             return L"Channel " + std::to_wstring(staged.cables.channel[p] + 1);
@@ -72,13 +73,13 @@ struct ConnectionEdits {
 
     void setFile(std::filesystem::path path, bool pair = false) {
         if (pair) {
-            const int first = wavPairFirst();
+            const int first = filePairFirst();
             if (first < 0 || path.empty()) return;
             const int left = fileSlotForPort(first);
             InputFile rightFile{path, true};
-            auto right = readInput(left + 1, rightFile);
-            pending[left] = readInput(left, {path});
-            pending[left + 1] = std::move(right);
+            auto clips = x32::readAudioClips(path,0,true,true);
+            pending[left][0] = std::move(clips[0]);
+            pending[left+1][0] = std::move(clips[1]);
             files[left] = {path};
             files[left + 1] = std::move(rightFile);
             staged.cables.assign(first, -1);

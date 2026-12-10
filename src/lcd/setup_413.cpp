@@ -178,7 +178,6 @@ void Rack::editSetup413(int enc,int steps,bool push,x32::Mixer& m) {
 void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const SYSTEMTIME& now) const {
     namespace type=lcd::type413;
     const auto& p=c.colors;
-    c.box(0,79,800,318,p.face);
     Encoders keys{};
     auto label=[&](int x,int y,int w,int h,const wstring& s,bool left=false) {
         c.text(s,x,y,w,h,type::label,p.paper,left);
@@ -415,5 +414,5 @@ void Rack::drawSetup413(Gdiplus::Graphics& g,Canvas& c,const x32::Mixer& m,const
         keys[5].button=confirmingInit?L"CONFIRM":L"OK";
     }
     footer413(c,keys);
-    if (tab==5) for (int i=0;i<2;++i) button413(c,764+13*i,390,13,to_wstring(i+1),layer==i);
+    if (tab==5) for (int i=0;i<2;++i) button413(c,764+13*i,frame413::bodyBottom-20,13,to_wstring(i+1),layer==i);
 }

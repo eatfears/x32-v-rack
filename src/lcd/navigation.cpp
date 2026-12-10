@@ -1,4 +1,5 @@
 #include "navigation.h"
+#include "effect_layout.h"
 #include "home.h"
 #include "effects/effects.h"
 #include <algorithm>
@@ -13,6 +14,7 @@ int lastLayer(const rackart::PanelView& view, int strip, const x32::Mixer& mixer
     }
     if (view.page == effectsKey && view.tab > 0) {
         const auto& fx = mixer.effects[view.tab - 1];
+        if (view.profile==Profile::v4_13) return EffectLayout413{fx.type}.layers()-1;
         constexpr int encoders = enc6 - enc1 + 1;
         return (int(x32::effectControls(fx.type).size()) - 1) / encoders;
     }

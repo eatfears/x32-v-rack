@@ -114,15 +114,14 @@ std::unique_ptr<Bitmap> loadImage(int id) {
 
 bool Rack::load() {
     lcdFrame = std::make_unique<PanelBitmap>(800, 480);
-    fxPanels = loadImage(ID_FX_PANELS);
-    fxControlFaces = loadImage(ID_FX_CONTROL_FACES);
+    fxThumbnails = loadImage(ID_FX_THUMBNAILS);
     rackFrontThumbnail = loadImage(ID_RACK_FRONT_THUMBNAIL);
     stripIcons = loadImage(ID_STRIP_ICONS);
     materials = loadImage(ID_RACK_MATERIALS);
     behringerLogo = loadImage(ID_BEHRINGER_LOGO);
     x32RackLogo = loadImage(ID_X32_RACK_LOGO);
     xUsbLogo = loadImage(ID_X_USB_LOGO);
-    if (lcdFrame->get()->GetLastStatus() != Ok || !fxPanels || !fxControlFaces || !stripIcons || !materials || !behringerLogo || !x32RackLogo || !xUsbLogo) return false;
+    if (lcdFrame->get()->GetLastStatus() != Ok || !fxThumbnails || !stripIcons || !materials || !behringerLogo || !x32RackLogo || !xUsbLogo) return false;
     grain = surfaceGrain(*materials);
     return grain->GetLastStatus() == Ok;
 }
@@ -226,7 +225,7 @@ std::wstring Rack::tooltip(int x, int y, const x32::Mixer& m) const {
     if (earTarget(x, y) >= 0)
         return bodyZoom ? L"Show rack ears" : L"Zoom in on rack";
     int latch = latchAt(x, y);
-    if (latch >= 0) return L"PUSH · IN " + std::to_wstring(latch + 1) + L": disconnect cable or eject WAV";
+    if (latch >= 0) return L"PUSH · IN " + std::to_wstring(latch + 1) + L": disconnect cable or eject file";
     int port = socketAt(x, y);
     if (port == ethernetPort)
         return ethernetCable ? L"Ethernet: right-click to unplug" : L"Ethernet: click to connect";
@@ -354,6 +353,7 @@ void Rack::setLcdProfile(lcd::Profile requested, const x32::Mixer& m) {
     setupMessage.clear();
     initTarget = 0;
     profile = requested;
+    if (page == usbKey) refreshTracks();
     if (lastLibraryTab>=lcd::section(profile,libraryKey).count) lastLibraryTab=0;
     tab = lcd::section(profile, page).indexOf(id);
     if (tab < 0) {
@@ -375,6 +375,8 @@ void Rack::setLcdProfile(lcd::Profile requested, const x32::Mixer& m) {
 }
 
 void Rack::syncSource(const x32::Mixer& m) {
+    usbSourceChoice.reset();
+    usbTapChoice.reset();
     cueTargets = {};
     routingChoices = {};
     routingPlayback = m.playback;
@@ -527,7 +529,7 @@ void Rack::click(int id, x32::Mixer& m) {
             layer = libraryOrigin->layer;
             fxSlot = libraryOrigin->fxSlot;
             libraryOrigin.reset();
-            if (page == effectsKey && tab) fxSlot = tab-1;
+            lcd::normalizeRoute(*this,displayStrip,m);
             syncSource(m);
         } else if (page == homeKey && displayStrip < x32::dcaStrip) {
             channelUtility = !channelUtility;
@@ -547,7 +549,7 @@ void Rack::click(int id, x32::Mixer& m) {
             page = libraryKey;
             layer = 0;
         } else if (page == usbKey) {
-            if (usbRecording || usbPlaying) return;
+            if (usbRecording || usbPlaying || usbPaused) return;
             if (usbFoldersOpen) usbFoldersOpen = false;
             else openUsbFolders();
         } else return;
@@ -1000,9 +1002,13 @@ void Rack::paintPanel(Graphics& g, RectF b, bool rear, const x32::Mixer& mixer,
             }
         }
         if (powerPhase != PowerPhase::off) {
+            // The LCD contains single-pixel gaps. Filter during resize and zoom as well.
+            const auto lcdState=g.Save();
+            g.SetInterpolationMode(InterpolationModeHighQualityBilinear);
             frameBuffer->draw(g, *lcdFrame, RectF(float(displayArea.X), float(displayArea.Y),
                                                   float(displayArea.Width), float(displayArea.Height)),
-                              scaling ? PanelBitmap::Transfer::opaque : PanelBitmap::Transfer::filtered);
+                              PanelBitmap::Transfer::filtered);
+            g.Restore(lcdState);
             const float backlight = displayIntensity(setup.display[1]);
             if (fading || backlight < 1.f) {
                 SolidBrush dim(Color(BYTE(std::lround(255 * (1.f - lcdBrightness * backlight))), 16, 18, 18));

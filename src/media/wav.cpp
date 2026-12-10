@@ -1,4 +1,5 @@
 #include "wav.h"
+#include "audio_file.h"
 #include "signal/ports.h"
 #include <algorithm>
 #include <array>
@@ -18,9 +19,9 @@ void put(std::ostream& out, std::uint32_t value, int bytes) {
 
 PcmInfo readPcmInfo(std::ifstream& in) {
     in.seekg(0, std::ios::end);
-    auto length = in.tellg();
+    const auto length = in.tellg();
     in.seekg(0);
-    unsigned char header[16]{};
+    unsigned char header[40]{};
     auto read = [&](std::size_t n) {
         if (!in.read(reinterpret_cast<char*>(header), n))
             throw std::runtime_error("Could not read WAV file.");
@@ -28,58 +29,95 @@ PcmInfo readPcmInfo(std::ifstream& in) {
     read(12);
     if (std::memcmp(header, "RIFF", 4) || std::memcmp(header + 8, "WAVE", 4))
         throw std::runtime_error("A RIFF/WAVE file is required.");
-    std::int64_t end = std::int64_t(u32(header + 4)) + 8;
+    const auto end = std::int64_t(u32(header + 4)) + 8;
     if (end > length) throw std::runtime_error("Truncated WAV file.");
-    unsigned channels = 0, rate = 0;
-    std::uint32_t dataSize = 0;
-    std::int64_t dataPos = 0;
+    PcmInfo info{};
+    unsigned dataSize = 0;
     for (std::int64_t pos = 12; pos + 8 <= end;) {
         in.seekg(pos);
         read(8);
-        auto size = u32(header + 4);
+        const auto size = u32(header + 4);
         pos += 8;
-        auto next = pos + size + (size & 1);
-        if (next > end) throw std::runtime_error("Invalid WAV chunk.");
+        if (pos + size > end) throw std::runtime_error("Invalid WAV chunk.");
         if (!std::memcmp(header, "fmt ", 4)) {
             if (size < 16) throw std::runtime_error("Invalid WAV format.");
-            read(16);
-            channels = u16(header + 2);
-            rate = u32(header + 4);
-            if (u16(header) != 1 || (channels != 1 && channels != 2) ||
-                (rate != sampleRate48k && rate != sampleRate44k1) || u16(header + 12) != 2 * channels || u16(header + 14) != 16)
-                throw std::runtime_error("Use 16-bit PCM WAV, mono or stereo, at 44.1 or 48 kHz.");
+            read(std::min<std::size_t>(size,sizeof(header)));
+            constexpr unsigned pcm = 1, ieeeFloat = 3, extensible = 0xfffe;
+            unsigned format = u16(header);
+            const unsigned bits = u16(header + 14);
+            info.validBits = bits;
+            if (format == extensible) {
+                // KSDATAFORMAT_SUBTYPE_PCM and IEEE_FLOAT share the last 12 GUID bytes.
+                constexpr unsigned char waveGuidTail[] = {0,0,16,0,128,0,0,170,0,56,155,113};
+                if (size < 40 || u16(header+16) < 22 || u16(header+16) > size-18 ||
+                    std::memcmp(header+28,waveGuidTail,sizeof(waveGuidTail)))
+                    throw std::runtime_error("Invalid or unsupported extensible WAV format.");
+                format = u32(header+24);
+                info.validBits = u16(header+18);
+                if (!info.validBits) info.validBits = bits;
+            }
+            info.channels = u16(header+2);
+            info.rate = u32(header+4);
+            info.bytesPerSample = bits/8;
+            info.floatingPoint = format == ieeeFloat;
+            if (info.channels != 1 && info.channels != 2)
+                throw std::runtime_error("Choose a mono or stereo WAV file.");
+            constexpr unsigned minAudioRate = 8000, maxAudioRate = 384000;
+            if (info.rate < minAudioRate || info.rate > maxAudioRate)
+                throw std::runtime_error("WAV sample rate must be between 8 and 384 kHz.");
+            const bool integer = format == pcm && (bits==8 || bits==16 || bits==24 || bits==32);
+            const bool floating = info.floatingPoint && (bits==32 || bits==64) && info.validBits==bits;
+            if (!integer && !floating)
+                throw std::runtime_error("Choose an uncompressed PCM or IEEE float WAV file.");
+            if (info.validBits > bits || u16(header+12) != info.frameBytes())
+                throw std::runtime_error("Invalid WAV sample alignment.");
         } else if (!std::memcmp(header, "data", 4)) {
-            dataPos = pos;
+            info.dataPos = pos;
             dataSize = size;
         }
-        pos = next;
+        pos += size + std::int64_t(size & 1);
     }
-    if (!channels || !dataSize || dataSize % (channels * 2))
+    if (!info.channels || !dataSize || dataSize % info.frameBytes())
         throw std::runtime_error("File contains no complete PCM frames.");
-    auto frames = dataSize / (channels * 2);
-    in.seekg(dataPos);
-    return {channels, rate, frames, dataPos};
+    info.frames = dataSize / info.frameBytes();
+    in.seekg(info.dataPos);
+    return info;
+}
+
+void readPcmFrames(std::istream& in, const PcmInfo& info, float* output, unsigned frames) {
+    std::array<unsigned char,8192> bytes;
+    const unsigned width = info.bytesPerSample;
+    while (frames) {
+        const unsigned count = std::min(frames,unsigned(bytes.size())/info.frameBytes());
+        if (!in.read(reinterpret_cast<char*>(bytes.data()),count*info.frameBytes()))
+            throw std::runtime_error("Could not read WAV audio data.");
+        for (unsigned i=0;i<count*info.channels;++i) {
+            const auto* sample = bytes.data()+i*width;
+            if (info.floatingPoint) {
+                float value;
+                if (width==sizeof(float)) std::memcpy(&value,sample,sizeof(value));
+                else {
+                    double wide;
+                    std::memcpy(&wide,sample,sizeof(wide));
+                    value = static_cast<float>(wide);
+                }
+                *output++ = std::isfinite(value) ? value : 0.f;
+            } else {
+                // Extensible PCM stores valid bits left aligned in the container.
+                std::uint32_t raw = sample[0];
+                for (unsigned j=1;j<width;++j) raw |= std::uint32_t(sample[j]) << (8*j);
+                raw >>= width*8-info.validBits;
+                const auto midpoint = std::uint32_t{1} << (info.validBits-1);
+                const auto biased = width==1 ? raw : raw ^ midpoint;
+                *output++ = float(std::int64_t(biased)-midpoint)/float(midpoint);
+            }
+        }
+        frames -= count;
+    }
 }
 
 Clip readWav(const std::filesystem::path& path, unsigned side, bool requireStereo) {
-    std::ifstream in(path, std::ios::binary);
-    auto [channels, rate, frames, dataPos] = readPcmInfo(in);
-    if (requireStereo && channels != 2) throw std::runtime_error("Choose a stereo WAV for a channel pair.");
-    if (frames > rate * 600) throw std::runtime_error("Maximum file length is 10 minutes.");
-    Clip result(frames);
-    result.rate = rate;
-    in.seekg(dataPos);
-    std::array<unsigned char, 4096> bytes{};
-    for (std::size_t i = 0; i < frames;) {
-        auto n = std::min(frames - i, bytes.size() / (2 * channels));
-        if (!in.read(reinterpret_cast<char*>(bytes.data()), n * 2 * channels))
-            throw std::runtime_error("Could not read audio data.");
-        for (std::size_t j = 0; j < n; ++j) {
-            auto raw = int(u16(bytes.data() + (j * channels + std::min(side, channels - 1)) * 2));
-            result[i++] = (raw >= 32768 ? raw - 65536 : raw) / 32768.0f;
-        }
-    }
-    return result;
+    return std::move(readAudioClips(path,side,false,requireStereo)[0]);
 }
 
 std::int16_t toPcm(float value) noexcept {

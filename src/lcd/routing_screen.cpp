@@ -359,7 +359,6 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
     const auto& p=c.colors;
     lcd::Encoders keys{};
     std::array<bool,6> arrows{};
-    c.box(0,79,800,318,p.face);
     auto heading=[&](int x,int w,const wchar_t* name,int y=84) {
         c.box(x,y,w,25,p.well);
         c.text(name,x,y,w,25,type::compactHeading,p.paper);
@@ -401,12 +400,6 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
     };
     auto selectKey=[&](int i,const wchar_t* action) {arrows[i]=true;keys[i].button=action;};
     auto range=[](int start,int size) {return std::to_wstring(start+1)+L"-"+std::to_wstring(start+size);};
-    auto signal=[&](int code) {
-        if (code==off) return std::wstring(L"OFF");
-        if (code==mainMono) return std::wstring(L"Main M/C");
-        if (code>=busOut && code<matrixOut) return L"MixBus "+std::to_wstring(code-busOut+1);
-        return signalName(code);
-    };
     if (pageId<=Page::xlr) {
         const bool input=pageId==Page::input, xlr=pageId==Page::xlr, card=pageId==Page::card;
         const int columns=input ? 5 : card ? 4 : xlr ? 2 : 6;
@@ -457,7 +450,7 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
                 int code=m.bankSource(card ? m.digital[j/8] : m.xlrBanks[j/4],j%8);
                 int index=outputPatchIndex(code),y=218+(j-first)*20;
                 cell(539,y,36,std::to_wstring(j+1),j==focus,false,false);
-                cell(575,y,116,index<0 ? userSource413(code) : m.outputs[index].signal ? signal(m.outputs[index].signal) : L"",j==focus,false);
+                cell(575,y,116,index<0 ? userSource413(code) : m.outputs[index].signal ? outputSignalName413(m.outputs[index].signal) : L"",j==focus,false);
                 cell(691,y,101,index<0 || !m.outputs[index].signal ? L"" : tapName(m.outputs[index].tap),j==focus,false);
             }
             keys[5]={L"Scroll",{},L"ASSIGN"};
@@ -493,10 +486,10 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
             caption(151,119,L"SETTING");
             list(8,121,aux ? 8 : 16,outputNumber,outputNumber,[&](int i)->std::wstring {
                 if (aux && i>=6) return i==6 ? L"* AES/EBU L" : L"* AES/EBU R";
-                if (p16) return channelNumber(i)+L"   "+(m.outputs[p16Patch+i].signal ? signal(m.outputs[p16Patch+i].signal) : L"-");
+                if (p16) return channelNumber(i)+L"   "+(m.outputs[p16Patch+i].signal ? outputSignalName413(m.outputs[p16Patch+i].signal) : L"-");
                 return std::wstring(aux ? L"AUX Out " : i>=8 ? L"* Output " : L"Output ")+std::to_wstring(i+1);
             });
-            setting(151,136,119,signal(route.signal));
+            setting(151,136,119,outputSignalName413(route.signal));
             selectKey(0,L"NEXT");
             if (p16) keys[5].button=L"EDIT iQ SETUP";
             if (iq) {
@@ -541,9 +534,7 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
             } else {
                 if (route.signal) {
                     setting(151,157,119,std::wstring(tapName(route.tap))+(route.followMute ? L" +M" : L""));
-                    const int strip = route.signal>=directOut && route.signal<listenL ? route.signal-directOut :
-                                      route.signal>=busOut && route.signal<directOut ? busStrip+route.signal-busOut :
-                                      route.signal==mainMono ? monoStrip : route.signal<=mainR ? stereoStrip : -1;
+                    const int strip=outputSignalStrip(route.signal);
                     if (strip>=0) {
                         const auto& tag=setup.strips[strip];
                         c.box(151,178,119,70,p.well);
@@ -559,7 +550,7 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
                     if (categories[i]==listenL) return L"Monitor/TB";
                     return aux && outputNumber<6 && !i ? L"Insert" : categoryNames[i];
                 });
-                list(408,121,signalCount,focus,route.signal,[&](int i){return aux && outputNumber<6 && !i ? std::wstring(L"Insert") : signal(i);});
+                list(408,121,signalCount,focus,route.signal,[&](int i){return aux && outputNumber<6 && !i ? std::wstring(L"Insert") : outputSignalName413(i);});
                 keys[1].button=L"INVERT";selectKey(2,L"");selectKey(3,L"ASSIGN");
                 if (focus) {
                     caption(537,121,L"TAP");
@@ -594,8 +585,9 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
     lcd::footer413(c,keys);
     if (!routingUtility && (pageId==Page::user || pageId==Page::p16)) {
         for (int i=0;i<2;++i) {
-            c.box(764+13*i,392,13,17,i==layer ? p.amber : p.choiceField);
-            c.text(std::to_wstring(i+1),764+13*i,391,13,19,type::detail,p.ink);
+            constexpr int height=17, y=lcd::frame413::bodyBottom-height;
+            c.pixelBox(764+13*i,y,13,height,i==layer ? p.amber : p.choiceField);
+            c.text(std::to_wstring(i+1),764+13*i,y,13,height,type::detail,p.ink);
         }
     }
     if (pageId==Page::input) {
@@ -603,7 +595,7 @@ void Rack::drawRouting413(Gdiplus::Graphics& g, lcd::Canvas& c, const x32::Mixer
         c.text(L"▶",677,410,40,44,28,p.amber);
     }
     for (int i=0;i<6;++i) if (arrows[i]) {
-        int x=i*800/6;
+        int x=lcd::frame413::columnLeft(i);
         c.selectArrows413(x+29,433);
         c.text(L"Select",x+49,403,73,27,type::label,p.paper);
     }

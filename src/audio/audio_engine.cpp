@@ -161,6 +161,7 @@ void AudioEngine::publishMeters(const x32::MeterLevels& measured, float dtMs) {
     for (int side = 0; side < 16; ++side) {
         for (int k = 0; k < 5; ++k)
             state.fxBands[side][k] = x32::meterEnvelope(previous.fxBands[side][k], measured.fxBands[side][k], dtMs);
+        state.fxGainReduction[side] = x32::meterEnvelope(previous.fxGainReduction[side], measured.fxGainReduction[side], dtMs);
         state.fxInputs[side] = x32::meterEnvelope(previous.fxInputs[side], measured.fxInputs[side], dtMs);
         state.fxOutputs[side] = x32::meterEnvelope(previous.fxOutputs[side], measured.fxOutputs[side], dtMs);
     }

@@ -36,17 +36,7 @@ void scale(Canvas& c, int x, int top, bool gate = false, bool dynamics = false) 
 }
 
 void level(Canvas& c, int center, int y, float peak) {
-    // Four LED intervals between the labelled divisions on the compact meter.
-    constexpr int thresholds[] = {0,-1,-2,-4,-6,-9,-12,-15,-18,-21,-24,-30,-36,-42,-48,-54,-60,-66};
-    const int count = int(std::size(thresholds));
-    const auto& p=c.colors;
-    const float db=meterDb(peak);
-    for (int i=0;i<count;++i) {
-        const bool lit=db>=thresholds[i];
-        const DWORD color=i==0 ? (lit?p.clipLit:p.clipUnlit) : i<9 ? (lit?p.amber:p.meterAmberUnlit)
-                                                                  : (lit?p.meterGreenLit:p.meterGreenUnlit);
-        c.box(center-7,y+i*levelHeight/count,14,(i+1)*levelHeight/count-i*levelHeight/count-1,color);
-    }
+    c.levelCells413(center-7,y,14,levelHeight,meterDb(peak),LevelScale413::meterBank);
 }
 
 void rail(Canvas& c, int center, int top, float pos, DWORD color, bool on) {
@@ -88,22 +78,28 @@ void stripBank(Canvas& c,MeterBank bank,int base,const Mixer& m,const ConsoleSet
 }
 
 template<class Read>
-void reduction(Canvas& c,MeterBank bank,int top,bool gate,bool numbered,Read read) {
+void reduction(Canvas& c,MeterBank bank,int top,bool gate,bool numbered,Read read,
+               const wchar_t* busLabel=nullptr) {
     const int h=gate ? 28 : 73;
+    const int rows=gate ? 7 : 18;
+    constexpr int nominalLedWidth=14, dividerWidth=1;
+    const int fieldTop=top-4, fieldHeight=h+9;
+    MeterGrid413 grid(top,h,rows);
+    grid.first=fieldTop+(fieldHeight-grid.span()+1)/2;
     for (int i=0;i<bank.count;++i) {
-        const int x=bank.edge(i),w=bank.edge(i+1)-x;
-        c.box(x,top-4,w-1,h+(numbered ? 28 : 9),c.colors.tab);
-        const int rows=gate ? 7 : 20;
+        const int x=bank.edge(i)+dividerWidth, w=bank.edge(i+1)-x;
+        c.pixelBox(x,fieldTop,w,fieldHeight+(numbered ? 19 : 0),c.colors.tab);
+        // An odd-width well needs an odd-width LED for equal whole-pixel margins.
+        const int inset=(w-nominalLedWidth)/2;
         const float db=read(i);
-        for (int j=0;j<rows;++j) {
+        c.meterStack413(x+inset,w-2*inset,grid,[&](int j) {
             const int y=j*h/rows;
             // Interpolate between the printed divisions of the reduction scale.
             const float threshold=gate ? 18.f*y/20 : y<15 ? 6.f*y/15 :
                 y<39 ? 6.f+6.f*(y-15)/24 : 12.f+6.f*(y-39)/25;
-            c.box(x+w/2-7,top+y,14,(j+1)*h/rows-y-1,
-                  db>0 && db>=threshold ? c.colors.clipLit : c.colors.clipUnlit);
-        }
-        if (numbered) label(c,x,top+h+4,w,std::to_wstring(i+1));
+            return db>0 && db>=threshold ? c.colors.clipLit : c.colors.clipUnlit;
+        });
+        if (numbered) label(c,x,top+h+4,w,busLabel ? busLabel : std::to_wstring(i+1));
     }
 }
 using RtaSettings = Mixer::RtaSettings;
@@ -152,7 +148,6 @@ void rtaGraph(Canvas& c,const Spectrum& spectrum,const RtaSettings& r,RtaTap tap
 
 void Rack::drawMeters413(lcd::Canvas& c,const x32::Mixer& m) const {
     using namespace x32;
-    c.box(0,79,800,401,c.colors.face);
     if (tab==0) {
         title(c,15,85,767,L"INPUT CHANNELS");
         title(c,15,303,767,L"GATE GAIN REDUCTION");
@@ -190,9 +185,8 @@ void Rack::drawMeters413(lcd::Canvas& c,const x32::Mixer& m) const {
             rail(c,x+w/2,198,m.level(id).fader.normalized(),color,m.level(id).on);
             label(c,x,276,w,i ? L"LR" : L"S");
             c.box(x,298,w,5,color);
-            reduction(c,{x,w,1},347,false,false,[&](int){return meters.reduction[id].compressor;});
-            c.box(x,420,w-1,25,c.colors.tab);
-            label(c,x,424,w,i ? L"LR" : L"S");
+            reduction(c,{x,w,1},347,false,true,[&](int){return meters.reduction[id].compressor;},
+                      i ? L"LR" : L"S");
         }
         scale(c,743,115); scale(c,743,347,false,true);
     } else if (tab==2) {
@@ -263,7 +257,6 @@ void Rack::drawMeters413(lcd::Canvas& c,const x32::Mixer& m) const {
         e[4]={L"EQ Overlay",std::to_wstring(r.opacity())+L"%",r.meterPre ? L"PRE" : L"POST",
               r.visibility/12.f,false,L"PRE",L"POST"};
         e[5]={L"Source",r.source==0 ? L"Sel" : r.source==1 ? L"Mon" : sourceName(r.source),L"COLOURED BARS",-1,r.colouredBars};
-        c.box(0,396,800,84,p.background);
         footer413(c,e);
     } else if (tab==5) {
         using namespace lcd;
@@ -300,10 +293,7 @@ void Rack::drawMeters413(lcd::Canvas& c,const x32::Mixer& m) const {
             c.box(x,266,w-1,86,p.tab);
             const float pos=float(a.weight[i]+a.maxWeight)/(2*a.maxWeight);
             rail(c,x+12,272,pos,p.background,true);
-            constexpr int segments=12;
-            const float db=meters.automixReduction[i];
-            for (int j=0;j<segments;++j)
-                c.box(x+w-21,271+j*4,15,3,db>2*j ? color413::routeActive : p.spectrum[2]);
+            c.automixReduction413(x+w-21,271,15,48,meters.automixReduction[i]);
             const int group=a.group[i];
             button413(c,x,352,w-1,group==1 ? L"X" : group==2 ? L"Y" : L"OFF",group!=0);
         }
@@ -321,7 +311,6 @@ void Rack::drawMeters413(lcd::Canvas& c,const x32::Mixer& m) const {
             e[2+i]={L"Auto Weight",value,group==1 ? L"X" : group==2 ? L"Y" : L"",
                     float(a.weight[ch]+a.maxWeight)/(2*a.maxWeight),false,L"X",L"Y",L"dB"};
         }
-        c.box(0,396,800,84,p.background);
         footer413(c,e,{0,0,.5f,.5f,.5f,.5f});
     }
 }

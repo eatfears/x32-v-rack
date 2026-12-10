@@ -10,6 +10,25 @@
 
 namespace x32 { struct Spectrum; }
 namespace lcd {
+// Native LCD coordinates. Right and bottom edges are exclusive.
+namespace frame413 {
+constexpr int width = 800, height = 480;
+constexpr int bodyTop = 79, footerTop = 401;
+constexpr int bodyBottom = footerTop - 4;
+constexpr int tabBottom(bool active) { return active ? bodyTop : bodyTop - 2; }
+
+constexpr int columns = 6, columnGap = 2;
+constexpr int columnLeft(int i) { return i * (width + columnGap) / columns; }
+constexpr int columnWidth(int i) { return columnLeft(i + 1) - columnLeft(i) - columnGap; }
+}
+// All rows occupy whole LCD pixels. Spare pixels belong to the outer margins.
+struct MeterGrid413 {
+    MeterGrid413(int top,int height,int rows);
+    int span() const { return (rows-1)*pitch+cell; }
+    int y(int row) const { return first+row*pitch; }
+    int rows,pitch,cell,first;
+};
+enum class LevelScale413 { home, effects, meterBank };
 enum class ActionIcon { none, select, up, down, left, right, skip, undo, importFile, exportFile, cancel, horizontal, clock };
 struct Encoder {
     std::wstring name, value, button;
@@ -33,6 +52,7 @@ public:
         : colors(palette), g(target), stripIcons(icons) {}
     const Palette& colors;
     void box(int x, int y, int w, int h, DWORD color, int opacity=100);
+    void pixelBox(int x,int y,int w,int h,DWORD color);
     void ellipse(int x, int y, int w, int h, DWORD fill, DWORD outline);
     void stripIcon(int icon, int x, int y);
     void stripIcon(int icon, Gdiplus::Rect bounds, bool light);
@@ -64,10 +84,22 @@ public:
     void selectArrows413(int x, int y);
     void panIndicator413(int x, int y, int w, int h, int pan);
     void actionIcon413(int x,int y,ActionIcon);
+    template<class RowColor>
+    void meterStack413(int x,int w,const MeterGrid413& grid,RowColor color) {
+        const auto state=g.Save();
+        g.SetSmoothingMode(Gdiplus::SmoothingModeNone);
+        for (int i=0;i<grid.rows;++i)
+            box(x,grid.y(i),w,grid.cell,color(i));
+        g.Restore(state);
+    }
+    void meterCell413(int x,int y,int w,int pitch,DWORD color);
+    void processingReduction413(int x,int y,int w,int h,float db,bool gate,bool detailed);
+    void levelCells413(int x,int y,int w,int h,float db,LevelScale413 scale);
     void meter(int x, int y, int w, int h, float db);
     void horizontalMeter(int x,int y,int w,int h,float db,bool scale);
     void meterLabels(int x, int y, int w, int h, int fontSize, DWORD color, bool compact);
     void gainReduction(int x, int y, int w, int h, float db, int rows, int dbPerRow);
+    void automixReduction413(int x, int y, int w, int h, float db);
     void fader(int x, int y, int w, int h, float position, float db);
     void status(const std::wstring &strip, const std::wstring &source, const SYSTEMTIME &,
                 int icon, int color, int clockSource, unsigned rate, int currentScene,
@@ -93,7 +125,7 @@ struct Table413 {
     void row(int i,std::initializer_list<int> edges,const std::vector<std::wstring>& values,
              bool left=false,std::optional<DWORD> textColor={}) const;
 };
-using Encoders = std::array<Encoder,6>;
+using Encoders = std::array<Encoder,frame413::columns>;
 template<class Label>
 void slotSelector413(Canvas& c,int x,int top,int width,int rows,int selected,Label label) {
     constexpr int height=26;
@@ -109,6 +141,9 @@ void slotSelector413(Canvas& c,int x,int top,int width,int rows,int selected,Lab
         c.text(label(i),x,y,width,height,type413::value,i==selected ? p.ink : p.paper);
     }
 }
+constexpr int meterThresholds413[] = {0,-1,-2,-4,-6,-9,-12,-18,-24,-30,-42,-48,-54,-60,-66,-72};
+constexpr int meterPitch413 = 11;
+void levelMeter413(Canvas&,int x,int top,int labelsX,float peak);
 void listRowFrame413(Canvas&,int x,int y,int width,int height,bool focused,bool applied);
 void plotFrame413(Canvas&,int x,int y,int width,int height,int rim,DWORD field=palette413.background);
 void bracketHeading413(Canvas&,int x,int y,int width,const wchar_t* name,int labelWidth,const TextStyle& style=type413::caption);

@@ -7,7 +7,7 @@ namespace x32 {
 struct ConsoleStatus {
     bool ethernetConnected = false, powered = false, ready = false;
     int selected = 0, page = 0, tab = 0; // Stable section-local tab ID used on the wire.
-    bool locked = false, muteGroups = false, utility = false;
+    bool locked = false, muteGroups = false, utility = false, geqOnFaders = false;
 };
 class ConsoleControl {
 public:

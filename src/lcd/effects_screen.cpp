@@ -1,45 +1,29 @@
 #include "ui/rack.h"
-#include "math_constants.h"
+#include "effect_layout.h"
+#include "effect_face_413.h"
 #include "effects/effects.h"
 #include "effects/effect_signal.h"
 #include "mix_labels.h"
 #include <algorithm>
 #include <cmath>
+#include <cwctype>
 
 namespace {
 using namespace x32;
-// Menu order follows Rack manual section 7.6.1. Image numbers follow chapter 4.
-struct RackType { const char* code; int picture; int controlFace = -1; int rows = 1; };
+// Menu order follows Rack manual section 7.6.1. Nonnegative thumbnail indices select rows in fx-thumbnails.jpg.
+struct RackType { const char* code; int thumbnail; };
 constexpr RackType menu[] = {
     {"HALL",7},{"PLAT",6},{"VREV",9},{"VRM",8},{"AMBI",3},{"GATE",5},{"RVRS",4},
     {"DLY",1},{"3TAP",2},{"CRS",13},{"FLNG",14},{"PHAS",15},{"FILT",22},{"ROTA",12},
     {"PAN",16},{"D/RV",23},{"CR/R",24},{"FL/R",25},{"D/CR",26},{"D/FL",27},
     {"GEQ2",28},{"GEQ",-1},{"TEQ2",29},{"TEQ",34},{"WAVD",19},{"LIM",0},
-    {"ENH2",-1,0,2},{"ENH",21},{"EXC2",-1,1,2},{"EXC",20},{"IMG",11},{"AMP2",44},{"AMP",18},
-    {"DRV2",45},{"DRV",10},{"PIT2",46},{"PIT",17},{"DES2",-1,4,1},{"DES",35},
+    {"ENH2",-1},{"ENH",21},{"EXC2",-1},{"EXC",20},{"IMG",11},{"AMP2",44},{"AMP",18},
+    {"DRV2",45},{"DRV",10},{"PIT2",46},{"PIT",17},{"DES2",-1},{"DES",35},
     {"RPLT",-1},{"ROOM",-1},{"CHAM",-1},{"4TAP",30},{"DIMC",31},{"SUB",32},{"MODD",33},
-    {"P1A",36},{"P1A2",-1,6,2},{"PQ5",37},{"PQ5S",-1,7,2},{"CMB",38},{"CMB2",-1,8,2},{"FAC",-1,2,1},
-    {"FAC1M",-1,2,2},{"FAC2",39},{"LEC",40},{"LEC2",-1,5,2},{"ULC",-1,3,1},{"ULC2",42},{"EDI",41},
+    {"P1A",36},{"P1A2",-1},{"PQ5",37},{"PQ5S",-1},{"CMB",38},{"CMB2",-1},{"FAC",-1},
+    {"FAC1M",-1},{"FAC2",39},{"LEC",40},{"LEC2",-1},{"ULC",-1},{"ULC2",42},{"EDI",41},
     {"SON",43}
 };
-// Knob centers on X32-Edit panels in 456 x 128 atlas row coordinates.
-// A negative radius denotes a switch indicator.
-struct FaceControl { int parameter, x, y, radius; };
-const std::vector<FaceControl> faceControls[] = {
-    {{0,102,64,13},{1,184,64,13},{2,226,64,13},{3,267,64,13},{4,309,64,13},{5,350,64,13},{6,390,64,13},{7,65,56,-4}},
-    {{0,121,63,14},{1,175,63,14},{2,228,63,14},{3,281,63,14},{4,333,63,14},{5,386,63,14},{6,66,79,-4}},
-    {{0,45,33,-4},{1,212,59,25},{2,292,59,25},{3,356,43,12},{4,252,95,7},{5,407,48,13},{6,330,95,7}},
-    {{0,431,75,-4},{1,80,62,24},{2,177,62,24},{3,258,37,8},{4,258,96,8},{5,309,62,8}},
-    {{0,76,67,13},{1,171,67,13},{2,282,67,13},{3,376,67,13},{4,125,94,-4},{5,330,94,-4}},
-    {{0,65,79,-4},{1,128,80,16},{2,328,80,16},{3,392,90,-4},{4,371,39,12}},
-    {{0,65,94,-4},{1,65,31,11},{2,123,31,11},{3,152,91,9},{4,183,31,11},{5,227,91,11},
-     {6,270,31,11},{7,300,91,9},{8,328,31,11},{9,397,31,9},{10,402,101,-4}},
-    {{0,65,94,-4},{1,66,31,11},{2,159,31,10},{3,159,92,11},{4,228,31,10},{5,228,92,11},
-     {6,299,31,10},{7,299,92,11},{8,402,101,-4}},
-    {{0,163,91,-3},{2,59,28,8},{3,101,28,8},{4,143,28,8},{5,163,82,-3},{6,185,28,8},{7,163,101,-3},
-     {8,228,28,8},{9,152,81,-3},{10,270,28,8},{11,59,85,8},{12,101,85,8}}
-};
-
 int menuIndex(int type) {
     auto entry = std::find_if(std::begin(menu),std::end(menu),[&](const RackType& item) {
         return std::string_view(item.code)==effectTypes[type].code;
@@ -60,31 +44,62 @@ void bar(lcd::Canvas& c,int x,int y,float peak) {
     int lit=int(std::clamp((lcd::meterDb(peak)+60.f)/60.f,0.f,1.f)*10);
     for (int i=0;i<10;++i) c.box(x+2+4*i,y+2,3,12,i<lit ? (i>=8 ? c.colors.amber : c.colors.effectMeterLit) : c.colors.effectMeterUnlit);
 }
-void drawGraphicEq(lcd::Canvas& c,const Mixer::Effect& fx,int layer,const Spectrum* analyzer=nullptr,
-                   const Mixer::RtaSettings* rta=nullptr) {
-    const auto& params=effectControls(fx.type);
-    bool dual=params.size()==64;
-    c.panel(18,138,764,214,c.colors.background);
-    for (int side=0;side<(dual ? 2 : 1);++side) {
-        int y=dual ? 150+98*side : 151;
-        int height=dual ? 64 : 153;
-        if (analyzer && (!dual || side==int(layer*6>=32)))
-            c.spectrum(44,y,31*23,height,*analyzer,rta->geqSpec,rta->gain*6,rta->autoGain,rta->opacity());
-        if (dual) c.text(side ? L"B" : L"A",22,y,18,height,13,c.colors.paper,true);
-        for (int k=0;k<32;++k) {
-            int index=32*side+k, x=44+23*k;
-            int center=y+height/2;
-            c.box(x+3,y,4,height,c.colors.controlTrack);
-            c.line(x,center,x+11,center,c.colors.border);
-            int handle=center-int(fx.values[index]*(height-8)/30);
-            bool editing=index/6==layer;
-            c.box(x-2,handle-3,14,7,editing ? c.colors.amber : c.colors.paper);
-            if (k%3==0 || k==31) {
-                auto name=k==31 ? std::string("M") : params[k].name.substr(0,params[k].name.find(' '));
-                c.text(std::wstring(name.begin(),name.end()),x-14,y+height+2,37,18,11,c.colors.paper);
-            }
-        }
+const Gdiplus::Rect classicFace(18,138,764,214), previewFace(20,169,759,212);
+
+void drawGraphicSide(Gdiplus::Graphics& g,lcd::Canvas& c,const Mixer::Effect& fx,const Gdiplus::Rect& bounds,
+                     int rows,int bank,int first,int count,const Spectrum* analyzer,const Mixer::RtaSettings& rta) {
+    const auto saved=g.Save();
+    const int height=previewFace.Height/rows;
+    g.TranslateTransform(float(bounds.X),float(bounds.Y));
+    g.ScaleTransform(float(bounds.Width)/previewFace.Width,float(bounds.Height)/height);
+    g.SetClip(Gdiplus::Rect(0,0,previewFace.Width,height),Gdiplus::CombineModeIntersect);
+    const auto& p=c.colors;
+    const lcd::EffectLayout413 layout{fx.type};
+    const bool dual=layout.layers()==2, stacked=rows==2;
+    const int titleHeight=stacked ? 19 : 41;
+    const int trackTop=stacked ? 22 : 48, trackHeight=stacked ? 51 : 112;
+    const int capHeight=stacked ? 10 : 20;
+    c.box(0,0,previewFace.Width,height,0x485d96);
+    const auto side=dual ? (bank ? L"B" : L"A") : L"";
+    if (stacked) c.text(side,23,0,50,titleHeight,14,p.paper,true);
+    else c.text(side,23,1,50,37,lcd::type413::activeTab,p.paper);
+    const bool trueEq=fx.type==fxdsp::TrueEQ || fx.type==fxdsp::DualTrueEQ;
+    std::wstring title=dual ? L"DUAL " : L"STEREO ";
+    c.text(title+(trueEq ? L"TRUE EQ" : L"GEQ"),100,stacked ? 0 : -1,560,titleHeight,stacked ? 16 : 33,p.paper,true,false,true);
+    for (int x : {12,745}) for (int y : {trackTop+9,trackTop+trackHeight-8}) {
+        const int radius=stacked ? 5 : 6;
+        c.ellipse(x-radius,y-radius,2*radius,2*radius,p.ink,p.border);
+        c.line(x-2,y+2,x+2,y-2,p.border);
     }
+    if (analyzer)
+        c.spectrum(32,trackTop,661,trackHeight+1,*analyzer,rta.geqSpec,rta.gain*6,rta.autoGain,rta.opacity());
+    const auto bandX=[](int i) { return i==lcd::EffectLayout413::bands ? 715 : 44+int(i*21.2f); };
+    const auto& params=effectControls(fx.type);
+    for (int i=0;i<layout.sideSize;++i) {
+        const int index=bank*layout.sideSize+i, x=bandX(i);
+        c.box(x-9,trackTop,18,trackHeight,0x324470);
+        c.box(x-3,trackTop+3,6,trackHeight-5,p.ink);
+        for (int tick=0;tick<5;++tick) {
+            const int y=trackTop+3+tick*(trackHeight-8)/4;
+            c.line(x-9,y,x-5,y,p.paper,2);
+            c.line(x+5,y,x+9,y,p.paper,2);
+        }
+        const int margin=stacked ? 5 : 8;
+        const int y=trackTop+trackHeight-margin-int(params[index].normalized(fx.values[index])*(trackHeight-2*margin));
+        c.box(x-8,y-capHeight/2,16,capHeight,p.border);
+        c.box(x-8,y-capHeight/4,16,capHeight/2-1,p.paper);
+        c.line(x-8,y,x+8,y,p.ink);
+        const auto& name=params[i].name;
+        std::wstring label(name.begin(),name.end());
+        c.verticalText(label.substr(0,label.find(L' ')),x-9,height-7,stacked ? 30 : 43,20,
+                       stacked ? lcd::type413::scale : lcd::type413::label,p.paper);
+    }
+    if (count>0) {
+        const int left=bandX(first)-12,right=bandX(first+count-1)+13;
+        const int top=stacked ? titleHeight-2 : 38;
+        c.outline(left,top,right-left,height-top-8,p.amber);
+    }
+    g.Restore(saved);
 }
 
 }
@@ -95,6 +110,34 @@ void Rack::editEffects(int enc, int steps, bool push, x32::Mixer& m) {
         auto& fx=m.effects[tab-1];
         const auto& params=effectControls(fx.type);
         int index=6*layer+enc;
+        if (profile==lcd::Profile::v4_13 || fx.type==fxdsp::Vintage) {
+            const lcd::EffectLayout413 layout{fx.type};
+            layer=std::min(layer,layout.layers()-1);
+            auto& first=fxBandScroll[tab-1];
+            if (layout.graphic()) {
+                if (!push && enc==0) first=std::clamp(first+steps,0,layout.bands-layout.window);
+                if (push && enc==0) geqOnFaders=!geqOnFaders;
+                if (push && enc==1) m.rta.geqSpec=!m.rta.geqSpec;
+                if (push && enc==2) m.rta.geqPost=!m.rta.geqPost;
+                const int start=layer*layout.sideSize;
+                if (push && enc==3 && layout.layers()==2)
+                    for (int i=0;i<layout.sideSize;++i)
+                        changeEffectParameter(fx,layout.sideSize-start+i,fx.values[start+i]);
+                if (push && enc==4)
+                    for (int i=0;i<layout.sideSize;++i) changeEffectParameter(fx,start+i,0);
+                if (push || enc==0) return;
+            }
+            if (push && fx.type==fxdsp::Vintage && layer==0 && enc==0) {
+                changeEffectParameter(fx,4,1-fx.values[4]);
+                return;
+            }
+            if (push && fx.type==fxdsp::VintageRoom && layer==0 && enc==1) {
+                const int freeze=int(params.size())-1;
+                changeEffectParameter(fx,freeze,1-fx.values[freeze]);
+                return;
+            }
+            index=layout.parameter(layer,first,enc);
+        }
         if (push && index>=0 && index<int(params.size()) &&
             !params[index].options.empty() && params[index].high==1)
             changeEffectParameter(fx,index,1-fx.values[index]);
@@ -149,102 +192,25 @@ void Rack::editEffects(int enc, int steps, bool push, x32::Mixer& m) {
     }
 }
 
-void Rack::drawEffectPicture(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer::Effect& fx,
-                             int x,int y,int w,int h,int activeLayer) const {
-    using namespace lcd;
-    const int type=fx.type;
-    const auto& params=effectControls(type);
-    const int index=menuIndex(type);
-    const bool graphicEq=type>=fxdsp::DualGEQ && type<=fxdsp::TrueEQ;
-    if (graphicEq && activeLayer>=0) { drawGraphicEq(c,fx,activeLayer); return; }
-
-    auto saved=g.Save();
-    g.TranslateTransform(float(x),float(y));
-    g.ScaleTransform(w/764.f,h/214.f);
-    g.SetClip(Gdiplus::Rect(0,0,764,214),Gdiplus::CombineModeIntersect);
-    const bool detail=activeLayer>=0;
-    if (graphicEq) {
-        g.TranslateTransform(-18.f,-138.f);
-        drawGraphicEq(c,fx,0);
-        g.Restore(saved);
-        return;
-    }
-    const int bank=detail ? activeLayer : 0;
-    const int picture=index>=0 ? menu[index].picture : -1;
-    if (index>=0 && menu[index].controlFace>=0) {
-        const auto& model=menu[index];
-        const int stride=int(params.size())/model.rows;
-        for (int row=0; row<model.rows; ++row) {
-            auto transform=g.Save();
-            int inset=model.rows==2 ? 31 : 0;
-            g.TranslateTransform(float(inset),float(row*214/model.rows));
-            g.ScaleTransform((764-inset)/456.f,214.f/(128*model.rows));
-            g.DrawImage(fxControlFaces.get(),Gdiplus::Rect(0,0,456,128),0,model.controlFace*128,456,128,Gdiplus::UnitPixel);
-            for (const auto& knob : faceControls[model.controlFace]) {
-                int p=row*stride+knob.parameter;
-                bool selected=detail && p/6==bank;
-                float norm=params[p].normalized(fx.values[p]);
-                int r=std::abs(knob.radius);
-                if (knob.radius<0) {
-                    c.ellipse(knob.x-r,knob.y-r,2*r,2*r,norm>.5f ? c.colors.amber : c.colors.well,c.colors.ink);
-                } else {
-                    double angle=(135.+270.*norm) * x32::math::pi<double> / 180.;
-                    c.ellipse(knob.x-r,knob.y-r,2*r,2*r,c.colors.effectKnob,selected ? c.colors.amber : c.colors.ink);
-                    c.line(knob.x,knob.y,knob.x+(r-1)*std::cos(angle),knob.y+(r-1)*std::sin(angle),c.colors.paper,2);
-                }
-            }
-            if (model.controlFace==8 && detail) {
-                for (int band=0; band<5; ++band) {
-                    const float peak=meters.fxBands[(tab-1)*2+row][band];
-                    const int n=int(std::clamp((lcd::meterDb(peak)+60.f)/60.f,0.f,1.f)*12);
-                    for (int cell=0; cell<12; ++cell)
-                        c.box(308+21*band,89-6*cell,12,5,cell<n ? c.colors.amber : c.colors.well);
-                }
-            }
-            g.Restore(transform);
-            if (model.rows==2) {
-                int top=row*107;
-                c.box(0,top,inset,107,c.colors.background);
-                bool midSide=std::string_view(model.code)=="FAC1M";
-                c.text(midSide ? (row ? L"S" : L"M") : (row ? L"B" : L"A"),0,top,inset,107,18,c.colors.paper,true);
-            }
+void Rack::drawEffectThumbnail(Gdiplus::Graphics& g,lcd::Canvas& c,const Mixer::Effect& fx,
+                               int x,int y,int w,int h,bool preset) const {
+    const Gdiplus::Rect bounds(x,y,w,h);
+    const lcd::EffectLayout413 layout{fx.type};
+    const int thumbnailType=fx.type==fxdsp::GEQ ? fxdsp::DualGEQ : fx.type;
+    const int row=menu[menuIndex(thumbnailType)].thumbnail;
+    if (preset && layout.graphic()) {
+        // Preset cards show the saved fader positions, including both sides.
+        for (int side=0;side<layout.layers();++side) {
+            const int top=h*side/layout.layers(), bottom=h*(side+1)/layout.layers();
+            drawGraphicSide(g,c,fx,{x,y+top,w,bottom-top},layout.layers(),side,0,0,nullptr,{});
         }
-        g.Restore(saved);
-        return;
+    } else if (row>=0) {
+        constexpr int width=218,height=61;
+        g.DrawImage(fxThumbnails.get(),bounds,0,row*height,width,height,Gdiplus::UnitPixel);
+    } else {
+        static const MeterLevels silence{};
+        lcd::drawEffectFace(g,c,fx,0,silence,0,bounds);
     }
-    if (picture<0) {
-        // Rich Plate, Room and Chamber share the panel with linear controls.
-        c.panel(1,1,762,212,c.colors.effectFace,6);
-        c.panel(12,9,740,42,c.colors.effectHeader,3);
-        c.text(effectTypes[type].name,26,12,710,34,22,c.colors.effectTitle,true,true);
-        for (int enc=0;enc<6 && 6*bank+enc<int(params.size());++enc) {
-            int p=6*bank+enc, cx=68+enc*126;
-            const auto& param=params[p];
-            c.text(std::wstring(param.name.begin(),param.name.end()),cx-59,54,118,22,15,c.colors.textInk,true);
-            for (int k=0;k<8;++k) c.line(cx-31,84+11*k,cx+31,84+11*k,c.colors.border);
-            c.box(cx-3,81,6,83,c.colors.well);
-            int handle=158-int(73*param.normalized(fx.values[p]));
-            c.panel(cx-22,handle,44,10,c.colors.background,3);
-            c.line(cx-17,handle+4,cx+17,handle+4,c.colors.amber);
-            auto value=param.display(fx.values[p]);
-            c.text(std::wstring(value.begin(),value.end()),cx-59,176,118,27,17,c.colors.textInk,true);
-        }
-        g.Restore(saved);
-        return;
-    }
-    const int height=detail ? 140 : 214;
-    g.DrawImage(fxPanels.get(),Gdiplus::Rect(0,0,764,height),
-                0,picture*128,456,128,Gdiplus::UnitPixel);
-    if (detail) {
-        c.box(0,height,764,214-height,c.colors.effectFooter);
-        for (int enc=0;enc<6 && 6*bank+enc<int(params.size());++enc) {
-            int p=6*bank+enc, cx=68+enc*126;
-            const auto& param=params[p];
-            c.dial(cx,height+26,17,param.normalized(fx.values[p]));
-            c.text(std::wstring(param.name.begin(),param.name.end()),cx-60,height+46,120,23,15,c.colors.paper,true);
-        }
-    }
-    g.Restore(saved);
 }
 void Rack::drawEffects(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) const {
     using namespace lcd;
@@ -255,10 +221,20 @@ void Rack::drawEffects(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
         int type=m.effects[tab-1].type;
         c.text(effectTypes[type].name,12,93,776,34,22,c.colors.textInk,true);
         const auto& fx=m.effects[tab-1];
-        const auto view=rtaView(m,true);
-        if (view==RtaView::graphicEq && spectrum.tap==analysisTap(m,displayStrip,view))
-            drawGraphicEq(c,fx,layer,&spectrum,&m.rta);
-        else drawEffectPicture(g,c,fx,18,138,764,214,layer);
+        const EffectLayout413 layout{type};
+        if (layout.graphic()) {
+            const int first=layer*layout.encoders;
+            const auto view=rtaView(m,true);
+            const auto* analyzer=view==RtaView::graphicEq && spectrum.tap==analysisTap(m,displayStrip,view) ? &spectrum : nullptr;
+            for (int side=0;side<layout.layers();++side) {
+                const int start=first-side*layout.sideSize;
+                const int low=std::clamp(start,0,layout.sideSize);
+                const int high=std::clamp(start+layout.encoders,0,layout.sideSize);
+                const int h=classicFace.Height/layout.layers();
+                drawGraphicSide(g,c,fx,{classicFace.X,classicFace.Y+h*side,classicFace.Width,h},
+                                layout.layers(),side,low,high-low,side==first/layout.sideSize ? analyzer : nullptr,m.rta);
+            }
+        } else drawEffectFace(g,c,fx,layer,meters,tab-1,classicFace);
         const auto& params=effectControls(type);
         if (type==fxdsp::Combinator || type==fxdsp::DualCombinator) {
             for (int lr=0;lr<2;++lr) {
@@ -268,8 +244,9 @@ void Rack::drawEffects(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
                 for (int k=0;k<5;++k) bar(c,120+lr*380+48*k,357,meters.fxBands[2*(tab-1)+lr][k]);
             }
         }
-        for (int enc=0;enc<6 && 6*layer+enc<int(params.size());++enc) {
-            int index=6*layer+enc;
+        for (int enc=0;enc<layout.encoders;++enc) {
+            const int index=type==fxdsp::Vintage ? layout.parameter(layer,0,enc) : layout.encoders*layer+enc;
+            if (index<0 || index>=int(params.size())) continue;
             const auto& p=params[index];
             auto value=p.display(fx.values[index]);
             auto button=enc!=5 && !p.options.empty() && p.high==1 ? L"Switch" : L"";
@@ -278,6 +255,7 @@ void Rack::drawEffects(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
                 name.back()=index<int(params.size()/2) ? L'M' : L'S';
             knobs[enc]={name,std::wstring(value.begin(),value.end()),button,p.normalized(fx.values[index])};
         }
+        if (type==fxdsp::Vintage && !layer) knobs[0].button=fx.values[4] ? L"Rear" : L"Front";
         knobs[5].button=L"Home";
     } else {
         for (int slot=0;slot<8;++slot) {
@@ -288,7 +266,7 @@ void Rack::drawEffects(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
             c.text(std::to_wstring(slot+1),x+4,y+2,22,20,15,c.colors.textInk,true);
             int type=m.effects[slot].type;
             c.text(effectTypes[type].name,x+134,y+4,153,19,14,c.colors.textInk,true);
-            drawEffectPicture(g,c,m.effects[slot],x+139,y+24,142,36);
+            drawEffectThumbnail(g,c,m.effects[slot],x+139,y+24,142,36);
             for (int lr=0;lr<2;++lr) {
                 int side=slot*2+lr, row=y+12+lr*23;
                 bool send=slot<4 && m.fxFeed[side]!=0;
@@ -313,4 +291,212 @@ void Rack::drawEffects(Gdiplus::Graphics& g,lcd::Canvas& c,const x32::Mixer& m) 
         knobs[5]={L"Select",L"FX "+std::to_wstring(fxSlot+1),L"Edit",fxSlot/7.f};
     }
     for (int i=0;i<6;++i) c.encoder(i,knobs[i]);
+}
+
+namespace {
+std::wstring wide(const std::string& value) { return {value.begin(),value.end()}; }
+
+void fxMeters(lcd::Canvas& c,int x,int y,const std::array<float,16>& peaks,int slot) {
+    c.box(x,y,41,51,c.colors.well);
+    for (int lr=0;lr<2;++lr)
+        c.levelCells413(x+4+lr*19,y+3,15,45,lcd::meterDb(peaks[2*slot+lr]),lcd::LevelScale413::effects);
+}
+
+void signalPath413(lcd::Canvas& c,int x,int y,const x32::EffectType& type) {
+    const auto ink=c.colors.paper;
+    c.outline(x,y,99,51,c.colors.border);
+    const bool midSide=std::string_view(type.code)=="FAC1M";
+    const bool split=midSide || std::wstring_view(type.name).substr(0,5)==L"Dual ";
+    for (int lane=0;lane<2;++lane) {
+        const int portY=y+(split ? 12+27*lane : 19+13*lane);
+        for (int left : {x+6,x+76}) {
+            c.line(left,portY,left+12,portY,ink,2);
+            for (int i=0;i<6;++i) c.box(left+9+i,portY-4+i/2,1,9-i,ink);
+        }
+        const int labelY=y+12+26*lane;
+        const wchar_t* label=midSide ? (lane ? L"S" : L"M") :
+            split ? (lane ? L"B" : L"A") : (lane ? L"R" : L"L");
+        c.text(label,x+39,labelY-10,23,20,lcd::type413::heading,ink);
+        for (int end : {x+27,x+72}) {
+            const int inner=end==x+27 ? x+43 : x+57;
+            if (split) {
+                c.line(end,labelY-4,end,labelY+4,ink,2);
+                c.line(end,labelY-4,inner,labelY-4,ink,2);
+                c.line(end,labelY+4,inner,labelY+4,ink,2);
+            } else {
+                c.line(end,labelY,inner,labelY,ink,2);
+                if (lane==0) c.line(end,labelY,end,labelY+26,ink,2);
+            }
+        }
+    }
+    if (!split) {
+        c.ellipse(x+43,y+23,7,6,c.colors.face,ink);
+        c.ellipse(x+50,y+23,7,6,c.colors.face,ink);
+    }
+}
+
+lcd::Encoder parameter413(const x32::Mixer::Effect& fx,int index) {
+    const auto& param=effectControls(fx.type)[index];
+    auto name=wide(param.name);
+    for (size_t i=1;i<name.size();++i)
+        if (name[i-1]==L' ' || name[i-1]==L'/') name[i]=wchar_t(std::towupper(name[i]));
+    lcd::Encoder e{name,wide(param.display(fx.values[index])),{},param.normalized(fx.values[index])};
+    const auto& n=param.name;
+    int decimals=-1;
+    if (fx.type==fxdsp::StereoDelay || fx.type==fxdsp::Chorus || fx.type==fxdsp::Hall || fx.type==fxdsp::VintageRoom) {
+        if (n=="Decay") { e.unit=L"s"; decimals=2; }
+        else if (n=="Level") { e.unit=L"dB"; decimals=1; }
+        else if (n=="Speed") { e.unit=L"Hz"; decimals=2; }
+        else if (n.find("cut")!=n.npos || n=="Damping") { e.unit=L"Hz"; decimals=0; }
+        else if (n=="Time" || n.find("delay")!=n.npos || n=="Offset l/r" || n=="Er left" || n=="Er right") { e.unit=L"ms"; decimals=0; }
+        else if (n=="Delay l" || n=="Delay r") { e.unit=L"ms"; decimals=1; }
+        else if (n=="Mix" || n=="Er level" || n=="Feed left" || n=="Feed right" || n.find("Depth")==0) { e.unit=L"%"; decimals=0; }
+        if (n=="Revb delay") e.name=L"RevrbDelay";
+        if (n=="Er level") e.name=L"ER Level";
+        if (n=="Feed lo cut") e.name=L"Feed LoCut";
+        if (n=="Feed hi cut") e.name=L"Feed HiCut";
+    }
+    if (lcd::EffectLayout413{fx.type}.graphic()) {
+        auto band=wide(effectControls(fx.type)[index%32].name);
+        const auto side=band.find(L' ');
+        if (side!=band.npos) band.resize(side);
+        if (band.find_first_of(L".k")==band.npos) band+=L".0";
+        e.name=index%32==31 ? L"Level" : band+L" Hz";
+        e.unit=L"dB"; decimals=1;
+    }
+    if (e.unit==L"Hz") e.arcOrigin=0.f;
+    if (decimals>=0) {
+        wchar_t buf[32]; std::swprintf(buf,std::size(buf),L"%.*f",decimals,double(fx.values[index]));
+        e.value=buf;
+        if (e.unit==L"Hz" && fx.values[index]>=1000) {
+            const int hz=int(std::round(fx.values[index]));
+            e.value=std::to_wstring(hz/1000)+L"k"+std::to_wstring(hz%1000+1000).substr(1,hz>=10000 ? 1 : 2);
+        }
+    }
+    return e;
+}
+}
+
+void Rack::drawEffects413(Gdiplus::Graphics& g,lcd::Canvas& c,const Mixer& m) const {
+    using namespace lcd;
+    const auto& p=c.colors;
+    Encoders knobs{};
+    auto slotRow=[&](int slot,int x,int y,bool detail) {
+        const auto& fx=m.effects[slot];
+        const int width=detail ? 760 : 384;
+        const DWORD edge=!detail && slot==fxSlot ? p.amber : p.border;
+        c.box(x,y,width,69,edge);
+        c.box(x+2,y+2,width-4,65,p.face);
+        c.box(x+1,y+1,21,21,edge);
+        c.text(std::to_wstring(slot+1),x+1,y+1,21,21,type413::label,p.ink);
+        const int input=x+(detail ? 418 : 28);
+        for (int lr=0;lr<2;++lr) {
+            const int side=slot*2+lr, row=y+10+lr*27;
+            bool send=slot<4 && m.fxFeed[side]!=0;
+            int owner=send ? -1 : m.insertOwner(side+1);
+            auto source=send ? feedName(m.fxFeed[side]) : owner>=0 ? stripName(owner) : L"OFF";
+            c.box(input,row,62,24,p.border);
+            c.box(input+2,row+2,58,20,p.selectedTap);
+            c.text(source,input,row,62,24,type413::label,p.paper);
+            const auto action=send ? L"MUTE" : L"INSERT";
+            const bool on=send ? !m.level(fxStrip+side).on : owner>=0 && m.channel(owner).processing.insertOn;
+            if (send || owner>=0) button413(c,x+width-61,row+2,49,action,on);
+            if (!detail && slot==fxSlot) {
+                if (slot<4) {
+                    const int feed=fxCandidates[side].value_or(m.fxFeed[side]);
+                    knobs[lr]={L"Source",feed>0 && feed<=16 ? L"Bs"+channelNumber(feed-1) : feedName(feed),L"SELECT"};
+                    knobs[lr].lit=feed!=m.fxFeed[side];
+                }
+                if (send || owner>=0) knobs[2+lr]={{},{},action,-1,on};
+            }
+            if (detail) {
+                const int tx=x+250+lr*79;
+                c.box(tx,y+2,77,65,p.well);
+                const int strip=send ? fxStrip+side : owner;
+                if (strip>=0) {
+                    const auto& tag=setup.strips[strip];
+                    c.stripIcon(tag.icon,Gdiplus::Rect(tx+23,y+5,31,31),true);
+                    c.text(tag.name.empty()?stripName(strip):wide(tag.name),tx,y+36,77,25,type413::heading,p.paper);
+                    c.box(tx+3,y+60,70,6,stripColors[tag.color%8]);
+                }
+                if (EffectLayout413{fx.type}.layers()==2 && EffectLayout413{fx.type}.graphic() && lr==layer)
+                    c.outline(tx,y+2,77,65,p.amber);
+            }
+        }
+        fxMeters(c,input+69,y+9,meters.fxInputs,slot);
+        fxMeters(c,x+(detail ? 649 : 274),y+9,meters.fxOutputs,slot);
+        const auto& type=effectTypes[fx.type];
+        if (detail) {
+            const wchar_t* family=type.libraryCaption;
+            if (fx.type==fxdsp::StereoDelay) family=L"Delay";
+            if (fx.type==fxdsp::Chorus) family=L"Modulation";
+            if (EffectLayout413{fx.type}.graphic()) family=L"Equalizer";
+            if (family) c.text(family,x+38,y+3,204,29,type413::heading,p.choiceField,true);
+            c.text(type.name,x+38,y+31,210,35,type413::activeTab,p.paper,true);
+            signalPath413(c,x+541,y+9,type);
+        } else {
+            drawEffectThumbnail(g,c,fx,x+155,y+16,100,28);
+            c.text(type.name,x+139,y+44,135,23,type413::caption,p.paper);
+        }
+    };
+    if (!tab) {
+        for (int group=0;group<2;++group) {
+            int x=7+group*400;
+            c.box(x,84,384,25,p.tab);
+            c.text(group ? L"FX 5-8" : L"FX 1-4",x+8,84,80,25,type413::caption,p.paper,true);
+            c.textRight(group ? L"Insert only" : L"FX Return / Insert",x+180,84,200,25,15,p.choiceField,true);
+            for (int row=0;row<4;++row) slotRow(group*4+row,x,110+row*69,false);
+        }
+        const int type=fxTypeChoice.value_or(m.effects[fxSlot].type);
+        knobs[4]={L"Type",wide(effectTypes[type].code)};
+        knobs[5]={L"Select",L"FX "+std::to_wstring(fxSlot+1),L"EDIT"};
+        footer413(c,knobs);
+        if (type!=m.effects[fxSlot].type) c.outline(frame413::columnLeft(4)+56,430,54,20,p.amber);
+        return;
+    }
+    const int slot=tab-1;
+    const auto& fx=m.effects[slot];
+    const EffectLayout413 layout{fx.type};
+    const int bank=std::clamp(layer,0,layout.layers()-1), scroll=fxBandScroll[slot];
+    slotRow(slot,17,87,true);
+    if (layout.graphic()) {
+        const auto view=rtaView(m,true);
+        const auto* analyzer=view==RtaView::graphicEq && spectrum.tap==analysisTap(m,displayStrip,view) ? &spectrum : nullptr;
+        drawGraphicSide(g,c,fx,previewFace,1,bank,scroll,layout.window,analyzer,m.rta);
+        knobs[0]={L"Scroll",std::to_wstring(scroll),L"GEQ ON FADERS",-1,geqOnFaders};
+    } else {
+        drawEffectFace(g,c,fx,bank,meters,slot,previewFace);
+    }
+    for (int i=0;i<6;++i) {
+        int index=layout.parameter(bank,scroll,i);
+        if (index<0) continue;
+        knobs[i]=parameter413(fx,index);
+        const auto& param=effectControls(fx.type)[index];
+        if (!param.options.empty() && param.high==1 && i!=5) {
+            knobs[i].button=L"SWITCH";
+            knobs[i].lit=fx.values[index]!=0;
+        }
+    }
+    if (fx.type==fxdsp::Vintage && !bank) {
+        knobs[0].button=fx.values[4]!=0 ? L"REAR" : L"FRONT";
+        knobs[0].lit=fx.values[4]!=0;
+    }
+    if (fx.type==fxdsp::VintageRoom && !bank) {
+        knobs[1].button=L"FREEZE"; knobs[1].lit=fx.values[12]!=0;
+    }
+    if (layout.graphic()) {
+        knobs[1].leftChoice=L"BAR"; knobs[1].rightChoice=L"SPEC"; knobs[1].button=m.rta.geqSpec ? L"SPEC" : L"BAR";
+        knobs[2].button=L"RTA POST"; knobs[2].lit=m.rta.geqPost;
+        if (layout.layers()==2) knobs[3].button=bank ? L"COPY B TO A" : L"COPY A TO B";
+        knobs[4].button=L"RESET ALL";
+    }
+    knobs[5].button=L"FX HOME";
+    footer413(c,knobs);
+    if (layout.layers()>1)
+        for (int i=0;i<layout.layers();++i) {
+            int x=790-(layout.layers()-i)*13;
+            constexpr int height=16, y=frame413::bodyBottom-height;
+            c.pixelBox(x,y,12,height,i==bank ? p.amber : p.border);
+            c.text(std::to_wstring(i+1),x,y,12,height,type413::scale,p.ink);
+        }
 }

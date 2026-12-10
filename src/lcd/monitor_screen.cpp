@@ -76,27 +76,10 @@ void dialValue(Canvas& c, int x, int y, const std::wstring& value, float pos, co
     c.dial(x, y+43, 21, pos);
     c.text(title, x-60, y+63, 120, 21, 14);
 }
-constexpr int meterThresholds413[] = {0,-1,-2,-4,-6,-9,-12,-18,-24,-30,-42,-48,-54,-60,-66,-72};
-constexpr int meterPitch413 = 11;
-void levelMeter413(Canvas& c, int x, int top, int labelsX, float peak) {
-    const auto& p=c.colors;
-    const float db=meterDb(peak);
-    for (int i=0; i<int(std::size(meterThresholds413)); ++i) {
-        const int threshold=meterThresholds413[i], y=top+meterPitch413*i;
-        const bool lit=db>=threshold;
-        const auto color=i==0 ? (lit?p.clipLit:p.clipUnlit) : i<8 ? (lit?p.amber:p.meterAmberUnlit)
-                                                                  : (lit?p.meterGreenLit:p.meterGreenUnlit);
-        c.box(x,y,31,8,color);
-        if (labelsX>=0 && (i==0 || i==2 || i==4 || i==7 || i==10 || i==13))
-            c.text(i ? std::to_wstring(threshold) : L"Clip",labelsX,y-4,32,17,type413::scale,p.paper);
-    }
-}
-
 void drawMonitor413(Canvas& c, const Mixer& m, const std::array<Encoder,6>& e, int option, int candidate,
                     Stereo peak) {
     const auto& p = c.colors;
     const std::array<float,6> origins = {0,0,0,1,0.5f,0};
-    c.box(0,78,800,319,p.face);
     c.box(4,88,124,305,p.well);
     levelMeter413(c,18,103,91,peak.left);
     levelMeter413(c,56,103,-1,peak.right);
@@ -220,7 +203,6 @@ void drawTalk413(Canvas& c, const Mixer& m, const ConsoleSetup& setup, int path,
     e[3].button=L"LATCHING"; e[3].lit=m.talkLatch[path];
     e[5]={L"Select",routeLabel(target,false),L"SET",-1,dest[target]};
 
-    c.box(0,78,800,319,p.face);
     c.box(5,85,256,306,p.well);
     heading413(c,5,256,L"TALKBACK MIC SIGNAL");
     heading413(c,588,203,L"TALKBACK"+suffix+L" DESTINATION");
@@ -231,7 +213,7 @@ void drawTalk413(Canvas& c, const Mixer& m, const ConsoleSetup& setup, int path,
     static_assert(std::size(grDb)==rows);
     for (int i=0;i<rows;++i) {
         const int y=meterTop+i*meterPitch413;
-        c.box(95,y,31,8,reduction>0 && reduction>=grDb[i] ? p.clipLit : p.clipUnlit);
+        c.meterCell413(95,y,31,meterPitch413,reduction>0 && reduction>=grDb[i] ? p.clipLit : p.clipUnlit);
         if (i==2 || i==4 || i==7 || i==13)
             c.text(std::to_wstring(-int(grDb[i])),62,y-4,31,17,type413::scale,p.paper);
     }
@@ -307,7 +289,6 @@ void drawOscillator413(Canvas& c,const Oscillator& osc,int type,int dest,float p
     e[0].unit=L"dB";
     e[3]={L"Select",shortTypes[type],L"SET",-1,type==osc.type};
     e[5]={L"Select",routeLabel(dest,true),L"ASSIGN",-1,dest==osc.destination};
-    c.box(0,78,800,319,p.face);
     auto section=[&](int x,int w,int h,const wchar_t* title,DWORD fill) {
         c.box(x,84,w,h,p.tab);
         c.box(x+1,85,w-2,h-2,fill);

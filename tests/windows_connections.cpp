@@ -30,6 +30,16 @@ void checkStereoAssignment(PhysicalAudio& audio, x32::Inputs& inputs) {
     edit.assignChannel(2);
     if (edit.files[0].path.empty() || !edit.files[1].path.empty() || edit.staged.cables.channel[1] != 2)
         throw std::runtime_error("Single cable did not replace only its WAV side");
+    const auto mp3=std::filesystem::path(__FILE__).parent_path()/"fixtures"/"stereo-vbr.mp3";
+    edit.setFile(mp3,true);
+    x32::Connections restoredCables;
+    x32::Inputs restored;
+    restoreInputFiles(edit.files,restored,restoredCables);
+    if (edit.files[0].path!=mp3 || !edit.files[1].right ||
+        edit.pending.at(0)[0].size()!=x32::sampleRate44k1 ||
+        edit.pending.at(0)[0]!=restored.local[0] || edit.pending.at(1)[0]!=restored.local[1] ||
+        restored.local[0]==restored.local[1])
+        throw std::runtime_error("Stereo MP3 pair did not restore both input channels");
 }
 constexpr UINT socketReady = WM_APP + 1;
 struct RemoteSession : x32::UsbRecordFeed {

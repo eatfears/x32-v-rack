@@ -3,7 +3,6 @@
 #include "resources/panel.h"
 #include "tooltips.h"
 #include "file_dialog.h"
-#include "media/wav.h"
 #include "connection_edits.h"
 
 namespace {
@@ -112,8 +111,8 @@ void showChannels(HWND w, Editor& e) {
         SetDlgItemTextW(w, ID_PAIR_LABEL, label.c_str());
         add(w, ID_CHANNEL_PAIR, input ? L"Select input pair" : L"Select output pair", -1, true);
     }
-    ShowWindow(GetDlgItem(w, ID_STEREO_FILE), e.wavPairFirst() >= 0 ? SW_SHOW : SW_HIDE);
-    if (e.wavPairFirst() >= 0) SetDlgItemTextW(w, ID_STEREO_FILE, e.stereoButtonLabel().c_str());
+    ShowWindow(GetDlgItem(w, ID_STEREO_FILE), e.filePairFirst() >= 0 ? SW_SHOW : SW_HIDE);
+    if (e.filePairFirst() >= 0) SetDlgItemTextW(w, ID_STEREO_FILE, e.stereoButtonLabel().c_str());
     bool hasFile = slot >= 0 && !e.files[slot].path.empty();
     bool enabled = e.port < usbPair;
     EnableWindow(GetDlgItem(w, ID_DEVICE_CHANNEL), enabled);
@@ -125,7 +124,7 @@ void showChannels(HWND w, Editor& e) {
     else if (hasFile) {
         int source = slot < x32::localCount ? slot : slot < Settings::usbFile ? x32::cardSource + slot - x32::localCount :
                      slot == Settings::usbFile ? x32::usbSource : x32::fxSource + (slot - Settings::firstFxFile) * 2;
-        status = e.pending.count(slot) || !e.inputs.sourceClip(source).empty() ? L"WAV input active" : L"Could not read WAV file";
+        status = e.pending.count(slot) || !e.inputs.sourceClip(source).empty() ? L"Audio file active" : L"Could not read audio file";
     } else if (slot < 0) status = L"Device channel available";
     if (e.audio.card.active() && ((e.port >= x32::cardIn && e.port < x32::aesOutA) ||
                                   (e.port >= x32::cardOut && e.port < x32::p16Out)))
@@ -181,8 +180,8 @@ INT_PTR CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 {ID_RECORD_DEVICE, L"Select input device or ASIO driver"},
                 {ID_RENDER_DEVICE, L"Select output device"},
                 {ID_BUFFER_FRAMES, L"Requested frames per audio buffer. The device may use a different size."},
-                {ID_INPUT_FILE, L"Replace device input with WAV"},
-                {ID_CLEAR_FILE, L"Remove WAV assignment"},
+                {ID_INPUT_FILE, L"Choose a WAV or MP3 file"},
+                {ID_CLEAR_FILE, L"Remove file assignment"},
                 {ID_PORT_GROUP, L"Select port group"},
                 {ID_SOCKET, L"Select jack or digital channel"},
                 {ID_DEVICE_CHANNEL, L"Select a channel or use the blank entry to clear the assignment"},
@@ -214,11 +213,11 @@ INT_PTR CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             std::filesystem::path path;
             if (id != ID_CLEAR_FILE) {
                 try {
-                    path = chooseFile(w, false);
+                    path = chooseFile(w, false, L"Audio files (*.wav;*.mp3)\0*.wav;*.mp3\0\0", nullptr);
                     if (path.empty()) return TRUE;
                     e->setFile(std::move(path), id == ID_STEREO_FILE);
                 } catch (const std::exception& ex) {
-                    MessageBoxW(w, deviceName(ex.what()).c_str(), L"Input WAV", MB_ICONERROR);
+                    MessageBoxW(w, deviceName(ex.what()).c_str(), L"WAV / MP3", MB_ICONERROR);
                     return TRUE;
                 }
             } else e->setFile({});

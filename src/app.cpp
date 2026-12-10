@@ -9,7 +9,7 @@
 #include "ui/tooltips.h"
 #include <windowsx.h>
 #include "ui/file_dialog.h"
-#include "media/usb_recorder.h"
+#include "app/usb_transport.h"
 #include <shlobj.h>
 #include <shellapi.h>
 #include <commctrl.h>
@@ -46,11 +46,10 @@ struct App {
     bool saveEnabled = true;
     Osc osc;
     bool oscPanelDirty = false;
-    std::unique_ptr<UsbRecorder> recorder;
-    std::unique_ptr<UsbPlayer> player;
     Monitor monitor;
     bool editingConnections = false;
     Rack rack;
+    UsbTransport transport{rack,monitor};
     HWND front{};
     HMENU hiddenMenu{};
     HMENU lcdMenu{};
@@ -138,31 +137,6 @@ void usbError(HWND owner, const std::exception& e) {
     MessageBoxW(owner, error, L"USB Recorder", MB_ICONERROR);
 }
 
-void finishRecording(App& app, bool reportError = true) {
-    if (!app.recorder) return;
-    app.monitor.setRecorder(nullptr);
-    auto recorder = std::move(app.recorder);
-    app.rack.usbRecording = false;
-    std::string error;
-    try { recorder->finish(); }
-    catch (const std::exception& e) { error = e.what(); }
-    app.rack.recordSeconds = recorder->seconds();
-    app.rack.refreshTracks();
-    app.rack.loadedTrack = recorder->path.filename();
-    auto found = std::find(app.rack.tracks.begin(),app.rack.tracks.end(),app.rack.loadedTrack);
-    if (found != app.rack.tracks.end()) app.rack.trackRow = int(found - app.rack.tracks.begin());
-    InvalidateRect(app.front, nullptr, FALSE);
-    if (reportError && !error.empty()) usbError(app.front, std::runtime_error(error));
-}
-
-void stopPlayback(App& app) {
-    if (!app.player) return;
-    app.monitor.setPlayer(nullptr);
-    app.player.reset();
-    app.rack.usbPlaying = false;
-    app.rack.recordSeconds = 0;
-}
-
 void startAudio(App& app) {
     if (!app.rack.ready() || app.monitor.active()) return;
     const auto view = rtaView(app);
@@ -170,49 +144,19 @@ void startAudio(App& app) {
     app.monitor.fill(app.mixer, app.inputs, app.rack.displayStrip, view);
 }
 
-void startTrack(App& app, const std::filesystem::path& name) {
-    auto player = std::make_unique<UsbPlayer>(app.rack.recordFolder() / name, app.mixer.rate());
-    startAudio(app);
-    if (!app.monitor.active()) return;
-    app.monitor.setPlayer(player.get());
-    app.player = std::move(player);
-    app.rack.usbPlaying = true;
-    app.rack.loadedTrack = name;
-    app.rack.recordName = name.wstring();
-    app.rack.recordSeconds = 0;
+void stopUsb(App& app) {
+    try { app.transport.stop(); }
+    catch (const std::exception& e) { usbError(app.front,e); }
 }
-
 void stopAudio(App& app) {
-    stopPlayback(app);
+    stopUsb(app);
     app.monitor.stop();
-    finishRecording(app);
 }
-
 void usbControls(App& app) {
-    auto action = std::exchange(app.rack.usbAction, Rack::UsbAction::none);
-    using Action = Rack::UsbAction;
-    if (action == Action::stop) {
-        stopPlayback(app);
-        finishRecording(app);
-    }
-    try {
-        if ((action == Action::playSelected || action == Action::play) && !app.recorder && !app.rack.tracks.empty()) {
-            if (action == Action::playSelected || !app.player) {
-                auto name = action == Action::play && !app.rack.loadedTrack.empty() ?
-                    app.rack.loadedTrack : app.rack.tracks[app.rack.trackRow];
-                startTrack(app,name);
-            }
-        }
-        if (app.player && (action == Action::rewind || action == Action::forward)) {
-            auto& player = *app.player;
-            auto next = std::int64_t(player.position()) + (action == Action::rewind ? -5LL : 5LL) * player.info.rate;
-            app.monitor.setPlayer(nullptr);
-            player.seek(unsigned(std::clamp<std::int64_t>(next,0,player.info.frames)));
-            app.monitor.setPlayer(&player);
-            app.rack.recordSeconds = player.position() / player.info.rate;
-        }
-    } catch (const std::exception& e) { stopPlayback(app); usbError(app.front,e); }
-    if (action == Rack::UsbAction::mount && !app.recorder) {
+    using Action=Rack::UsbAction;
+    auto action=std::exchange(app.rack.usbAction,Action::none);
+    if (action==Action::none) return;
+    if (action==Action::mount && !app.rack.usbRecording) {
         IFileOpenDialog* picker{};
         HRESULT result = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&picker));
         if (SUCCEEDED(result)) {
@@ -227,7 +171,7 @@ void usbControls(App& app) {
                 PWSTR folder{};
                 result = item->GetDisplayName(SIGDN_FILESYSPATH, &folder);
                 if (SUCCEEDED(result)) {
-                    stopPlayback(app);
+                    stopUsb(app);
                     std::filesystem::path selected(folder);
                     CoTaskMemFree(folder);
                     app.rack.mountUsb(selected);
@@ -240,18 +184,12 @@ void usbControls(App& app) {
         if (FAILED(result) && result != HRESULT_FROM_WIN32(ERROR_CANCELLED))
             MessageBoxW(app.front, L"Could not select the USB drive folder.", L"USB Recorder", MB_ICONERROR);
     }
-    if (action != Rack::UsbAction::record || app.recorder || app.rack.presetUsb.empty()) return;
-    try {
+    if (action==Action::play || action==Action::playSelected || action==Action::record) {
         startAudio(app);
         if (!app.monitor.active()) return;
-        auto recorder = std::make_unique<UsbRecorder>(app.rack.recordFolder(), app.mixer.rate());
-        stopPlayback(app);
-        app.rack.recordName = recorder->path.filename().wstring();
-        app.rack.recordSeconds = 0;
-        app.recorder = std::move(recorder);
-        app.monitor.setRecorder(app.recorder.get());
-        app.rack.usbRecording = true;
-    } catch (const std::exception& e) { usbError(app.front, e); }
+    }
+    try { app.transport.apply(action,app.mixer); }
+    catch (const std::exception& e) { usbError(app.front,e); }
 }
 
 void syncUsbCard(App& app) {
@@ -303,7 +241,7 @@ void updateTooltip(App& app) {
         if (pos >= 0) {
             switch (GetMenuItemID(app.openMenu, pos)) {
             case ID_CYCLE_PANELS: text = L"Cycle panel views (F3)"; break;
-            case ID_CABLES: text = L"Assign cables and WAV files (F4)"; break;
+            case ID_CABLES: text = L"Assign cables and audio files (F4)"; break;
             case ID_SHOW_AUDIO_CABLES: text = L"Show or hide analog cables on both panels"; break;
             case ID_LCD_CLASSIC: text = L"Use the Classic LCD profile"; break;
             case ID_LCD_413: text = L"Use the firmware 4.13 LCD preview"; break;
@@ -438,40 +376,8 @@ void tick(App& app) {
     }
     app.monitor.fill(app.mixer, app.inputs, app.rack.displayStrip, rtaView(app),
         app.osc.rtaTap(app.mixer, app.rack.displayStrip));
-    if (app.player) {
-        try {
-            app.player->check();
-            auto pos = app.player->position();
-            unsigned seconds = pos / app.player->info.rate;
-            changed |= seconds != app.rack.recordSeconds;
-            app.rack.recordSeconds = seconds;
-            if (pos == app.player->info.frames) {
-                auto& tracks = app.rack.tracks;
-                auto current = std::find(tracks.begin(),tracks.end(),app.rack.loadedTrack);
-                stopPlayback(app);
-                if (app.mixer.playbackFolder && current != tracks.end() && ++current != tracks.end()) {
-                    app.rack.trackRow = int(current-tracks.begin());
-                    startTrack(app,*current);
-                }
-                changed = true;
-            }
-        } catch (const std::exception& e) {
-            stopPlayback(app);
-            changed = true;
-            usbError(app.front,e);
-        }
-    }
-    if (app.recorder) {
-        try {
-            app.recorder->check();
-            unsigned seconds = app.recorder->seconds();
-            changed |= seconds != app.rack.recordSeconds;
-            app.rack.recordSeconds = seconds;
-        } catch (const std::exception& e) {
-            finishRecording(app, false);
-            usbError(app.front, e);
-        }
-    }
+    try { changed |= app.transport.tick(app.mixer); }
+    catch (const std::exception& e) { changed=true; usbError(app.front,e); }
     if (now >= app.nextLoadRefresh) {
         auto buffers = app.monitor.bufferReadout();
         changed |= buffers != app.rack.audioBuffers;
@@ -699,8 +605,7 @@ LRESULT handleFrontMessage(HWND window, UINT msg, WPARAM w, LPARAM l) {
     case WM_RBUTTONUP:
         if (!GetCapture() && app->rack.point(window, pt, x, y)) {
             if (app->rack.usbDriveAt(x, y)) {
-                stopPlayback(*app);
-                finishRecording(*app);
+                stopUsb(*app);
                 app->rack.mountUsb({});
                 app->tooltip.hide();
                 InvalidateRect(window, nullptr, FALSE);
@@ -867,8 +772,7 @@ LRESULT CALLBACK frontProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
     } catch (const std::exception& e) {
         auto* app = reinterpret_cast<App*>(GetWindowLongPtrW(window, GWLP_USERDATA));
         if (app) {
-            stopPlayback(*app);
-            if (app->recorder) finishRecording(*app);
+            stopUsb(*app);
             refreshAudioLoad(*app);
         }
         wchar_t message[512]{};
@@ -943,7 +847,7 @@ int run(HINSTANCE instance, int show) {
     if (!RegisterClassExW(&cls)) return 1;
     HMENU menu = CreateMenu(), options = CreatePopupMenu();
     AppendMenuW(options, MF_STRING, ID_CYCLE_PANELS, L"Cycle Panel Views\tF3");
-    AppendMenuW(options, MF_STRING, ID_CABLES, L"Connections and Input WAVs…\tF4");
+    AppendMenuW(options, MF_STRING, ID_CABLES, L"Connections and Input Files…\tF4");
     AppendMenuW(options, MF_STRING | (app.rack.showAudioCables ? MF_CHECKED : MF_UNCHECKED),
                 ID_SHOW_AUDIO_CABLES, L"More cables");
     app.lcdMenu = CreatePopupMenu();

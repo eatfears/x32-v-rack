@@ -149,7 +149,7 @@ x32::RtaView Rack::rtaView(const x32::Mixer& mixer, bool windowVisible) const {
     if (profile==lcd::Profile::v4_13 && page==effectsKey && tab>0 && mixer.rta.opacity()) {
         const auto& fx=mixer.effects[tab-1];
         if (fx.type>=x32::fxdsp::DualGEQ && fx.type<=x32::fxdsp::TrueEQ) {
-            const bool right=x32::effectControls(fx.type).size()==64 && layer*6>=32;
+            const bool right=x32::effectControls(fx.type).size()==64 && layer>0;
             return {x32::RtaView::graphicEq,2*(tab-1)+int(right)};
         }
     }
@@ -160,8 +160,8 @@ x32::RtaView Rack::rtaView(const x32::Mixer& mixer, bool windowVisible) const {
 
 void Rack::screen(Graphics &g, const x32::Mixer &mixer, const x32::Connections& connections, const SYSTEMTIME& now) {
     auto save = g.Save();
-    const bool previewCanvas = profile == lcd::Profile::v4_13 && (shutdownScreen || (page == homeKey && notice.empty()));
-    lcd::Canvas canvas(g,stripIcons.get(),previewCanvas ? lcd::palette413 : lcd::classicPalette);
+    const bool preview = profile == lcd::Profile::v4_13;
+    lcd::Canvas canvas(g,stripIcons.get(),preview ? lcd::palette413 : lcd::classicPalette);
     g.SetClip(Gdiplus::Rect(0, 0, 800, 480));
     if (consoleLocked) {
         canvas.box(0,0,800,480,canvas.colors.background);
@@ -170,11 +170,10 @@ void Rack::screen(Graphics &g, const x32::Mixer &mixer, const x32::Connections& 
         drawPage(g, canvas, mixer, connections, now);
     }
     if (!consoleLocked && !shutdownScreen) {
-        if (channelUtility) drawLibrary(g,canvas,mixer);
+        if (channelUtility && !preview) drawLibrary(g,canvas,mixer);
         if (usbFoldersOpen) drawUsbFolders(canvas);
-        if (muteGroupsOpen && profile==lcd::Profile::v4_13) {
-            lcd::Canvas preview(g,stripIcons.get(),lcd::palette413);
-            drawMuteGroups413(preview,mixer);
+        if (muteGroupsOpen && preview) {
+            drawMuteGroups413(canvas,mixer);
         } else if (muteGroupsOpen) {
             canvas.box(0, 393, 800, 87, canvas.colors.background);
             for (int i = 0; i < 6; ++i) {
@@ -193,7 +192,8 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
     const int strip = page==setupKey && tab==4 ? setupStrip : displayStrip;
     const auto& tag = setup.strips[strip];
     const auto& p = c.colors;
-    c.box(0,0,800,480,p.background);
+    namespace frame = lcd::frame413;
+    c.pixelBox(0,0,frame::width,frame::height,p.background);
     c.box(0,0,92,77,p.tab);
     c.stripIcon(tag.icon,Gdiplus::Rect(5,1,31,31),true);
     c.box(63,5,16,18,p.border);
@@ -232,6 +232,14 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
     c.text(presetUsb.empty() ? L"No USB drive" : recordName,usbLeft+1,1,usbRight-usbLeft-1,rowDivider-1,type::label,p.paper);
     if (!presetUsb.empty())
         c.text(elapsed,usbLeft+1,rowDivider+1,timeEnd-usbLeft-1,bottom-rowDivider-1,type::value,p.paper);
+    if (!presetUsb.empty())
+        c.text(usbRecording ? L"●" : usbPaused ? L"Ⅱ" : usbPlaying ? L"▶" : L"■",timeEnd+1,rowDivider+1,transportEnd-timeEnd-1,bottom-rowDivider-1,type::value,usbRecording ? p.recordButton : p.paper);
+    if (!presetUsb.empty() && !usbRecording && !loadedTrack.empty()) {
+        const auto remaining=trackDuration-std::min(trackDuration,recordSeconds);
+        wchar_t timeLeft[24];
+        swprintf_s(timeLeft,L"-%u:%02u:%02u",remaining/3600,remaining/60%60,remaining%60);
+        c.text(timeLeft,transportEnd+1,rowDivider+1,usbRight-transportEnd-1,bottom-rowDivider-1,type::value,p.paper);
+    }
     constexpr const wchar_t* clocks[] = {L"L",L"A",L"B",L"C"};
     for (int i=0;i<4;++i) {
         int x=495+(i/2)*85, y=(i%2)*22;
@@ -256,17 +264,17 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
         const bool block = lcd::routingPage(profile,tab) <= lcd::RoutingPage::xlr;
         const int groupX = block ? 97 : 263, start = block ? 0 : 5, end = block ? 5 : list.count;
         int x = block ? 170 : 346;
-        c.box(groupX,46,x-groupX,33,p.face);
+        c.pixelBox(groupX,46,x-groupX,frame::bodyTop-46,p.face);
         c.text(block ? L"BLOCK" : L"PATCH",groupX,46,x-groupX,33,type::heading,p.paper);
         for (int i=start; i<end; ++i) {
             const int w=list.tabs[i].width;
-            c.box(x,46,w,33,i==tab ? p.amber : p.face);
-            if (i==tab) c.box(x+3,49,w-6,27,p.well);
+            c.pixelBox(x,46,w,frame::tabBottom(i==tab)-46,i==tab ? p.amber : p.face);
+            if (i==tab) c.pixelBox(x+3,49,w-6,27,p.well);
             c.text(list.tabs[i].title,x,46,w,33,type::heading,tabText(i==tab));
             x+=w;
         }
         const int other=block ? x+8 : 98;
-        c.box(other,50,154,27,p.tab);
+        c.pixelBox(other,50,154,frame::tabBottom(false)-50,p.tab);
         c.text(block ? L"PATCH POINTS" : L"BLOCK ROUTING",other,50,154,27,type::compactHeading,tabText(false));
         return;
     }
@@ -274,7 +282,7 @@ void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTI
     for (int i=0;i<list.count;++i) {
         const auto& item=list.tabs[i];
         const int top=i==tab ? 47 : 51;
-        c.box(x,top,item.width-1,78-top,i==tab ? p.face : p.tab);
+        c.pixelBox(x,top,item.width-1,frame::tabBottom(i==tab)-top,i==tab ? p.face : p.tab);
         const auto color = lcd::tabAvailable(page,displayStrip,item.id) ? tabText(i==tab) : p.face;
         c.text(item.title,x,top,item.width-1,78-top,i==tab ? type::activeTab : type::heading,color);
         x+=item.width;
@@ -287,12 +295,9 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
     const auto& tag = setup.strips[headerStrip];
     wchar_t elapsed[32];
     swprintf_s(elapsed,L"%02u:%02u:%02u",recordSeconds/3600,recordSeconds/60%60,recordSeconds%60);
-    const bool previewSection = profile == lcd::Profile::v4_13 && notice.empty() &&
-        (page == monitorKey || page == metersKey || page == routingKey || page == scenesKey || page == setupKey || page == libraryKey);
-    lcd::Canvas preview(g,stripIcons.get(),lcd::palette413);
-    const bool home413 = profile == lcd::Profile::v4_13 && page == homeKey && notice.empty();
-    if (previewSection || home413 || (shutdownScreen && profile == lcd::Profile::v4_13))
-        drawHeader413(preview,mixer,now,elapsed);
+    const bool preview = profile == lcd::Profile::v4_13;
+    if (preview)
+        drawHeader413(canvas,mixer,now,elapsed);
     else canvas.status(x32::stripName(headerStrip), !tag.name.empty() ? std::wstring(tag.name.begin(),tag.name.end()) :
                   headerStrip<x32::fxStrip ? x32::slotName(mixer.sourceSlot[headerStrip]) : L"",now,
                   tag.icon,tag.color,setup.clockSource,mixer.rate(),show.current,
@@ -312,37 +317,44 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
         canvas.text(L"(or press HOME to continue)", 267, 242, 384, 23, 16, canvas.colors.paper, true);
         return;
     }
-    if (previewSection) {
-        if (page == libraryKey) drawLibrary(g,preview,mixer);
-        else if (page == setupKey) drawSetup413(g,preview,mixer,now);
-        else if (page == scenesKey) drawScenes413(preview);
-        else if (page == routingKey) drawRouting413(g,preview,mixer,connections);
-        else if (page == metersKey) drawMeters413(preview,mixer);
-        else drawMonitor(preview,mixer);
-        return;
+    if (preview) {
+        namespace frame = lcd::frame413;
+        const bool fullHeight = page == metersKey && tab < 4;
+        const int bottom = fullHeight ? frame::height : frame::bodyBottom;
+        canvas.pixelBox(0,frame::bodyTop,frame::width,bottom-frame::bodyTop,
+                        channelUtility ? canvas.colors.choiceField : canvas.colors.face);
+        if (page == metersKey) { drawMeters413(canvas,mixer); return; }
     }
     if (page == usbKey) {
-        drawUsb(canvas, mixer, elapsed);
+        if (preview) drawUsb413(canvas,mixer,elapsed);
+        else drawUsb(canvas,mixer,elapsed);
         return;
     }
-    if (page == effectsKey) { drawEffects(g,canvas,mixer); return; }
-    if (page == libraryKey) {
+    if (page == effectsKey) {
+        if (preview) drawEffects413(g,canvas,mixer);
+        else drawEffects(g,canvas,mixer);
+        return;
+    }
+    if (page == libraryKey || (preview && channelUtility)) {
         drawLibrary(g,canvas,mixer);
         return;
     }
     if (page == scenesKey && notice.empty()) {
-        drawScenes(canvas);
+        if (preview) drawScenes413(canvas);
+        else drawScenes(canvas);
         return;
     }
     if (page == setupKey && notice.empty()) {
-        drawSetup(canvas,mixer,now);
+        if (preview) drawSetup413(g,canvas,mixer,now);
+        else drawSetup(canvas,mixer,now);
         return;
     }
     bool isHome = page == homeKey, routePage = page == routingKey;
     bool meterPage = page == metersKey;
-    if (!home413 && (isHome || routePage || meterPage || page == monitorKey)) drawTabs(canvas);
+    if (!preview && (isHome || routePage || meterPage || page == monitorKey)) drawTabs(canvas);
     if (notice.empty() && routePage) {
-        drawRouting(g, canvas, mixer, connections);
+        if (preview) drawRouting413(g,canvas,mixer,connections);
+        else drawRouting(g,canvas,mixer,connections);
         return;
     }
     if (notice.empty() && page == monitorKey) {
@@ -354,7 +366,7 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
         homePage.draw(canvas,displayStrip,*this,mixer,meters,mainDb,spectrum,safe);
         return;
     }
-    if (!meterPage || onRta()) canvas.pageBody();
+    if (!preview && (!meterPage || onRta())) canvas.pageBody();
     std::array<std::wstring, 6> knobs{}, buttons{};
     const bool ready = notice.empty() && tab == 0;
     if (notice.empty() && isHome && tab == 0 && layer && displayStrip < x32::stereoStrip) {
@@ -460,8 +472,8 @@ void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, c
     lcd::Encoders row{};
     for (int i = 0; i < 6; ++i) {
         row[i] = {{}, knobs[i], buttons[i]};
-        if (!home413) canvas.encoder(i,row[i]);
+        if (!preview) canvas.encoder(i,row[i]);
         else if (!knobs[i].empty()) row[i].name = i == 0 ? L"Source" : i == 5 ? L"Fader" : L"Send";
     }
-    if (home413) lcd::footer413(canvas,row);
+    if (preview) lcd::footer413(canvas,row);
 }

@@ -20,7 +20,7 @@ public:
     bool load();
     x32::ConsoleStatus remoteStatus() const override {
         return {ethernetCable, poweredOn(), ready(), displayStrip, page, lcd::section(profile, page).tabs[tab].id,
-                locked(), muteGroupsOpen, utilityOpen()};
+                locked(), muteGroupsOpen, utilityOpen(), geqOnFaders};
     }
     bool poweredOn() const { return acConnected && powerSwitchOn; }
     bool ready() const { return powerPhase == PowerPhase::running; }
@@ -107,18 +107,23 @@ public:
     std::filesystem::path presetUsb;
     enum class UsbAction { none, mount, record, stop, play, playSelected, rewind, forward };
     UsbAction usbAction = UsbAction::none;
-    bool usbRecording = false, usbPlaying = false;
+    bool usbRecording = false, usbPlaying = false, usbPaused = false;
     std::vector<std::filesystem::path> tracks;
     int trackRow = 0;
     std::filesystem::path loadedTrack;
     void refreshTracks();
-    unsigned recordSeconds = 0;
+    std::filesystem::path nextPlaybackTrack() const;
+    std::filesystem::path selectedPlaybackTrack() const;
+    void recordingFinished(const std::filesystem::path& path);
+    unsigned recordSeconds = 0, trackDuration = 0;
     std::wstring recordName;
     std::filesystem::path recordFolder() const { return presetUsb / recordingDirectory; }
     void mountUsb(const std::filesystem::path& folder) {
         presetUsb = folder;
         usbDirectory.clear();
         recordingDirectory.clear();
+        browseDirectory.clear();
+        tracks.clear();
         usbFoldersOpen = false;
         usbItems.clear();
         pendingImport.reset();
@@ -128,7 +133,7 @@ public:
             libraryDialog == LibraryDialog::exportUsb || libraryDialog == LibraryDialog::exportReplace)
             libraryDialog = LibraryDialog::none;
         recordName.clear();
-        recordSeconds = 0;
+        recordSeconds = trackDuration = 0;
         loadedTrack.clear();
         refreshTracks();
     }
@@ -191,7 +196,9 @@ private:
     struct LibraryOrigin { int page, tab, layer, fxSlot; };
     std::optional<LibraryOrigin> libraryOrigin;
     std::optional<x32::Preset> copiedChannel;
-    std::filesystem::path recordingDirectory;
+    std::filesystem::path recordingDirectory, browseDirectory;
+    std::optional<int> usbSourceChoice, usbTapChoice;
+    void drawUsb413(lcd::Canvas&,const x32::Mixer&,const wchar_t* elapsed) const;
     int libraryBank() const { return channelUtility ? 0 : tab; }
     int channelScope() const;
     int recordSide = 0;
@@ -204,7 +211,7 @@ private:
     void listPresetUsb();
     void confirmLibrary(bool yes,x32::Mixer&);
     void editLibrary(int enc,int steps,bool push,x32::Mixer&);
-    void drawEffectPicture(Gdiplus::Graphics&,lcd::Canvas&,const x32::Mixer::Effect&,int x,int y,int w,int h,int activeLayer=-1) const;
+    void drawEffectThumbnail(Gdiplus::Graphics&,lcd::Canvas&,const x32::Mixer::Effect&,int x,int y,int w,int h,bool preset=false) const;
     int dpGroup=0, dpLane=0, dpScopeRow=0;
     void drawDp48(lcd::Canvas&,const x32::Mixer&) const;
     void editDp48(int enc,int steps,bool push);
@@ -302,8 +309,11 @@ private:
     int rtaOption = 0, rtaCandidate = -1, previewRtaOption = 0, automixBank = 0;
     std::array<std::optional<int>, 8> fxCandidates{};
     std::optional<int> fxTypeChoice;
-    std::unique_ptr<Gdiplus::Bitmap> fxPanels, fxControlFaces;
+    std::unique_ptr<Gdiplus::Bitmap> fxThumbnails;
     void editEffects(int enc, int steps, bool push, x32::Mixer&);
+    bool geqOnFaders=false;
+    std::array<int,8> fxBandScroll{};
+    void drawEffects413(Gdiplus::Graphics&, lcd::Canvas&, const x32::Mixer&) const;
     void drawEffects(Gdiplus::Graphics&, lcd::Canvas&, const x32::Mixer&) const;
     int outputIndex() const;
     void editRouting(int enc, int steps, bool push, x32::Mixer&);

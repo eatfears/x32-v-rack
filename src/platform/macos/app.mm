@@ -4,7 +4,7 @@
 #include "dialogs.h"
 #include "encoder_scroll.h"
 #include "socket_reader.h"
-#include "media/usb_recorder.h"
+#include "app/usb_transport.h"
 #include "remote/osc.h"
 #include "ui/connection_edits.h"
 #include "ui/rack.h"
@@ -26,10 +26,8 @@ struct App {
     SocketReader oscReader;
     NativeSurface surface;
     decltype(Settings::files) files{};
-    std::unique_ptr<UsbRecorder> recorder;
-    std::unique_ptr<UsbPlayer> player;
-    // Destroy the audio owner before the feeds and source clips it borrows.
     Monitor monitor;
+    UsbTransport transport{rack,monitor};
     unsigned savedShow = 0, savedLibrary = 0;
     std::future<void> showWriter;
     bool saveSettings = true, saveShow = true, saveLibrary = true, editing = false, audioFailed = false;
@@ -42,33 +40,9 @@ struct App {
     int midiUsed = 0;
     Byte midiStatus = 0;
     x32::RtaView rtaView() const { return rack.rtaView(mixer, true); }
-    void stopPlayback() {
-        monitor.setPlayer(nullptr);
-        player.reset();
-        rack.usbPlaying = false;
-    }
-    void finishRecording() {
-        if (!recorder)
-            return;
-        monitor.setRecorder(nullptr);
-        auto old = std::move(recorder);
-        rack.usbRecording = false;
-        std::string error;
-        try {
-            old->finish();
-        } catch (const std::exception &e) {
-            error = e.what();
-        }
-        rack.recordSeconds = old->seconds();
-        rack.loadedTrack = old->path.filename();
-        rack.refreshTracks();
-        if (!error.empty())
-            throw std::runtime_error(error);
-    }
     void stop() {
-        stopPlayback();
+        transport.stop();
         monitor.stop();
-        finishRecording();
     }
     void start() {
         if (rack.ready() && !audioFailed && !monitor.active())
@@ -116,52 +90,24 @@ struct App {
             sync();
         }
     }
-    void track(const std::filesystem::path &name) {
-        auto next = std::make_unique<UsbPlayer>(rack.recordFolder() / name, mixer.rate());
-        start();
-        monitor.setPlayer(next.get());
-        player = std::move(next);
-        rack.usbPlaying = true;
-        rack.loadedTrack = name;
-        rack.recordName = name.wstring();
-        rack.recordSeconds = 0;
-    }
     void usb() {
-        using A = Rack::UsbAction;
-        auto action = std::exchange(rack.usbAction, A::none);
-        if (action == A::stop) {
-            stopPlayback();
-            finishRecording();
-        }
-        if (action == A::mount && !recorder) {
-            auto path = nativeChoose(false, nil, true);
+        using A=Rack::UsbAction;
+        auto action=std::exchange(rack.usbAction,A::none);
+        if (action==A::none) return;
+        if (action==A::mount && !rack.usbRecording) {
+            auto path=nativeChoose(false,nil,true);
             if (!path.empty()) {
-                stopPlayback();
+                transport.stop();
                 rack.mountUsb(path);
+                rack.openUsbRecorder(mixer);
             }
+            return;
         }
-        if ((action == A::playSelected || action == A::play) && !recorder && !rack.tracks.empty() &&
-            (action == A::playSelected || !player))
-            track(action == A::play && !rack.loadedTrack.empty() ? rack.loadedTrack
-                                                                 : rack.tracks[rack.trackRow]);
-        if (player && (action == A::rewind || action == A::forward)) {
-            monitor.setPlayer(nullptr);
-            auto next = int64_t(player->position()) + (action == A::rewind ? -5LL : 5LL) * mixer.rate();
-            player->seek(unsigned(std::clamp<int64_t>(next, 0, player->info.frames)));
-            monitor.setPlayer(player.get());
-        }
-        if (action == A::record && !recorder && !rack.presetUsb.empty()) {
+        if (action==A::play || action==A::playSelected || action==A::record) {
             start();
-            if (!monitor.active())
-                return;
-            auto next = std::make_unique<UsbRecorder>(rack.recordFolder(), mixer.rate());
-            stopPlayback();
-            rack.recordName = next->path.filename().wstring();
-            rack.recordSeconds = 0;
-            recorder = std::move(next);
-            monitor.setRecorder(recorder.get());
-            rack.usbRecording = true;
+            if (!monitor.active()) return;
         }
+        transport.apply(action,mixer);
     }
     void sceneFile() {
         using F = Rack::SceneFile;
@@ -169,7 +115,7 @@ struct App {
         if (action == F::none)
             return;
         bool showFile = action == F::loadShow || action == F::saveShow;
-        auto path = nativeChoose(action != F::loadShow && action != F::loadScene, showFile ? @"shw" : @"scn",
+        auto path = nativeChoose(action != F::loadShow && action != F::loadScene, @[showFile ? @"shw" : @"scn"],
                                  false, rack.sceneFileName(action),rack.presetUsb);
         rack.sceneFile(action, path, mixer);
     }
@@ -278,33 +224,8 @@ struct App {
         if (!rack.ready())
             return;
         monitor.fill(mixer, inputs, rack.displayStrip, rtaView(), osc.rtaTap(mixer, rack.displayStrip));
-        if (recorder) {
-            try {
-                recorder->check();
-                rack.recordSeconds = recorder->seconds();
-            } catch (const std::exception& e) {
-                std::string message = e.what();
-                try { finishRecording(); }
-                catch (const std::exception& finalError) { message = finalError.what(); }
-                nativeError(std::runtime_error(message));
-            }
-        }
-        if (player) {
-            try {
-                player->check();
-                rack.recordSeconds = player->position() / mixer.rate();
-                if (player->position() == player->info.frames) {
-                    auto tracks = rack.tracks;
-                    auto it = std::find(tracks.begin(), tracks.end(), rack.loadedTrack);
-                    stopPlayback();
-                    if (mixer.playbackFolder && it != tracks.end() && ++it != tracks.end())
-                        track(*it);
-                }
-            } catch (const std::exception& e) {
-                stopPlayback();
-                nativeError(e);
-            }
-        }
+        try { transport.tick(mixer); }
+        catch (const std::exception& e) { nativeError(e); }
         rack.meters = monitor.meters(rack.spectrum);
         auto level = monitor.peak();
         auto db = [](float v) { return int(std::floor(lcd::meterDb(v))); };
@@ -461,8 +382,7 @@ struct App {
     try {
         int port = a.rack.socketAt(x, y);
         if (a.rack.usbDriveAt(x, y)) {
-            a.stopPlayback();
-            a.finishRecording();
+            a.transport.stop();
             a.rack.mountUsb({});
         } else if (port == rackart::ethernetPort)
             a.rack.setEthernetCable(false);
@@ -785,7 +705,7 @@ struct App {
         [menu addItem:emulator];
         for (NSArray<NSString *> *item : @[
                  @[ @"Cycle Panel Views", NSStringFromSelector(@selector(cycle:)) ],
-                 @[ @"Connections and Input WAVs…", NSStringFromSelector(@selector(connections:)) ],
+                 @[ @"Connections and Input Files…", NSStringFromSelector(@selector(connections:)) ],
                  @[ @"More cables", NSStringFromSelector(@selector(cables:)) ],
                  @[ @"X-USB Driver…", NSStringFromSelector(@selector(driver:)) ],
                  @[ @"Full Screen", NSStringFromSelector(@selector(fullscreen:)) ]

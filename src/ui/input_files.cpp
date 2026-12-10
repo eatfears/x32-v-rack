@@ -1,17 +1,12 @@
 #include "input_files.h"
-#include "media/wav.h"
+#include "media/audio_file.h"
 
 namespace {
 constexpr int usbPair = x32::socketCount, lastPort = usbPair + 5;
 }
 ClipPair readInput(int slot, const InputFile &file) {
-    ClipPair clips;
-    if (!file.path.empty()) {
-        clips[0] = x32::readWav(file.path, file.right, file.right);
-        if (slot >= Settings::usbFile)
-            clips[1] = x32::readWav(file.path, 1);
-    }
-    return clips;
+    if (file.path.empty()) return {};
+    return x32::readAudioClips(file.path,file.right,slot>=Settings::usbFile,file.right);
 }
 
 // The audio stream has already stopped when settings are applied.
