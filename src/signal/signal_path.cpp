@@ -507,12 +507,14 @@ void Inputs::process(const Mixer& m, std::size_t pos, AudioBlock& b, unsigned n,
     history->feedEffects(m,b.fxInputs,fxWet,n);
     history->collectEffectMeters(b);
     SoloState solo(m);
-    bool dim = m.monitorDim || (m.talkActive && m.talkDim[0]) || (m.talkActiveB && m.talkDim[1]);
-    float monitorGain = m.monitorMute ? 0 : m.monitorGain.gain();
-    if (dim) monitorGain *= std::pow(10.f, m.dimDb / 20.f);
+    const bool dim = m.monitorDim || (m.talkActive && m.talkDim[0]) || (m.talkActiveB && m.talkDim[1]);
+    const float level = m.monitorMute ? 0 : m.monitorGain.gain();
+    const float dimLevel = dim || m.dimPfl ? level * std::pow(10.f, m.dimDb / 20.f) : level;
+    float monitorGain = dim ? dimLevel : level;
+    const float pflGain = m.dimPfl ? dimLevel : monitorGain;
     if (m.keySoloStrip >= 0) {
-        accumulate(b.monitorLeft,keyListen,monitorGain,n);
-        accumulate(b.monitorRight,m.keySoloStrip == stereoStrip ? keyRight : keyListen,monitorGain,n);
+        accumulate(b.monitorLeft,keyListen,pflGain,n);
+        accumulate(b.monitorRight,m.keySoloStrip == stereoStrip ? keyRight : keyListen,pflGain,n);
     } else if (solo.highest || solo.groups) {
         for (int id = 0; id < dcaStrip; ++id) {
             if (!solo.highest || solo.priority(m, id) != solo.highest) continue;
@@ -523,11 +525,13 @@ void Inputs::process(const Mixer& m, std::size_t pos, AudioBlock& b, unsigned n,
                 bool afl = m.soloOptions[solo.highest == 3 ? dcaAfl : id < busStrip ? channelAfl : busAfl];
                 const auto& plane = afl ? b.post[id] : b.preFader[id];
                 Stereo gain = afl ? panGains(m.sidePan(id)) : Stereo{1, 1};
-                if (afl || !m.linked(id) || !(id % 2)) accumulate(b.monitorLeft, plane, monitorGain * gain.left, n);
-                if (afl || !m.linked(id) || id % 2) accumulate(b.monitorRight, plane, monitorGain * gain.right, n);
+                float soloGain = afl ? monitorGain : pflGain;
+                if (afl || !m.linked(id) || !(id % 2)) accumulate(b.monitorLeft, plane, soloGain * gain.left, n);
+                if (afl || !m.linked(id) || id % 2) accumulate(b.monitorRight, plane, soloGain * gain.right, n);
             }
         }
     } else {
+        if (m.monitorSource == 3) monitorGain = pflGain;
         if (m.sourceTrimHalfDb) monitorGain *= std::pow(10.f, m.sourceTrimHalfDb / 40.f);
         if (m.monitorSource == 5 || m.monitorSource == 6) {
             int aux = m.monitorSource == 5 ? auxStrip + 4 : auxStrip + 6;

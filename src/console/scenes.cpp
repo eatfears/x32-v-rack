@@ -79,6 +79,7 @@ void Show::recall(int slot, Mixer& live, x32::ConsoleSetup& setup) const {
         next.monitorMute = live.monitorMute;
         next.monitorMono = live.monitorMono;
         next.monitorDim = live.monitorDim;
+        next.dimPfl = live.dimPfl;
         next.monitorDelay = live.monitorDelay;
         next.soloOptions = live.soloOptions;
     }

@@ -408,8 +408,7 @@ void mixNodes(NodesIO& io,SceneMix& mix) {
         io.scaled(m.monitorDelay.tenths,3,5000,0.1);
         io.flag(m.soloOptions[masterControl]);
         io.flag(m.monitorMute);
-        bool dimPfl=false;
-        if (io.more()) io.flag(dimPfl);
+        if (io.more()) io.flag(m.dimPfl);
     }
     for (int i=0;i<2;++i) if (io.node(i ? "config/talk/B" : "config/talk/A")) {
         io.fader(m.talkTrim[i]);

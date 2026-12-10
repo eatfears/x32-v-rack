@@ -11,6 +11,7 @@ struct Palette {
     std::uint32_t textInk = 0x18232c;
     std::uint32_t well = 0x38434c;
     std::uint32_t paper = 0xe9eff0;
+    std::uint32_t choiceField = 0xbfcedd;
     std::uint32_t amber = 0xffc64b;
 
     std::uint32_t meterField = 0xcbdbe8;
@@ -71,4 +72,18 @@ struct Palette {
 };
 
 inline constexpr Palette classicPalette{};
+inline constexpr Palette monitor413Palette = [] {
+    Palette p;
+    p.background = 0x11151c;
+    p.face = 0x647590;
+    p.tab = 0x344051;
+    p.well = 0x424e60;
+    p.border = 0xa2b4c7;
+    p.amber = 0xffc336;
+    p.paper = 0xf1f3f5;
+    p.clipUnlit = 0x8a302f;
+    p.meterAmberUnlit = 0x938836;
+    p.meterGreenUnlit = 0x357942;
+    return p;
+}();
 } // namespace lcd

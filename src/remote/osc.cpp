@@ -412,6 +412,7 @@ bool mixParameter(x32::Mixer& m, std::string_view path, Argument& arg, bool quer
             if (!query) m.sourceTrimHalfDb=trim;
             return true;
         }
+        if (key=="dimpfl") return flag(m.dimPfl,arg,query);
         if (key=="dimatt") return stepped(m.dimDb,-40,0,arg,query);
         if (key=="delaytime") return stepped(m.monitorDelay.tenths,3,5000,arg,query);
         if (key=="delay") return flag(m.monitorDelay.on,arg,query);
@@ -1050,6 +1051,7 @@ void Osc::State::updateExtra(const x32::Mixer& m,const x32::ConsoleSetup& setup,
     real("/config/solo/dimatt",(m.dimDb+40)/40.f);
     real("/config/solo/delaytime",(m.monitorDelay.tenths-3)/4997.f);
     integer("/config/solo/source",m.monitorSource);
+    integer("/config/solo/dimpfl",m.dimPfl);
     integer("/config/solo/dim",m.monitorDim);
     integer("/config/solo/mono",m.monitorMono);
     integer("/config/solo/mute",m.monitorMute);

@@ -113,6 +113,7 @@ void setupControls() {
             restored.view.setup.addresses[0][3]==69 && restored.view.setup.dhcp==0,
             "committed setup state survives restart");
     auto legacy = encodeSettings(saved);
+    legacy.resize(legacy.rfind(' ', legacy.find_last_not_of(' ')) + 1); // PFL dim (v30).
     legacy.resize(legacy.rfind(' ', legacy.find_last_not_of(' ')) + 1); // LCD profile (v29).
     legacy.resize(legacy.rfind(' ', legacy.find_last_not_of(' ')) + 1);
     legacy.replace(0, legacy.find('\n'), "X32Rack 27");
@@ -198,7 +199,7 @@ void configInitialization() {
     auto detached = decodeSettings(encodeSettings(saved));
     require(detached.ethernetCable, "restore rear Ethernet cable");
     auto legacy = bytes;
-    for (int i = 0; i <= Settings::usbFile + 2; ++i)
+    for (int i = 0; i <= Settings::usbFile + 3; ++i)
         legacy.resize(legacy.rfind(' ', legacy.find_last_not_of(' ')) + 1);
     legacy.replace(0, legacy.find('\n'), "X32Rack 25");
     require(decodeSettings(legacy).audio.frames == 128, "older settings use the default physical buffer size");
@@ -1594,6 +1595,25 @@ void oscMixes() {
         changed = false;
         require(oscReply(field(path), m, changed, &setup) == reply && !changed, "OSC read back");
     };
+    write("/config/solo/dimpfl",",i",1);
+    require(m.dimPfl, "Remote PFL dim shares the LCD parameter");
+    {
+        Rack monitor;
+        monitor.setLcdProfile(lcd::Profile::v4_13,m);
+        const auto press = [&](rackart::ControlId id) {
+            const auto& c=rackart::controls[id];
+            click(monitor,c.x,c.y,m);
+        };
+        press(rackart::monitorKey);
+        write("/config/solo/source",",i",4);
+        press(rackart::enc6);
+        require(m.monitorSource==4, "Idle source selection follows OSC");
+        const auto& knob=rackart::controls[rackart::enc6];
+        monitor.turn(knob.x,knob.y,-2,m);
+        write("/config/solo/source",",i",6);
+        press(rackart::enc6);
+        require(m.monitorSource==2, "OSC source changes preserve an explicit pending selection");
+    }
     {
         constexpr int fx3 = fxStrip + 4;
         const char* left = "/fxrtn/05/mix/pan";
@@ -2296,6 +2316,39 @@ void testSinglePanels(Rack& rack, HWND window, HDC dc, DWORD* pixels, const BITM
             require(bool(out), "write screen preview");
         }
     };
+    if (!preview.empty()) {
+        Rack reference;
+        x32::Mixer mix;
+        require(reference.load(),"load preview assets");
+        auto view=reference.view();
+        view.setup.strips[0].name="BD";
+        view.setup.strips[0].color=4;
+        view.setup.strips[0].icon=1;
+        reference.restoreView(view,mix);
+        reference.setLcdProfile(lcd::Profile::v4_13,mix);
+        const auto& key=rackart::controls[rackart::monitorKey];
+        click(reference,key.x,key.y,mix);
+        mix.soloOptions.fill(false);
+        mix.monitorSource=4;
+        Gdiplus::Bitmap frame(800,480);
+        {
+            Gdiplus::Graphics graphics(&frame);
+            graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+            const SYSTEMTIME photographed{2026,12,3,9,21,48,1,0};
+            reference.screen(graphics,mix,connections,photographed);
+        }
+        UINT count=0, size=0;
+        Gdiplus::GetImageEncodersSize(&count,&size);
+        std::vector<BYTE> storage(size);
+        auto codecs=reinterpret_cast<Gdiplus::ImageCodecInfo*>(storage.data());
+        require(Gdiplus::GetImageEncoders(count,size,codecs)==Gdiplus::Ok,"find PNG encoder");
+        auto png=std::find_if(codecs,codecs+count,[](const auto& codec) {
+            return std::wcscmp(codec.MimeType,L"image/png")==0;
+        });
+        require(png!=codecs+count && frame.Save((preview/"monitor-413.png").c_str(),&png->Clsid)==Gdiplus::Ok,
+                "write native Preview LCD frame");
+    }
     rack.home();
     for (int id : {x32::auxStrip, x32::fxStrip, x32::busStrip, x32::matrixStrip,
                    x32::stereoStrip, x32::monoStrip, x32::dcaStrip}) {

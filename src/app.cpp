@@ -306,7 +306,7 @@ void updateTooltip(App& app) {
             case ID_CABLES: text = L"Assign cables and WAV files (F4)"; break;
             case ID_SHOW_AUDIO_CABLES: text = L"Show or hide analog cables on both panels"; break;
             case ID_LCD_CLASSIC: text = L"Use the Classic LCD profile"; break;
-            case ID_LCD_413: text = L"Select firmware 4.13 preview (currently uses Classic screens)"; break;
+            case ID_LCD_413: text = L"Select firmware 4.13 preview with the updated Monitor tab"; break;
             case ID_FULLSCREEN: text = L"Toggle full screen (F11)"; break;
             }
         }

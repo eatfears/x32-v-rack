@@ -32,6 +32,7 @@ public:
     void setEthernetCable(bool plugged);
     bool remoteConnected = false;
     bool usbDriveAt(int x, int y) const;
+    void screen(Gdiplus::Graphics&, const x32::Mixer&, const x32::Connections&, const SYSTEMTIME&);
     void paint(HWND window, const x32::Mixer& mixer, const x32::Connections& connections,
                HDC target = nullptr);
     void prepareCenterPlate(HWND window);
@@ -239,7 +240,8 @@ private:
     std::array<std::optional<int>, 6> routingChoices{};
     int userInputSlot = 0, userOutputSlot = 0;
     bool routingPlayback = false, routingUtility = false;
-    int monitorCandidate = 1, soloOption = 0, oscillatorType = 0, oscillatorDestination = 0;
+    std::optional<int> monitorCandidate;
+    int soloOption = 0, oscillatorType = 0, oscillatorDestination = 0;
     void editMonitor(int enc, int steps, bool push, x32::Mixer&);
     int setupPreference = 5, setupLink = 0, preampBlock = 0, networkField = 0, midiOption = 0;
     int setupSnippet = 0, setupStrip = 0, nameCursor = 0, nameChar = 0, nameAlphabet = 0;
@@ -271,6 +273,6 @@ private:
     void control(int id, int steps, bool push, x32::Mixer&);
     void drawMeters(lcd::Canvas&, const x32::Mixer&) const;
     bool setupDialogOpen() const { return page == rackart::setupKey && (editingName || confirmingInit); }
-    void drawPage(Gdiplus::Graphics&, lcd::Canvas&, const x32::Mixer&, const x32::Connections&);
-    void screen(Gdiplus::Graphics&, const x32::Mixer&, const x32::Connections&);
+    void drawHeader413(lcd::Canvas&, const x32::Mixer&, const SYSTEMTIME&, const wchar_t* elapsed) const;
+    void drawPage(Gdiplus::Graphics&, lcd::Canvas&, const x32::Mixer&, const x32::Connections&, const SYSTEMTIME&);
 };

@@ -38,7 +38,7 @@ int Rack::mixRows(int strip) {
 }
 
 void Rack::drawTabs(lcd::Canvas& canvas) const {
-    const auto list = lcd::section(profile, page);
+    const auto list = lcd::section(page == monitorKey ? lcd::Profile::classic : profile, page);
     const int first = std::max(0, tab + 1 - list.visible);
     int x = 97;
     for (int i = first; i < first + list.visible; ++i) {
@@ -144,7 +144,7 @@ x32::RtaView Rack::rtaView(const x32::Mixer& mixer, bool windowVisible) const {
     return x32::RtaView::hidden;
 }
 
-void Rack::screen(Graphics &g, const x32::Mixer &mixer, const x32::Connections& connections) {
+void Rack::screen(Graphics &g, const x32::Mixer &mixer, const x32::Connections& connections, const SYSTEMTIME& now) {
     auto save = g.Save();
     lcd::Canvas canvas(g,stripIcons.get());
     g.SetClip(Gdiplus::Rect(0, 0, 800, 480));
@@ -152,7 +152,7 @@ void Rack::screen(Graphics &g, const x32::Mixer &mixer, const x32::Connections& 
         canvas.box(0,0,800,480,canvas.colors.background);
         canvas.text(L"X",0,0,800,480,220,canvas.colors.paper,true);
     } else {
-        drawPage(g, canvas, mixer, connections);
+        drawPage(g, canvas, mixer, connections, now);
         if (channelUtility) drawLibrary(g,canvas,mixer);
         if (usbFoldersOpen) drawUsbFolders(canvas);
         if (muteGroupsOpen) {
@@ -168,13 +168,84 @@ void Rack::screen(Graphics &g, const x32::Mixer &mixer, const x32::Connections& 
     g.Restore(save);
 }
 
-void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, const x32::Connections& connections) {
+void Rack::drawHeader413(lcd::Canvas& c, const x32::Mixer& mixer, const SYSTEMTIME& now, const wchar_t* elapsed) const {
+    namespace type = lcd::type413;
+    const auto& tag = setup.strips[displayStrip];
+    const auto& p = c.colors;
+    c.box(0,0,800,480,p.background);
+    c.box(0,0,92,77,p.tab);
+    c.stripIcon(tag.icon,1,1);
+    c.box(63,5,16,18,p.border);
+    c.box(65,7,12,14,p.tab);
+    c.text(L"C",65,6,12,16,type::detail,p.paper);
+    c.box(83,0,8,77,lcd::stripColors[tag.color % 8]);
+    auto name = displayStrip < x32::channelCount ? L"CH" + std::to_wstring(displayStrip+1) : x32::stripName(displayStrip);
+    c.text(name,4,29,77,24,type::heading,p.paper,true);
+    c.line(4,54,79,54,p.border);
+    c.text(std::wstring(tag.name.begin(),tag.name.end()),4,54,77,22,type::label,p.paper,true);
+    // Adjacent cells share the border at their common edge.
+    constexpr int rowDivider = 22, bottom = 43;
+    constexpr int cueLeft = 95, titleLeft = 163, sceneRight = 302;
+    constexpr int usbLeft = 305, timeEnd = 385, transportEnd = 411, usbRight = 492;
+    auto cell = [&](int left, int top, int right, int base, DWORD fill) {
+        c.box(left,top,right-left+1,base-top+1,p.well);
+        c.box(left+1,top+1,right-left-1,base-top-1,fill);
+    };
+    cell(cueLeft,0,titleLeft,bottom,p.tab);
+    constexpr int cueInset = 4;
+    c.box(cueLeft+cueInset,rowDivider,titleLeft-cueLeft-2*cueInset,1,p.border);
+    cell(titleLeft,0,sceneRight,rowDivider,p.background);
+    cell(titleLeft,rowDivider,sceneRight,bottom,p.background);
+    if (show.current >= 0) {
+        c.text(std::to_wstring(show.current+1),cueLeft+1,1,titleLeft-cueLeft-1,rowDivider-1,type::value,p.paper);
+        c.text(sceneTitle(show.current),titleLeft+1,1,sceneRight-titleLeft-1,rowDivider-1,type::label,p.paper);
+    }
+    c.text(L"CUE",cueLeft+1,rowDivider+1,titleLeft-cueLeft-1,bottom-rowDivider-1,type::detail,p.paper);
+    cell(usbLeft,0,usbRight,rowDivider,p.background);
+    cell(usbLeft,rowDivider,timeEnd,bottom,p.background);
+    cell(timeEnd,rowDivider,transportEnd,bottom,p.background);
+    cell(transportEnd,rowDivider,usbRight,bottom,p.background);
+    c.text(presetUsb.empty() ? L"No USB drive" : recordName,usbLeft+1,1,usbRight-usbLeft-1,rowDivider-1,type::label,p.paper);
+    if (!presetUsb.empty())
+        c.text(elapsed,usbLeft+1,rowDivider+1,timeEnd-usbLeft-1,bottom-rowDivider-1,type::value,p.paper);
+    constexpr const wchar_t* clocks[] = {L"L",L"A",L"B",L"C"};
+    for (int i=0;i<4;++i) {
+        int x=495+(i/2)*85, y=(i%2)*22;
+        c.box(x,y,84,21,p.well);
+        c.box(x+1,y+1,82,19,p.background);
+        c.box(x+5,y+7,7,7,i<2 ? p.well : i==2 && setup.clockSource ? p.statusUnlocked : p.statusReady);
+        std::wstring field = i==0 ? L"A:    -" : i==1 ? L"B:    -" : i==3 ? L"C: USB" :
+            std::wstring(clocks[setup.clockSource]) + (mixer.rate()==x32::sampleRate44k1 ? L": 44.1K" : L": 48K");
+        c.text(field,x+15,y,67,21,type::detail,p.paper,true);
+    }
+    wchar_t time[8], seconds[4];
+    swprintf_s(time,L"%02d:%02d",now.wHour,now.wMinute);
+    swprintf_s(seconds,L":%02d",now.wSecond);
+    c.box(667,0,133,44,p.tab);
+    c.textRight(time,667,0,91,44,28,p.amber,true);
+    c.text(seconds,758,12,42,30,17,p.amber,true,true);
+    const auto list = lcd::section(profile,page);
+    int x = 95;
+    for (int i=0;i<list.count;++i) {
+        const auto& item=list.tabs[i];
+        c.box(x,48,item.width-1,30,i==tab ? p.face : p.tab);
+        c.text(item.title,x,48,item.width-1,30,i==tab ? type::activeTab : type::heading,p.paper);
+        x+=item.width;
+    }
+}
+
+void Rack::drawPage(Graphics &g, lcd::Canvas &canvas, const x32::Mixer &mixer, const x32::Connections& connections, const SYSTEMTIME& now) {
     const auto& channel=mixer.channel(displayStrip);
-    const auto now = consoleTime();
     int headerStrip = page == setupKey && tab == 4 ? setupStrip : displayStrip;
     const auto& tag = setup.strips[headerStrip];
     wchar_t elapsed[32];
     swprintf_s(elapsed,L"%02u:%02u:%02u",recordSeconds/3600,recordSeconds/60%60,recordSeconds%60);
+    if (profile == lcd::Profile::v4_13 && page == monitorKey && tab == 0 && notice.empty()) {
+        lcd::Canvas preview(g, stripIcons.get(), lcd::monitor413Palette);
+        drawHeader413(preview,mixer,now,elapsed);
+        drawMonitor(preview,mixer);
+        return;
+    }
     canvas.status(x32::stripName(headerStrip), !tag.name.empty() ? std::wstring(tag.name.begin(),tag.name.end()) :
                   headerStrip<x32::fxStrip ? x32::slotName(mixer.sourceSlot[headerStrip]) : L"",now,
                   tag.icon,tag.color,setup.clockSource,mixer.rate(),show.current,

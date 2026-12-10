@@ -58,7 +58,7 @@ bool Mixer::sameAudioSettings(const Mixer& other) const {
     auto monitor = [](const Mixer& m) {
         return std::make_tuple(m.sourceTrimHalfDb, m.monitorMute, m.monitorMono, m.monitorDelay.samples(),
                                (m.monitorDim || (m.talkActive && m.talkDim[0]) || (m.talkActiveB && m.talkDim[1])) ? m.dimDb : 0,
-                               m.soloOptions[channelAfl], m.soloOptions[busAfl], m.soloOptions[dcaAfl],
+                               m.dimPfl ? m.dimDb : 0, m.soloOptions[channelAfl], m.soloOptions[busAfl], m.soloOptions[dcaAfl],
                                m.oscillator.enabled, m.talkLevel.step());
     };
     if (monitor(*this) != monitor(other)) return false;

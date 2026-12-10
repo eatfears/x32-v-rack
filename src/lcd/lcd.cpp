@@ -106,6 +106,14 @@ void Canvas::textRight(const std::wstring &s, int x, int y, int w, int h, int si
                        bool italic, const wchar_t* family) {
     drawText(g, s, x, y, w, h, size, color, bold, StringAlignmentFar, italic, family);
 }
+void Canvas::text(const std::wstring& s, int x, int y, int w, int h, const TextStyle& style, DWORD color, bool left) {
+    if (s.empty()) return;
+    auto state = g.Save();
+    g.TranslateTransform(float(x), float(y));
+    g.ScaleTransform(style.widthScale, 1.f);
+    text(s, 0, 0, int(std::lround(w/style.widthScale)), h, style.size, color, style.bold, left, false, style.family);
+    g.Restore(state);
+}
 void Canvas::badge(const std::wstring &s, int x, int y, int w, bool on) {
     panel(x, y, w, 20, on ? colors.amber : colors.well, 3);
     text(s, x, y, w, 20, 15, on ? colors.textInk : colors.paper, true);
@@ -119,15 +127,38 @@ void Canvas::readout(const std::wstring &s, int x, int y, int w, const std::wstr
     box(x + 1, y + 1, w - 2, 20, colors.paper);
     text(s, x, y, w, 22, 16, colors.textInk, false, false, false, L"Segoe UI Semibold");
 }
-void Canvas::dial(int x, int y, int r, float position) {
+void Canvas::dial(int x, int y, int r, float position, float origin, float trackWidth, std::optional<DWORD> face) {
     float sweep = 280 * std::clamp(position, 0.f, 1.f);
-    Pen ring(rgb(colors.border), 3.f), indicator(rgb(colors.ink), 3.f), active(rgb(colors.amber), 4.f);
+    Pen ring(rgb(colors.border), trackWidth), indicator(rgb(colors.ink), 3.f), active(rgb(colors.amber), trackWidth+1.f);
     g.DrawArc(&ring, x - r, y - r, 2 * r, 2 * r, 130, 280);
-    if (sweep > 0)
-        g.DrawArc(&active, RectF(float(x - r), float(y - r), 2.f * r, 2.f * r), 130.f, sweep);
-    g.DrawEllipse(&ring, x - r + 4, y - r + 4, 2 * r - 8, 2 * r - 8);
+    float from = 280 * origin;
+    if (sweep != from)
+        g.DrawArc(&active, RectF(float(x - r), float(y - r), 2.f * r, 2.f * r), 130.f + std::min(from,sweep), std::abs(sweep-from));
+    const int innerRadius = r - 4;
+    if (face)
+        ellipse(x-innerRadius, y-innerRadius, 2*innerRadius, 2*innerRadius, *face, colors.border);
+    else
+        g.DrawEllipse(&ring, x-innerRadius, y-innerRadius, 2*innerRadius, 2*innerRadius);
     float a = (130 + sweep) * 0.017453293f;
-    g.DrawLine(&indicator, float(x), float(y), x + (r - 4) * std::cos(a), y + (r - 4) * std::sin(a));
+    g.DrawLine(&indicator, float(x), float(y), x + innerRadius * std::cos(a), y + innerRadius * std::sin(a));
+}
+void Canvas::selectorRing(int x, int y, int radius) {
+    const RectF bounds(float(x-radius), float(y-radius), 2.f*radius, 2.f*radius);
+    constexpr float strokeWidth = 3.15f;
+    Pen stroke(rgb(colors.paper), strokeWidth);
+    SolidBrush fill(rgb(colors.paper));
+    for (int side : {1, -1}) {
+        const float tipAngle = side == 1 ? 0.f : 180.f;
+        g.DrawArc(&stroke, bounds, tipAngle-90.f, 85.f);
+        const float tipX = float(x + side*radius);
+        const PointF head[] = {{tipX-strokeWidth, float(y-2*side)}, {tipX+strokeWidth, float(y-2*side)},
+                               {tipX, float(y+4*side)}};
+        g.FillPolygon(&fill, head, 3);
+        constexpr int dotsPerQuarter = 8;
+        constexpr float pitch = 90.f/dotsPerQuarter;
+        for (int dot=1; dot<=dotsPerQuarter; ++dot)
+            g.DrawArc(&stroke, bounds, tipAngle+dot*pitch-pitch/2, pitch/2);
+    }
 }
 void Canvas::meter(int x, int y, int w, int h, float db) {
     box(x, y, w, h, colors.well);

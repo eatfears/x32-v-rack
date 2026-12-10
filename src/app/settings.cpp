@@ -358,7 +358,7 @@ template<class Archive> void panFollowFields(Archive& io, x32::Mixer& mixer) {
         }
     }
 }
-constexpr int settingsVersion = 29;
+constexpr int settingsVersion = 30;
 template<class Archive> void effectFields(Archive& io,x32::Mixer& mixer) {
     for (auto& fx:mixer.effects) {
         io.integer(fx.type,0,int(std::size(x32::effectTypes))-1);
@@ -401,6 +401,9 @@ template<class Archive> void mixFields(Archive& io, Settings& state) {
     io.integer(state.view.setup.linkPreferences,0,31);
     pairPanFields(io,state.mixer);
     panFollowFields(io,state.mixer);
+    int dimPfl = state.mixer.dimPfl;
+    io.integer(dimPfl,0,1);
+    state.mixer.dimPfl = dimPfl != 0;
     io.line();
 }
 void copyMix(Settings& state,const x32::SceneMix& mix) {
@@ -537,6 +540,7 @@ std::string encodeSettings(const Settings& state) {
     for (int i = 0; i < Settings::usbFile; ++i) writer.integer(state.files[i].right, 0, 1);
     writer.integer(state.view.setup.dhcp, 0, 1);
     writer.integer(int(state.view.profile), int(lcd::Profile::classic), int(lcd::Profile::v4_13));
+    writer.integer(state.mixer.dimPfl, 0, 1);
     return writer.stream.str();
 }
 Settings decodeSettings(const std::string& bytes) {
@@ -648,6 +652,11 @@ Settings decodeSettings(const std::string& bytes) {
             state.view.page = rackart::homeKey;
             state.view.tab = state.view.layer = 0;
         }
+    }
+    if (version >= 30) {
+        int enabled;
+        reader.integer(enabled, 0, 1);
+        state.mixer.dimPfl = enabled != 0;
     }
     if (state.view.page == rackart::muteGroupKey) {
         state.view.page = rackart::homeKey;

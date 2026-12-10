@@ -49,6 +49,56 @@ void classicNavigation() {
     require(rack.view().page == routingKey && rack.view().tab == 1, "Restore utility origin");
 }
 
+void monitorPreview() {
+    using namespace rackart;
+    Rack rack;
+    x32::Mixer mixer;
+    const auto press = [&](ControlId id) {
+        const auto& c = controls[id];
+        rack.press(c.x,c.y,mixer);
+        rack.release(c.x,c.y,mixer);
+    };
+    const auto turn = [&](ControlId id, int steps) {
+        rack.turn(controls[id].x,controls[id].y,steps,mixer);
+    };
+    rack.setLcdProfile(lcd::Profile::v4_13,mixer);
+    press(monitorKey);
+    const int level = mixer.monitorGain.step();
+    turn(enc1,-1); press(enc1);
+    turn(enc2,6); press(enc2);
+    turn(enc3,5); press(enc3);
+    turn(enc4,3); press(enc4);
+    turn(enc5,-2); press(enc5);
+    require(mixer.monitorGain.step()<level && mixer.monitorMute && mixer.dimPfl &&
+            !mixer.soloOptions[x32::masterControl] && mixer.monitorDelay.on && mixer.monitorDelay.tenths==8 &&
+            mixer.monitorDim && mixer.dimDb==-17 && mixer.monitorMono && mixer.sourceTrimHalfDb==-2,
+            "Preview encoder assignments");
+    turn(enc2,1); press(enc2);
+    require(mixer.soloOptions[x32::masterControl], "Use Master Fader follows Use DIM for PFL");
+    turn(enc6,3);
+    require(mixer.monitorSource==1, "Source rotation only moves focus");
+    mixer.monitorSource=2;
+    press(enc6);
+    require(mixer.monitorSource==4, "Confirm pending source after external change");
+    mixer.monitorSource=5;
+    press(enc6);
+    require(mixer.monitorSource==5, "Idle source selector tracks external changes");
+    turn(enc6,-1); press(pageRight);
+    require(rack.view().tab==1, "Talkback A fallback");
+    press(enc1);
+    require(mixer.talkActive, "Talkback A controls in Preview");
+    press(pageRight); press(pageRight);
+    require(rack.view().tab==3, "Oscillator fallback");
+    press(pageLeft); press(pageLeft); press(pageLeft);
+    press(enc6);
+    require(rack.view().tab==0 && mixer.monitorSource==5, "PAGE discards pending source");
+    rack.setLcdProfile(lcd::Profile::classic,mixer);
+    require(rack.view().tab==0 && rack.view().page==monitorKey, "Return to Classic monitor");
+    Settings settings;
+    settings.mixer.dimPfl=true;
+    require(decodeSettings(encodeSettings(settings)).mixer.dimPfl, "Persist Use DIM for PFL");
+}
+
 void profileSwitch() {
     using namespace rackart;
     Rack rack;
@@ -82,6 +132,7 @@ void profileSwitch() {
     require(reopened.view().page == routingKey && reopened.view().tab == 1, "Return to Classic");
 
     // In v28 the same saved number (5) was the index of AES50-A.
+    bytes.resize(bytes.rfind(' ', bytes.find_last_not_of(' ')) + 1); // PFL dim (v30).
     bytes.resize(bytes.rfind(' ', bytes.find_last_not_of(' ')) + 1);
     bytes.replace(0, bytes.find('\n'), "X32Rack 28");
     reopened.restoreView(decodeSettings(bytes).view, mixer);
@@ -106,6 +157,7 @@ int main() {
     try {
         classicNavigation();
         profileSwitch();
+        monitorPreview();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

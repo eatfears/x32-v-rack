@@ -1,6 +1,8 @@
 #pragma once
 #include "palette.h"
+#include "typography.h"
 #include "platform/graphics.h"
+#include <optional>
 #include <string>
 
 namespace x32 { struct Spectrum; }
@@ -33,6 +35,7 @@ public:
     }
     void text(const std::wstring &, int x, int y, int w, int h, int size, DWORD color,
               bool bold = false, bool left = false, bool italic = false, const wchar_t* family = L"Tahoma");
+    void text(const std::wstring&, int x, int y, int w, int h, const TextStyle&, DWORD color, bool left = false);
     void textRight(const std::wstring& s, int x, int y, int w, int h, int size = 17) {
         textRight(s, x, y, w, h, size, colors.textInk);
     }
@@ -40,7 +43,9 @@ public:
                    bool bold = false, bool italic = false, const wchar_t* family = L"Tahoma");
     void badge(const std::wstring &, int x, int y, int w, bool on);
     void readout(const std::wstring &, int x, int y, int w, const std::wstring &unit = L"");
-    void dial(int x, int y, int radius, float position);
+    void dial(int x, int y, int radius, float position, float origin = 0.f, float trackWidth = 3.f,
+              std::optional<DWORD> face = std::nullopt);
+    void selectorRing(int x, int y, int radius);
     void meter(int x, int y, int w, int h, float db);
     void meterLabels(int x, int y, int w, int h, int fontSize, DWORD color, bool compact);
     void gainReduction(int x, int y, int w, int h, float db, int rows, int dbPerRow);

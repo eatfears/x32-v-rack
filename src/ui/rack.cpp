@@ -323,6 +323,7 @@ void Rack::openUsbRecorder(x32::Mixer& m) {
     click(usbKey, m);
 }
 void Rack::restoreView(const PanelView& saved, const x32::Mixer& m) {
+    soloOption = x32::exclusive;
     routingUtility = false;
     channelUtility = usbFoldersOpen = sceneUtility = false;
     libraryOrigin.reset();
@@ -340,6 +341,7 @@ void Rack::restoreView(const PanelView& saved, const x32::Mixer& m) {
 }
 void Rack::setLcdProfile(lcd::Profile requested, const x32::Mixer& m) {
     if (profile == requested) return;
+    if (soloOption == x32::soloOptionCount) soloOption = x32::exclusive;
     if (libraryOrigin) {
         page = libraryOrigin->page;
         tab = libraryOrigin->tab;
@@ -372,7 +374,7 @@ void Rack::syncSource(const x32::Mixer& m) {
     routingPlayback = m.playback;
     fxCandidates = {};
     fxTypeChoice.reset();
-    monitorCandidate = m.monitorSource;
+    monitorCandidate.reset();
     oscillatorType = m.oscillator.type;
     oscillatorDestination = m.oscillator.destination;
     rtaCandidate = -1;
@@ -989,7 +991,7 @@ void Rack::paintPanel(Graphics& g, RectF b, bool rear, const x32::Mixer& mixer,
                 display.DrawImage(x32RackLogo.get(), Gdiplus::Rect(200, 169, 200, 142), 0, 0, 296, 209, UnitPixel);
                 display.DrawImage(x32RackLogo.get(), Gdiplus::Rect(425, 201, 174, 49), 333, 46, 258, 73, UnitPixel);
             } else {
-                screen(display, mixer, connections);
+                screen(display, mixer, connections, consoleTime());
             }
         }
         if (powerPhase != PowerPhase::off) {

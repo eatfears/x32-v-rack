@@ -257,7 +257,7 @@ struct Mixer {
     bool talkActive = false, talkActiveB = false;
     Fader talkLevel, monitorLevel, monitorGain;
     int monitorSource = 1, sourceTrimHalfDb = 0, dimDb = -20;
-    bool monitorMute = false, monitorMono = false, monitorDim = false;
+    bool monitorMute = false, monitorMono = false, monitorDim = false, dimPfl = false;
     OutputDelay monitorDelay;
     std::array<bool, soloOptionCount> soloOptions{false, false, false, false, true, true, false};
     void setSolo(int strip, bool enabled);
