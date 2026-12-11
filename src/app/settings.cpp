@@ -709,7 +709,11 @@ Settings decodeSettings(const std::string& bytes) {
         reader.integer(profile, int(lcd::Profile::classic), int(lcd::Profile::v4_13));
         state.view.profile = lcd::Profile(profile);
     }
-    {
+    if (state.view.page == rackart::muteGroupKey) {
+        state.view.page = rackart::homeKey;
+        state.view.tab = state.view.layer = 0;
+        state.view.muteGroupsOpen = true;
+    } else {
         state.view.tab = lcd::section(state.view.profile, state.view.page).indexOf(state.view.tab);
         if (state.view.tab < 0) {
             state.view.page = rackart::homeKey;
@@ -725,11 +729,6 @@ Settings decodeSettings(const std::string& bytes) {
     if (version >= 32) iqFields(reader,state.mixer);
     if (version>=33) setup413Fields(reader,state.view.setup);
     if (version>=34) library413Fields(reader,state.view);
-    if (state.view.page == rackart::muteGroupKey) {
-        state.view.page = rackart::homeKey;
-        state.view.tab = state.view.layer = 0;
-        state.view.muteGroupsOpen = true;
-    }
     reader.stream >> std::ws;
     if (!reader.stream.eof()) throw std::runtime_error("Unexpected trailing data in settings version "+std::to_string(version)+".");
     auto& cables = state.audio.cables;

@@ -105,7 +105,10 @@ void scenePaths() {
     old.skip=1;
     old.name="Opening";
     old.notes="old notes";
-    for (auto c:{local.get(),remote.get()}) c->rack.restoreShow(original,false);
+    for (auto c:{local.get(),remote.get()}) {
+        c->rack.setLcdProfile(lcd::Profile::classic, c->mix);
+        c->rack.restoreShow(original,false);
+    }
 
     Scene source;
     source.name="Opening";
@@ -165,10 +168,12 @@ void scenePaths() {
     for (auto c:{local.get(),remote.get()}) c->mix.level(31).fader.setStep(71);
     local->press(enc1); local->press(pageRight);
     udp.scene("/load",",siii",0,word(0)+word(0));
-    check(local->mix.level(31).fader.step()==411 && remote->mix.level(31).fader.step()==411 &&
-          mixNodeLines(local->mix,local->rack.consoleSetup())==mixNodeLines(remote->mix,remote->rack.consoleSetup()) &&
-          local->rack.takeSceneMidi()==old.midi.messages() && remote->rack.takeSceneMidi()==old.midi.messages(),
-          "LCD Go and OSC /load differ");
+    check(local->mix.level(31).fader.step()==411, "LCD Go recalls CH32");
+    check(remote->mix.level(31).fader.step()==411, "OSC /load recalls CH32");
+    check(mixNodeLines(local->mix,local->rack.consoleSetup())==mixNodeLines(remote->mix,remote->rack.consoleSetup()),
+          "LCD Go and OSC /load recall different mix nodes");
+    check(local->rack.takeSceneMidi()==old.midi.messages(), "LCD Go sends scene MIDI");
+    check(remote->rack.takeSceneMidi()==old.midi.messages(), "OSC /load sends scene MIDI");
     local->rack.select(31,local->mix);
     local->turn(channelLevel,3);
     auto& fader=local->mix.level(31).fader;

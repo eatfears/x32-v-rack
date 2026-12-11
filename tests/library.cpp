@@ -152,6 +152,7 @@ void libraryControls(const char* external) {
     }
     Rack rack;
     Mixer mix;
+    rack.setLcdProfile(lcd::Profile::classic, mix);
     {
         ConsoleSetup setup;
         setup.strips[0].icon=73;

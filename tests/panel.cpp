@@ -34,6 +34,7 @@ void setupControls() {
     using namespace rackart;
     Rack rack;
     Mixer mix;
+    rack.setLcdProfile(lcd::Profile::classic, mix);
     auto press = [&](ControlId k) { click(rack, controls[k].x, controls[k].y, mix); };
     auto turn = [&](ControlId k,int step) { rack.turn(controls[k].x, controls[k].y, step, mix); };
     auto shutdown = [&] {
@@ -194,6 +195,7 @@ void networkDhcp() {
     using namespace rackart;
     Rack rack;
     Mixer mix;
+    rack.setLcdProfile(lcd::Profile::classic, mix);
     auto press = [&](ControlId k) { click(rack, controls[k].x, controls[k].y, mix); };
     auto turn = [&](ControlId k, int step) { rack.turn(controls[k].x, controls[k].y, step, mix); };
     require(rack.view().setup.dhcp == 1, "DHCP is on by default");
@@ -235,6 +237,7 @@ void configInitialization() {
     using namespace rackart;
     Rack rack;
     Mixer mix;
+    rack.setLcdProfile(lcd::Profile::classic, mix);
     auto press = [&](ControlId k) { click(rack, controls[k].x, controls[k].y, mix); };
     auto turn = [&](ControlId k,int step) { rack.turn(controls[k].x, controls[k].y, step, mix); };
     Show show;
@@ -342,6 +345,7 @@ void sceneControls() {
     using namespace rackart;
     Rack rack;
     Mixer mix;
+    rack.setLcdProfile(lcd::Profile::classic, mix);
     auto press = [&](int id) { click(rack,controls[id].x,controls[id].y,mix); };
     auto turn = [&](int id,int n) { rack.turn(controls[id].x,controls[id].y,n,mix); };
     press(scenesKey);
@@ -485,6 +489,7 @@ void muteGroups() {
     using namespace rackart;
     Rack rack;
     Mixer mix;
+    rack.setLcdProfile(lcd::Profile::classic, mix);
     auto press = [&](int id) { click(rack, controls[id].x, controls[id].y, mix); };
     auto turn = [&](int id, int steps) { rack.turn(controls[id].x, controls[id].y, steps, mix); };
     rack.select(2, mix);
@@ -529,6 +534,7 @@ void monitorControls() {
     using namespace rackart;
     Rack rack;
     Mixer m;
+    rack.setLcdProfile(lcd::Profile::classic, m);
     auto press = [&](ControlId k) { click(rack, controls[k].x, controls[k].y, m); };
     auto turn = [&](ControlId k, int n) { rack.turn(controls[k].x, controls[k].y, n, m); };
     press(monitorKey);
@@ -569,6 +575,7 @@ void selectorAndEncoders() {
     using namespace x32;
     Mixer m;
     Rack r;
+    r.setLcdProfile(lcd::Profile::classic, m);
     using namespace rackart;
     auto turn = [&](ControlId id, int steps) { r.turn(controls[id].x, controls[id].y, steps, m); };
     auto press = [&](ControlId id) { click(r, controls[id].x, controls[id].y, m); };
@@ -638,6 +645,7 @@ void routingControls() {
     using namespace rackart;
     Mixer mix;
     Rack panel;
+    panel.setLcdProfile(lcd::Profile::classic, mix);
     auto turn = [&](int id, int steps) { panel.turn(controls[id].x, controls[id].y, steps, mix); };
     auto press = [&](int id) { click(panel, controls[id].x, controls[id].y, mix); };
     press(routingKey);
@@ -724,6 +732,7 @@ void homeControls() {
     using namespace rackart;
     Mixer m;
     Rack r;
+    r.setLcdProfile(lcd::Profile::classic, m);
     auto press = [&](ControlId id) { click(r, controls[id].x, controls[id].y, m); };
     auto turn = [&](ControlId id,int steps) { r.turn(controls[id].x, controls[id].y, steps, m); };
     for (int id=0;id<matrixStrip;++id) {
@@ -1376,6 +1385,7 @@ void usbRecorderControls(const char* output) {
     using namespace rackart;
     Rack rack;
     Mixer mix;
+    rack.setLcdProfile(lcd::Profile::classic, mix);
     auto press=[&](ControlId id){click(rack,controls[id].x,controls[id].y,mix);};
     auto turn=[&](ControlId id,int n){rack.turn(controls[id].x,controls[id].y,n,mix);};
     auto folder=std::filesystem::temp_directory_path()/("x32-usb-"+std::to_string(GetCurrentProcessId()));
@@ -2354,6 +2364,7 @@ void settings() {
 }
 void testPanelModes(Rack& rack, HWND window, HDC dc, DWORD* pixels, int width, int height) {
     x32::Mixer mixer;
+    rack.setLcdProfile(lcd::Profile::classic, mixer);
     x32::Connections connections;
     mixer.phantom[15] = true;
     rack.mode = rackart::nextPanelMode(rack.mode);
@@ -2512,6 +2523,7 @@ void testSinglePanels(Rack& rack, HWND window, HDC dc, DWORD* pixels, const BITM
     for(int port=0;port<x32::phones;port++) checkSocket(port);
     for(int port : {x32::aesInA,x32::aesInB,x32::cardIn,x32::p16Out}) checkSocket(port);
     x32::Mixer mixer;
+    rack.setLcdProfile(lcd::Profile::classic, mixer);
     x32::Connections connections;
     auto ethernetPixel = [&] {
         rack.paint(window, mixer, connections, dc);
